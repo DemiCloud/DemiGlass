@@ -107,25 +107,27 @@ func TestConeFuzz(t *testing.T) {
 
 // Moving straight down to another row must switch at once.
 func TestConeDeliberateSwitch(t *testing.T) {
-	a := New(Config{})
-	sp := newSoftPainter()
-	sp.resize(640, 400)
-	a.pnt, a.w, a.h, a.scale = sp, 640, 400, 1
-	a.AddPage("p", nullView{})
-	a.faces, a.texts = map[faceKey]font.Face{}, map[textKey]*texture{}
-	a.openItems(50, 60, []MenuItem{{Label: "Grid"},
-		{Label: "Theme", Sub: []MenuItem{{Label: "System"}}},
-		{Label: "More", Sub: []MenuItem{{Label: "Nothing"}}}}, nil)
-	frame := func(x, y int32) { a.mx, a.my = x, y; a.render() }
-	frame(1, 1)
-	for k := 0; k < 3; k++ {
-		frame(80, 109)
-	}
-	for y := int32(110); y <= 140; y += 3 {
-		frame(80, y)
-	}
-	if a.popup.childOf != 2 {
-		t.Errorf("straight down did not switch: childOf=%d", a.popup.childOf)
+	for _, x := range []int32{80, 160, 200, 235} {
+		a := New(Config{})
+		sp := newSoftPainter()
+		sp.resize(640, 400)
+		a.pnt, a.w, a.h, a.scale = sp, 640, 400, 1
+		a.AddPage("p", nullView{})
+		a.faces, a.texts = map[faceKey]font.Face{}, map[textKey]*texture{}
+		a.openItems(50, 60, []MenuItem{{Label: "Grid"},
+			{Label: "Theme", Sub: []MenuItem{{Label: "System"}}},
+			{Label: "More", Sub: []MenuItem{{Label: "Nothing"}}}}, nil)
+		frame := func(x, y int32) { a.mx, a.my = x, y; a.render() }
+		frame(1, 1)
+		for k := 0; k < 3; k++ {
+			frame(x, 109)
+		}
+		for y := int32(110); y <= 140; y += 3 {
+			frame(x, y)
+		}
+		if a.popup.childOf != 2 {
+			t.Errorf("x=%d: straight down did not switch: childOf=%d", x, a.popup.childOf)
+		}
 	}
 }
 
