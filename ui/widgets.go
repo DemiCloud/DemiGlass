@@ -638,8 +638,7 @@ func (a *App) drawPopupLevel(p *popup) {
 			a.onClick(x, iy, w, ih, func(bool) { open() })
 		} else {
 			a.onClick(x, iy, w, ih, func(bool) {
-				a.popup = nil
-				p.pick(i)
+				a.choose(p, i)
 			})
 		}
 		iy += ih

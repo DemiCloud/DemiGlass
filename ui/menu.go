@@ -123,6 +123,15 @@ func (a *App) itemsPopup(items []MenuItem) *popup {
 	return p
 }
 
+// choose runs item i of p and closes the menu, except for a radio item,
+// which stays open to show the new choice.
+func (a *App) choose(p *popup, i int) {
+	if !p.radio[i] {
+		a.popup = nil
+	}
+	p.pick(i)
+}
+
 // step is the item after (d = 1) or before (d = -1) item from (+ 1) that the
 // keyboard can choose, wrapping, + 1; 0 for none.
 func (p *popup) step(from, d int) int {
@@ -168,9 +177,7 @@ func (a *App) popupKey(sc int32, alt bool) {
 		} else if sc == scRight && top.owner != nil {
 			top.owner.step(1)
 		} else if sc != scRight && p.kb > 0 {
-			i := p.kb - 1
-			a.popup = nil
-			p.pick(i)
+			a.choose(p, p.kb-1)
 		}
 	default:
 		r := scLetter(sc)
@@ -191,8 +198,7 @@ func (a *App) popupKey(sc int32, alt bool) {
 		if p.sub != nil && p.sub(i-1) != nil {
 			p.wantSub = true
 		} else if only {
-			a.popup = nil
-			p.pick(i - 1)
+			a.choose(p, i-1)
 		}
 	case scLeft:
 		if par != nil {
