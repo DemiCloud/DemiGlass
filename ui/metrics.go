@@ -1,0 +1,117 @@
+package ui
+
+import "math"
+
+// Metrics are the sizes widgets lay out with. In pixel mode they are logical
+// pixels (scaled by App.px); in cell mode (a terminal, Cells true) they are
+// whole character cells. A field left at zero takes the mode's default, so a
+// theme can set only what it wants to change. A Metrics whose Cells does not
+// match the backend is ignored.
+type Metrics struct {
+	Cells bool // values are cells, not pixels
+
+	ControlH    float64 // button, field, checkbox row, list and tree row
+	RowH        float64 // table body row
+	HeaderH     float64 // table header
+	ToolbarH    float64 // page tab bar
+	StatusH     float64 // status bar
+	MenuBarH    float64 // menu bar
+	Pad         float64 // inner horizontal padding of fields, buttons and rows
+	Gap         float64 // space between sibling controls
+	PadSmall    float64 // small padding
+	ScrollW     float64 // drawn scrollbar width
+	ScrollHit   float64 // width of the strip that grabs a scrollbar
+	ScrollInset float64 // distance from a box's right edge to its scrollbar's left edge
+	ThumbMin    float64 // shortest scrollbar thumb
+	CheckSize   float64 // checkbox and radio box
+	TabH        float64 // tab strip height
+	TabPad      float64 // padding either side of a tab's label
+}
+
+// PixelMetrics is the default size set for a window: logical pixels.
+func PixelMetrics() Metrics {
+	return Metrics{
+		ControlH: 32, RowH: 24, HeaderH: 26, ToolbarH: 44, StatusH: 28, MenuBarH: 28,
+		Pad: 8, Gap: 8, PadSmall: 4, ScrollW: 4, ScrollHit: 12, ScrollInset: 6,
+		ThumbMin: 24, CheckSize: 20, TabH: 30, TabPad: 14,
+	}
+}
+
+// CompactMetrics is a denser pixel set, for apps that show a lot of rows.
+func CompactMetrics() Metrics {
+	m := PixelMetrics()
+	m.ControlH, m.RowH, m.HeaderH = 26, 20, 22
+	m.ToolbarH, m.StatusH, m.MenuBarH = 36, 24, 24
+	m.Pad, m.Gap, m.PadSmall = 6, 6, 3
+	m.TabH, m.TabPad = 26, 10
+	return m
+}
+
+// CellMetrics is the default size set for a terminal: whole cells, one row
+// per control.
+func CellMetrics() Metrics {
+	return Metrics{
+		Cells:    true,
+		ControlH: 1, RowH: 1, HeaderH: 1, ToolbarH: 1, StatusH: 1, MenuBarH: 1,
+		Pad: 1, Gap: 1, PadSmall: 0, ScrollW: 1, ScrollHit: 1, ScrollInset: 1,
+		ThumbMin: 1, CheckSize: 3, TabH: 1, TabPad: 1,
+	}
+}
+
+// Compact returns t with the compact pixel metrics. A terminal ignores them.
+func (t Theme) Compact() Theme {
+	t.Metrics = CompactMetrics()
+	return t
+}
+
+// metrics is the theme's Metrics with the mode's defaults in the gaps.
+func (a *App) metrics() Metrics {
+	def := PixelMetrics()
+	if a.cell {
+		def = CellMetrics()
+	}
+	m := a.theme.Metrics
+	if m.Cells != a.cell {
+		return def
+	}
+	fill := func(v *float64, d float64) {
+		if *v == 0 {
+			*v = d
+		}
+	}
+	fill(&m.ControlH, def.ControlH)
+	fill(&m.RowH, def.RowH)
+	fill(&m.HeaderH, def.HeaderH)
+	fill(&m.ToolbarH, def.ToolbarH)
+	fill(&m.StatusH, def.StatusH)
+	fill(&m.MenuBarH, def.MenuBarH)
+	fill(&m.Pad, def.Pad)
+	fill(&m.Gap, def.Gap)
+	fill(&m.PadSmall, def.PadSmall)
+	fill(&m.ScrollW, def.ScrollW)
+	fill(&m.ScrollHit, def.ScrollHit)
+	fill(&m.ScrollInset, def.ScrollInset)
+	fill(&m.ThumbMin, def.ThumbMin)
+	fill(&m.CheckSize, def.CheckSize)
+	fill(&m.TabH, def.TabH)
+	fill(&m.TabPad, def.TabPad)
+	return m
+}
+
+// ux converts a horizontal metric to device pixels: columns in cell mode,
+// logical pixels otherwise.
+func (a *App) ux(v float64) int32 {
+	if a.cell {
+		return int32(math.Round(v * cellW))
+	}
+	return a.px(v)
+}
+
+// uy converts a vertical metric to device pixels: rows in cell mode, logical
+// pixels otherwise.
+func (a *App) uy(v float64) int32 {
+	if a.cell {
+		return int32(math.Round(v * cellH))
+	}
+	return a.px(v)
+}

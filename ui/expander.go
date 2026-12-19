@@ -37,7 +37,7 @@ func (e *Expander) Draw(c *Canvas, x, y, w int32) int32 {
 	a := c.a
 	e.app = a
 	th := a.theme
-	h := a.px(th.ControlH)
+	h := a.uy(a.metrics().ControlH)
 	e.rect = Rect{x, y, w, h}
 	on := a.stop(e.rect, nil, nil)
 	if on {

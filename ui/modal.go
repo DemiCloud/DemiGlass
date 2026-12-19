@@ -94,7 +94,7 @@ func (d *Dialog) Draw(c *Canvas, r Rect) {
 		bs = Size{360, 120}
 	}
 	pad, gap := a.px(16), a.px(8)
-	bh := a.px(a.theme.ControlH)
+	bh := a.uy(a.metrics().ControlH)
 	title := a.px(40)
 	bw := func(g []DialogButton) (w int32) {
 		for _, b := range g {

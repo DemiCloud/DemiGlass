@@ -149,7 +149,7 @@ func (a *App) buttonW(label string) int32 {
 // button draws a button whose label may end in " ▼" (a dropdown), runs fn
 // when clicked, and returns its width.
 func (a *App) button(label string, x, y int32, style int, fn func()) int32 {
-	w, h := a.buttonW(label), a.px(a.theme.ControlH)
+	w, h := a.buttonW(label), a.uy(a.metrics().ControlH)
 	label, arrow := strings.CutSuffix(label, " ▼")
 	col, tc := a.theme.Button, a.theme.Text
 	switch style {
@@ -434,7 +434,7 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 
 // drawField draws f in a box and makes a click focus it.
 func (a *App) drawField(f *Field, x, y, w int32) {
-	h := a.px(a.theme.ControlH)
+	h := a.uy(a.metrics().ControlH)
 	focused := a.focus == f && !f.Disabled
 	border, tcol := a.theme.Line, a.theme.Text
 	if focused {
@@ -1241,12 +1241,12 @@ func (a *App) selMenu(h *selHit) {
 // its width. A nil fn greys it.
 func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 	s := a.px(20)
-	by := y + (a.px(a.theme.ControlH)-s)/2
+	by := y + (a.uy(a.metrics().ControlH)-s)/2
 	w := s
 	if label != "" {
 		w += a.px(10) + a.textWidth(label, 13, false)
 	}
-	hover := fn != nil && a.hovered(x, y, w, a.px(a.theme.ControlH))
+	hover := fn != nil && a.hovered(x, y, w, a.uy(a.metrics().ControlH))
 	border, fill := a.theme.Line, a.theme.Field
 	switch {
 	case fn == nil:
@@ -1259,7 +1259,7 @@ func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 	case hover:
 		border = a.theme.Muted
 	}
-	if fn != nil && a.stop(Rect{X: x, Y: y, W: w, H: a.px(a.theme.ControlH)}, fn, nil) {
+	if fn != nil && a.stop(Rect{X: x, Y: y, W: w, H: a.uy(a.metrics().ControlH)}, fn, nil) {
 		g := a.px(2)
 		a.round(x-g, by-g, s+2*g, s+2*g, a.px(5)+g, a.theme.Accent)
 	}
@@ -1278,10 +1278,10 @@ func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 			c = a.theme.Faint
 		}
 		lh := a.lineHeight(13, false)
-		a.text(label, x+s+a.px(10), y+(a.px(a.theme.ControlH)-lh)/2, 13, false, c)
+		a.text(label, x+s+a.px(10), y+(a.uy(a.metrics().ControlH)-lh)/2, 13, false, c)
 	}
 	if fn != nil {
-		a.clipHit(x, y, w, a.px(a.theme.ControlH), func(bool) { fn() })
+		a.clipHit(x, y, w, a.uy(a.metrics().ControlH), func(bool) { fn() })
 	}
 	return w
 }

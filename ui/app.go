@@ -19,6 +19,7 @@ type App struct {
 	cfg                   Config
 	theme                 Theme
 	fontRegular, fontBold *opentype.Font // Settings.Font and FontBold; nil is the built-in
+	cell                  bool           // a character grid: metrics are in cells
 	square                bool           // Settings.Rounded is false: corners are square
 	skew                  time.Duration  // Sim.Advance: time added to now()
 
