@@ -144,6 +144,9 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	if cb.Disabled {
 		ac = th.Faint
 	}
+	if cb.Editable { // a split between the text and the arrow says the text is a field
+		c.Fill(Rect{x + w - a.px(28), y + a.px(5), max(a.px(1), 1), h - 2*a.px(5)}, th.Line)
+	}
 	c.Text("▼", x+w-a.px(22), y+(h-c.LineHeight(9, false))/2, 9, false, ac)
 	return w
 }

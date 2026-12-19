@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"os"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -160,10 +161,13 @@ type fakeCompositor struct {
 	surf   uint32
 	attach uint32
 	titles []string
+	extra  []string // more globals, by interface name
+	dest   [2]int32 // the last wp_viewport.set_destination
+	reqs   []string // wl_data_offer requests, in order
 }
 
-func startFakeCompositor(t *testing.T, fd int, w, h int32) *fakeCompositor {
-	f := &fakeCompositor{c: newWlConn(fd), frames: make(chan []byte, 8), conf: [2]int32{w, h},
+func startFakeCompositor(t *testing.T, fd int, w, h int32, extra ...string) *fakeCompositor {
+	f := &fakeCompositor{extra: extra, c: newWlConn(fd), frames: make(chan []byte, 8), conf: [2]int32{w, h},
 		done: make(chan struct{}), pools: map[uint32][]byte{}, bufs: map[uint32][]byte{}}
 	f.c.objs[1] = f.display
 	go f.serve()
@@ -197,7 +201,11 @@ func (f *fakeCompositor) display(op uint16, d *wlDecoder) {
 		for i, g := range []struct {
 			name string
 			ver  uint32
-		}{{"wl_compositor", 4}, {"wl_shm", 1}, {"xdg_wm_base", 2}, {"wl_seat", 5}, {"wl_output", 3}} {
+		}{{"wl_compositor", 4}, {"wl_shm", 1}, {"xdg_wm_base", 2}, {"wl_seat", 5}, {"wl_output", 3},
+			{"wl_data_device_manager", 3}, {"wp_viewporter", 1}, {"wp_fractional_scale_manager_v1", 1}} {
+			if i >= 5 && !slices.Contains(f.extra, g.name) {
+				continue
+			}
 			f.c.send(id, 0, uint32(i+1), g.name, g.ver)
 		}
 		f.c.objs[id] = f.registry
@@ -218,6 +226,28 @@ func (f *fakeCompositor) registry(op uint16, d *wlDecoder) {
 		}
 	case "wl_shm":
 		f.c.objs[id] = f.shm
+	case "wp_viewporter":
+		f.c.objs[id] = func(op uint16, d *wlDecoder) {
+			vid := d.newObject()
+			f.c.objs[vid] = func(op uint16, d *wlDecoder) {
+				if op == 2 {
+					f.mu.Lock()
+					f.dest = [2]int32{d.i32(), d.i32()}
+					f.mu.Unlock()
+				}
+			}
+		}
+	case "wp_fractional_scale_manager_v1":
+		f.c.objs[id] = func(op uint16, d *wlDecoder) {
+			fid := d.newObject()
+			f.c.send(fid, 0, uint32(180)) // 1.5x
+		}
+	case "wl_data_device_manager":
+		f.c.objs[id] = func(op uint16, d *wlDecoder) {
+			if op == 1 {
+				f.drags(d.newObject())
+			}
+		}
 	case "xdg_wm_base":
 		f.c.objs[id] = func(op uint16, d *wlDecoder) {
 			if op != 2 {
@@ -261,6 +291,45 @@ func (f *fakeCompositor) registry(op uint16, d *wlDecoder) {
 		}
 	}
 }
+
+// drags runs two drags over the window as soon as the data device exists: a
+// file list that is dropped, then a plain one that leaves.
+func (f *fakeCompositor) drags(dev uint32) {
+	note := func(s string) {
+		f.mu.Lock()
+		f.reqs = append(f.reqs, s)
+		f.mu.Unlock()
+	}
+	offer := func(id uint32, mime string) {
+		f.c.objs[id] = func(op uint16, d *wlDecoder) {
+			switch op {
+			case 0:
+				note("accept " + mimeOf(d))
+			case 1:
+				note("receive " + d.str())
+				fd := d.fd()
+				unix.Write(fd, []byte("# c\r\nfile:///tmp/a%20b.txt\r\nhttp://example.org/x\r\nfile://host/tmp/\u00e9\r\n"))
+				unix.Close(fd)
+			case 2:
+				note("destroy")
+			case 3:
+				note("finish")
+			case 4:
+				note("actions")
+			}
+		}
+		f.c.send(dev, 0, id)
+		f.c.send(id, 0, mime)
+	}
+	offer(0xFF000001, "text/uri-list")
+	f.c.send(dev, 1, uint32(7), f.surf, wlFixed(5*256), wlFixed(5*256), uint32(0xFF000001))
+	f.c.send(dev, 4)
+	offer(0xFF000002, "text/uri-list")
+	f.c.send(dev, 1, uint32(8), f.surf, wlFixed(5*256), wlFixed(5*256), uint32(0xFF000002))
+	f.c.send(dev, 2)
+}
+
+func mimeOf(d *wlDecoder) string { d.u32(); return d.str() }
 
 func (f *fakeCompositor) shm(op uint16, d *wlDecoder) {
 	pid, fd, size := d.newObject(), d.fd(), d.u32()
@@ -420,4 +489,116 @@ func TestWaylandPresent(t *testing.T) {
 	}
 	b.wake()
 	b.wait(time.Second, func(Event) {})
+}
+
+func TestWaylandDrop(t *testing.T) {
+	sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := startFakeCompositor(t, sv[1], 80, 40, "wl_data_device_manager")
+	b := &waylandBackend{dial: func() (*wlConn, error) { return newWlConn(sv[0]), nil }}
+	if err := b.open(windowOpts{title: "fake", size: Size{200, 100}, minSize: Size{50, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		b.close()
+		<-f.done
+	}()
+	var drops []string
+	b.wait(100*time.Millisecond, func(e Event) {
+		if e.Kind == EventDropFile {
+			drops = append(drops, e.Text)
+		}
+	})
+	if want := []string{"/tmp/a b.txt", "/tmp/\u00e9"}; !slices.Equal(drops, want) {
+		t.Errorf("drops = %q, want %q", drops, want)
+	}
+	f.mu.Lock()
+	reqs := f.reqs
+	f.mu.Unlock()
+	want := []string{"accept text/uri-list", "actions", "receive text/uri-list", "finish", "destroy",
+		"accept text/uri-list", "actions", "destroy"}
+	if !slices.Equal(reqs, want) {
+		t.Errorf("offer requests = %q, want %q", reqs, want)
+	}
+}
+
+func TestWaylandFractional(t *testing.T) {
+	sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := startFakeCompositor(t, sv[1], 80, 40, "wp_viewporter", "wp_fractional_scale_manager_v1")
+	b := &waylandBackend{dial: func() (*wlConn, error) { return newWlConn(sv[0]), nil }}
+	if err := b.open(windowOpts{title: "fake", size: Size{200, 100}, minSize: Size{50, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		b.close()
+		<-f.done
+	}()
+	ww, wh, pw, ph, dpi := b.size()
+	if ww != 120 || wh != 60 || pw != ww || ph != wh || dpi != 1.5 {
+		t.Fatalf("size = %d %d %d %d %v", ww, wh, pw, ph, dpi)
+	}
+	b.show()
+	var got []Event
+	b.wait(time.Second, func(e Event) { got = append(got, e) })
+	for _, e := range got {
+		if e.Kind == EventMouseMove && (e.X != 18 || e.Y != 32) {
+			t.Errorf("move at %d,%d", e.X, e.Y)
+		}
+	}
+	if b.edgeAt(60, 30) != HitNormal || b.edgeAt(60, 0) != HitResizeTop || b.edgeAt(119, 59) != HitResizeBottomRight {
+		t.Error("edges")
+	}
+	b.presentRGBA(make([]byte, 120*60*4), 120, 60, 120*4)
+	select {
+	case px := <-f.frames:
+		if len(px) != 120*60*4 {
+			t.Errorf("frame of %d bytes", len(px))
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no frame reached the compositor")
+	}
+	f.mu.Lock()
+	dest := f.dest
+	f.mu.Unlock()
+	if dest != [2]int32{80, 40} {
+		t.Errorf("destination = %v", dest)
+	}
+}
+
+func TestWlDeadKeys(t *testing.T) {
+	for _, c := range []struct {
+		dead, next rune
+		want       string
+	}{
+		{0x301, 'e', "\u00e9"}, {0x300, 'A', "\u00c0"}, {0x302, 'o', "\u00f4"}, {0x303, 'n', "\u00f1"},
+		{0x308, 'u', "\u00fc"}, {0x308, 'Y', "\u0178"}, {0x301, ' ', "\u00b4"}, {0x301, 0x301, "\u00b4"},
+		{0x303, 'x', "~x"}, {0x300, 0x301, "`\u00b4"},
+	} {
+		if got := composeDead(c.dead, c.next); got != c.want {
+			t.Errorf("composeDead(%U, %q) = %q, want %q", c.dead, c.next, got, c.want)
+		}
+	}
+	m := parseXKBKeymap(`xkb_keycodes "e" { <AD01> = 24; <AC01> = 38; };
+xkb_symbols "p" { key <AD01> { [ dead_acute, dead_diaeresis ] }; key <AC01> { [ a, A ] }; };`)
+	if m == nil || !isDeadMark(keyRune(m[16], 0)) || keyRune(m[16], xShift) != 0x308 {
+		t.Fatal("dead keysyms not read")
+	}
+	b := &waylandBackend{syms: m}
+	b.key(16, true, false) // dead acute
+	b.key(16, false, false)
+	b.key(30, true, false) // a
+	var text []string
+	for _, e := range b.out {
+		if e.Kind == EventText {
+			text = append(text, e.Text)
+		}
+	}
+	if !slices.Equal(text, []string{"\u00e1"}) {
+		t.Errorf("text = %q", text)
+	}
 }
