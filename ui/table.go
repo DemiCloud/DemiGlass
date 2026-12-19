@@ -636,7 +636,8 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	t.init()
 	a := c.a
 	t.app, t.rect = a, r
-	t.hdrH, t.rowH = a.px(26), a.px(24)
+	m := a.metrics()
+	t.hdrH, t.rowH = a.uy(m.HeaderH), a.uy(m.RowH)
 	if t.Len != nil && t.Len() != t.n {
 		t.Refresh()
 	}
@@ -672,12 +673,12 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 		if t.mode == tblHeader && t.moved && k == t.dragCol {
 			c.Fill(hr, th.Highlight)
 		}
-		pad := a.px(8)
+		pad := a.padX()
 		room := cp.w - 2*pad
 		sorted := t.sortCol == cp.idx
 		resv := int32(0) // the arrow's room is always kept, so the label does not move
 		if !t.Columns[cp.idx].NoSort {
-			resv = a.px(12)
+			resv = a.ux(a.metrics().ArrowW)
 		}
 		room -= resv
 		s := c.Ellipsize(t.Columns[cp.idx].Title, room, 13, true)
@@ -692,7 +693,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 		if sorted {
 			t.arrow(c, x+cp.w-a.px(14), r.Y+t.hdrH/2, th.Muted)
 		}
-		c.Fill(Rect{x + cp.w - 1, r.Y + a.px(4), 1, t.hdrH - a.px(8)}, th.Line)
+		c.Fill(Rect{x + cp.w - 1, r.Y + a.uy(a.metrics().PadSmall), 1, t.hdrH - 2*a.uy(a.metrics().PadSmall)}, th.Line)
 	}
 	if t.mode == tblHeader && t.moved {
 		var x int32
@@ -704,7 +705,9 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 		c.Fill(Rect{r.X + x - t.scrollX - 1, r.Y, 2, t.hdrH}, th.Accent)
 	}
 	c.PopClip()
-	c.Fill(Rect{r.X, r.Y + t.hdrH - 1, r.W, 1}, th.Line)
+	if !a.cell { // a one-row header has no room for a rule
+		c.Fill(Rect{r.X, r.Y + t.hdrH - 1, r.W, 1}, th.Line)
+	}
 
 	// rows
 	body := Rect{r.X, r.Y + t.hdrH, r.W, r.H - t.hdrH}
@@ -738,7 +741,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 			if x+cp.w < r.X || x > r.X+r.W {
 				continue
 			}
-			pad := a.px(8)
+			pad := a.padX()
 			var st CellStyle
 			if t.Style != nil {
 				st = t.Style(row, cp.idx)
@@ -772,17 +775,17 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 			}
 			c.Text(s, tx, y+ty, 13, false, fg)
 		}
-		if t.focused && row == t.cur {
+		if t.focused && row == t.cur && !a.cell { // a rule would cover the row of text
 			c.Fill(Rect{r.X, y, r.W, 1}, th.Accent)
 			c.Fill(Rect{r.X, y + t.rowH - 1, r.W, 1}, th.Accent)
 		}
 	}
-	c.Scrollbar(r.X+r.W-a.px(6), body.Y, body.H, t.top, t.pageRows(), len(t.order))
+	c.Scrollbar(r.X+r.W-a.scrollOff(), body.Y, body.H, t.top, t.pageRows(), len(t.order))
 	if t.total > r.W {
-		w := a.px(4)
+		w := a.uy(a.metrics().ScrollW)
 		tx, tw := t.hThumb()
-		c.Round(Rect{r.X, r.Y + r.H - w - a.px(2), r.W, w}, w/2, th.ScrollTrack)
-		c.Round(Rect{tx, r.Y + r.H - w - a.px(2), tw, w}, w/2, th.ScrollThumb)
+		c.Round(Rect{r.X, r.Y + r.H - w - a.uy(a.metrics().PadSmall)/2, r.W, w}, w/2, th.ScrollTrack)
+		c.Round(Rect{tx, r.Y + r.H - w - a.uy(a.metrics().PadSmall)/2, tw, w}, w/2, th.ScrollThumb)
 	}
 	c.PopClip()
 }
@@ -791,14 +794,14 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 func (t *Table) vThumb() (y, h int32) {
 	by, bh := t.rect.Y+t.hdrH, t.rect.H-t.hdrH
 	vis, n := t.pageRows(), len(t.order)
-	h = max(t.app.px(24), bh*int32(vis)/int32(max(n, 1)))
+	h = max(t.app.thumbMinV(), bh*int32(vis)/int32(max(n, 1)))
 	return by + (bh-h)*int32(t.top)/int32(max(1, n-vis)), h
 }
 
 // hThumb is the horizontal scrollbar thumb's left and width in pixels.
 func (t *Table) hThumb() (x, w int32) {
 	r := t.rect
-	w = max(t.app.px(24), r.W*r.W/max(t.total, 1))
+	w = max(t.app.thumbMinH(), r.W*r.W/max(t.total, 1))
 	return r.X + (r.W-w)*t.scrollX/max(1, t.total-r.W), w
 }
 
@@ -807,7 +810,7 @@ func (t *Table) hThumb() (x, w int32) {
 // on the track centres the thumb there. The strip is wider than the drawn
 // bar so it can be hit.
 func (t *Table) barDown(e Event) bool {
-	r, strip := t.rect, t.app.px(12)
+	r, strip := t.rect, t.app.scrollHit()
 	if len(t.order) > t.pageRows() && e.X >= r.X+r.W-strip {
 		t.mode = tblVBar
 		ty, th := t.vThumb()
@@ -1075,10 +1078,10 @@ func (t *Table) up(e Event) bool {
 // shown rows), within 24 and 600 logical pixels.
 func (t *Table) autosize(col int) {
 	c := &Canvas{t.app}
-	pad := t.app.px(8)
+	pad := t.app.padX()
 	w := c.TextWidth(t.Columns[col].Title, 13, true)
 	if !t.Columns[col].NoSort {
-		w += t.app.px(12)
+		w += t.app.ux(t.app.metrics().ArrowW)
 	}
 	for _, r := range t.order[:min(len(t.order), 2000)] {
 		w = max(w, c.TextWidth(t.Cell(r, col), 13, false))

@@ -90,11 +90,11 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	a.outline(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field)
 	in := l.inner()
 	c.PushClip(in)
-	pad := a.px(8)
+	pad := a.padX()
 	scroll := len(l.Items) > l.pageRows()
 	room := in.W - 2*pad
 	if scroll {
-		room -= a.px(8)
+		room -= a.padX()
 	}
 	for i := l.top; i < len(l.Items); i++ {
 		y := in.Y + int32(i-l.top)*l.rowH
@@ -111,7 +111,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		s := c.Ellipsize(l.Items[i], room, 13, false)
 		c.Text(s, in.X+pad, y+(l.rowH-c.LineHeight(13, false))/2, 13, false, th.Text)
 	}
-	c.Scrollbar(in.X+in.W-a.px(6), in.Y, in.H, l.top, l.pageRows(), len(l.Items))
+	c.Scrollbar(in.X+in.W-a.scrollOff(), in.Y, in.H, l.top, l.pageRows(), len(l.Items))
 	c.PopClip()
 }
 

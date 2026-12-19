@@ -360,9 +360,9 @@ func (a *App) scrollbar(x, y, h int32, first, visible, total int) {
 	if total <= visible || total == 0 {
 		return
 	}
-	w := a.px(4)
+	w := a.scrollW()
 	a.round(x, y, w, h, w/2, a.theme.ScrollTrack)
-	th := max(a.px(24), h*int32(visible)/int32(total))
+	th := max(a.thumbMinV(), h*int32(visible)/int32(total))
 	ty := y + (h-th)*int32(first)/int32(max(1, total-visible))
 	a.round(x, ty, w, th, w/2, a.theme.ScrollThumb)
 }
@@ -370,7 +370,7 @@ func (a *App) scrollbar(x, y, h int32, first, visible, total int) {
 // checkMark is a white anti-aliased check mark, the size of a checkbox,
 // drawn once per scale.
 func (a *App) checkMark() *texture {
-	s := int(a.px(20))
+	s := int(a.ux(a.metrics().CheckSize))
 	if a.checkTex != nil && int(a.checkTex.w) == s {
 		return a.checkTex
 	}
