@@ -281,7 +281,7 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 	}
 	a.round(x, y, w, h, a.deco(6), a.theme.Background)
 	if focused {
-		a.border(x, y, w, h, a.deco(6), a.hair(), a.theme.Accent, a.theme.Background, true)
+		a.panel(x, y, w, h, a.deco(6), a.hair(), a.theme.Accent, a.theme.Background)
 	}
 	pad := a.either(10, 0) // a terminal has no room for padding
 	lh := a.lineHeight(12, false) + a.deco(3)

@@ -81,6 +81,10 @@ func (p *cellPainter) border(r Rect, c, inside color.NRGBA, focus bool) {
 	}
 }
 
+func (p *cellPainter) panel(r Rect, c, inside color.NRGBA) {
+	p.eachSpan(r, func(k *cell) { k.bg, k.r, k.attr = inside, 0, 0 })
+}
+
 func (p *cellPainter) focusMark(r Rect, c color.NRGBA) { p.tint(r, c, 40) }
 
 func (p *cellPainter) glyph(g glyphKind, r Rect, c color.NRGBA) {
