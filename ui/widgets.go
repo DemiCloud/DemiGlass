@@ -664,6 +664,9 @@ func (a *App) drawPopupLevel(p *popup) {
 			p.last, p.moved = cur, time.Now()
 		}
 		if hover && p.child != nil {
+			if p.childOf != i && a.cfg.Log != nil {
+				a.logf("aim", "row=%d cur=%v origin=%v rest=%dms aim=%v held=%v", i, p.last, p.origin, time.Since(p.moved).Milliseconds(), p.aim(), !p.holdAt.IsZero())
+			}
 			c := p.child.drawR
 			if a.mx >= c.X && a.mx < c.X+c.W && a.my >= c.Y && a.my < c.Y+c.H {
 				hover = false // over the submenu, where it overlaps this one
