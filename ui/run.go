@@ -57,7 +57,7 @@ type Event struct {
 	X, Y        int32 // pointer, pixels
 	Button      uint8 // mouse button, 1 is left
 	Clicks      uint8
-	Key         int32 // SDL scancode, EventKey only
+	Key         int32 // USB HID scancode, EventKey only
 	Ctrl, Shift bool
 	Alt, Repeat bool   // EventKey, EventKeyUp
 	Text        string // EventText; the file's path for EventDropFile

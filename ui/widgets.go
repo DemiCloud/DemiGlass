@@ -708,7 +708,7 @@ func (a *App) drawPopupLevel(p *popup) {
 			d := a.px(7) // a dot, a little larger than the bullet glyph
 			a.round(x+a.px(14)-d/2, iy+(ih-d)/2, d, d, d/2, a.theme.Accent)
 		} else if p.isChecked(i) {
-			sdlColorMod(a.checkMark(), a.theme.Accent)
+			colorMod(a.checkMark(), a.theme.Accent)
 			a.image(a.checkMark(), x+a.px(4), iy+(ih-a.px(20))/2, a.px(20))
 		}
 		label, keys, _ := strings.Cut(it, "\t")
@@ -752,7 +752,7 @@ func (a *App) arrowRight(x, cy int32, c RGBA) {
 	}
 }
 
-// SDL scancodes.
+// USB HID scancodes.
 const (
 	scA         = 4
 	scG         = 10
@@ -1149,7 +1149,7 @@ func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 		if fn == nil {
 			c = a.theme.Faint
 		}
-		sdlColorMod(a.checkMark(), c)
+		colorMod(a.checkMark(), c)
 		a.image(a.checkMark(), x, by, s)
 	}
 	if label != "" {

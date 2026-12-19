@@ -4,8 +4,7 @@ package ui
 
 // The native X11 driver: a window, input, clipboard and file drop over the X
 // protocol (github.com/jezek/xgb, pure Go, no cgo and no libX11), with frames
-// drawn by the software painter and shown with PutImage. Select it with
-// DEMIGLASS_BACKEND=x11.
+// drawn by the software painter and shown with PutImage.
 //
 // Coordinates: window units are device pixels, as with the Win32 backend;
 // size reports the client size for both, and Xft.dpi over 96 as the scale.
@@ -98,9 +97,6 @@ type x11Backend struct {
 	dndOK     bool
 	dndVer    uint32
 }
-
-// osBackendName is what DEMIGLASS_BACKEND names to pick osBackend over SDL.
-const osBackendName = "x11"
 
 // osBackend is the X11 backend.
 func osBackend() backend { return newSoftBackend(&x11Backend{}) }
@@ -776,7 +772,7 @@ func (b *x11Backend) keyEvent(code xproto.Keycode, state uint16, down bool) (Eve
 		return Event{}, false
 	}
 	ctrl, shift, alt := state&xControl != 0, state&xShift != 0, state&xMod1 != 0
-	switch sc { // the modifier's own state follows the key, as with SDL
+	switch sc { // the modifier's own state follows the key
 	case 224, 228:
 		ctrl = down
 	case 225, 229:

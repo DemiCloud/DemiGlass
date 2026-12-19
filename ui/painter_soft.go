@@ -1,14 +1,14 @@
 package ui
 
 // A pure-Go software painter. The frame is one w*h buffer of 8-bit R, G, B, A
-// bytes in memory order (Go's image.RGBA layout, SDL's ABGR8888 on
+// bytes in memory order (Go's image.RGBA layout, ABGR8888 on
 // little-endian), STRAIGHT (not premultiplied) like the colours the painter
 // interface takes. The frame is always opaque: clear writes alpha 255 and
 // blending over an opaque pixel keeps it opaque, so blends assume a destination
 // alpha of 255 and write 255. Images are stored as straight NRGBA.
 //
 // Blending is source-over, out = dst + (src-dst)*a/255, with the division
-// rounded to nearest. Modulation follows SDL: colour = c*mod.RGB/255 and
+// rounded to nearest. Modulation: colour = c*mod.RGB/255 and
 // alpha = a*mod.A/255, each rounded.
 
 import (

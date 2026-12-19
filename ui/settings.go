@@ -17,7 +17,6 @@ type Settings struct {
 	Scale   float64           `toml:"scale"`   // extra UI scale on top of the display's; 0 is 1
 	Font    string            `toml:"font"`    // font family or file; empty is the built-in
 	Rounded *bool             `toml:"rounded"` // rounded corners; nil is the app's choice
-	Backend string            `toml:"backend"` // "native" or "sdl"; empty is native
 	Soft    *bool             `toml:"soft"`    // softer text rendering; nil is the app's choice
 }
 

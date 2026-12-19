@@ -2,10 +2,11 @@ package ui
 
 // The backend seam: everything the toolkit needs from the platform goes
 // through the two interfaces below, and only a backend file (today
-// backend_sdl.go) may import a windowing or graphics library. A driver owns
-// the window, input and OS services; a painter draws one frame. A native
-// backend (Win32, X11, Cocoa) plus a software painter can replace SDL by
-// implementing the same methods.
+// The backend seam: everything the toolkit needs from the platform goes
+// through the two interfaces below, and only a backend file may import a
+// windowing or graphics library. A driver owns the window, input and OS
+// services; a painter draws one frame. A new platform implements the same
+// methods.
 
 import (
 	"image"

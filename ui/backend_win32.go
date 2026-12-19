@@ -4,11 +4,11 @@ package ui
 
 // The native Win32 driver: a window, input and clipboard through user32, with
 // frames drawn by the software painter and shown with StretchDIBits. It needs
-// no DLL beyond the system's. Select it with DEMIGLASS_BACKEND=win32.
+// no DLL beyond the system's.
 //
 // Coordinates: the window is per-monitor DPI aware (v2), so window units are
-// device pixels, as with the SDL backend on Windows: size reports the client
-// size for both, and the DPI over 96 as the scale.
+// device pixels: size reports the client
+// size, and the DPI over 96 as the scale.
 
 import (
 	"errors"
@@ -292,9 +292,6 @@ type win32Backend struct {
 	ps  paintStruct
 	bih bitmapInfoHeader
 }
-
-// osBackendName is what DEMIGLASS_BACKEND names to pick osBackend over SDL.
-const osBackendName = "win32"
 
 // osBackend is the Win32 backend.
 func osBackend() backend { return newSoftBackend(&win32Backend{}) }
@@ -925,7 +922,7 @@ func (b *win32Backend) hitTest(hwnd, m, wp, lp uintptr) uintptr {
 }
 
 // scanToHID maps a keyboard scan code (set 1, bit 8 for an extended key) to
-// the USB HID usage the toolkit uses as a key code (SDL's scancodes).
+// the USB HID usage the toolkit uses as a key code.
 var scanToHID = func() (t [0x200]uint8) {
 	for i, c := range []uint8{ // 0x01 to 0x0B: Esc, 1 to 0
 		41, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39} {

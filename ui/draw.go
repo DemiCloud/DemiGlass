@@ -354,7 +354,7 @@ func (a *App) checkMark() *texture {
 	return a.checkTex
 }
 
-func sdlColorMod(t *texture, c RGBA) {
+func colorMod(t *texture, c RGBA) {
 	if t != nil {
 		t.mod.R, t.mod.G, t.mod.B = c.R, c.G, c.B
 	}
