@@ -474,7 +474,8 @@ type popup struct {
 	lastM   [2]int32            // the mouse where it last chose an item
 	wantSub bool                // the keyboard asks to open the submenu of item kb
 	drawR   Rect                // where it was last drawn
-	trail   [3][2]int32         // the last pointer positions, oldest first: which way it is heading
+	origin  [2]int32            // where the current pointer movement began (or last on the item that opened child)
+	last    [2]int32            // the pointer when last seen
 	moved   time.Time           // when the pointer last moved
 	holdAt  time.Time           // when a row switch was first put off for a heading pointer
 	mn      bool                // labels have "&" hotkey markers
@@ -531,8 +532,8 @@ const (
 // aim reports whether the pointer is on its way to p's open submenu.
 func (p *popup) aim() bool {
 	c := p.child.drawR
-	prev, cur := p.trail[0], p.trail[2]
-	if c.W == 0 || prev == [2]int32{} || prev == cur || time.Since(p.moved) > aimStop {
+	o, cur := p.origin, p.last
+	if c.W == 0 || o == [2]int32{} || o == cur || time.Since(p.moved) > aimStop {
 		return false
 	}
 	// The near edge is the parent's own edge: the two overlap a little.
@@ -540,16 +541,18 @@ func (p *popup) aim() bool {
 	if c.X < p.drawR.X { // opened leftward
 		ex, dir = p.drawR.X, -1
 	}
-	step := (cur[0] - prev[0]) * dir
+	step := (cur[0] - o[0]) * dir
 	if step <= 0 {
 		return false // not closing in
 	}
 	if (ex-cur[0])*dir <= 0 {
 		return true // in the overlap, still going
 	}
-	// Where the path, carried on, meets the near edge.
-	y := float64(cur[1]) + float64(cur[1]-prev[1])*float64((ex-cur[0])*dir)/float64(step)
-	return y >= float64(c.Y) && y <= float64(c.Y+c.H)
+	// Where the path from its start, carried on, meets the near edge. A long
+	// baseline keeps the pixel jitter of a real mouse from being multiplied.
+	y := float64(cur[1]) + float64(cur[1]-o[1])*float64((ex-cur[0])*dir)/float64(step)
+	slack := float64(c.H) / 6
+	return y >= float64(c.Y)-slack && y <= float64(c.Y+c.H)+slack
 }
 
 // itemText draws a popup item's label, with its hotkey underlined in a menu.
@@ -651,11 +654,14 @@ func (a *App) drawPopupLevel(p *popup) {
 			p.child.kb = p.child.step(0, 1)
 		}
 		hover := a.mx >= x && a.mx < x+w && a.my >= iy && a.my < iy+ih
-		if cur := [2]int32{a.mx, a.my}; cur != p.trail[2] {
+		if cur := [2]int32{a.mx, a.my}; cur != p.last {
 			if time.Since(p.moved) > aimStop { // a fresh move starts from where it rested
-				p.trail = [3][2]int32{p.trail[2], p.trail[2], p.trail[2]}
+				p.origin = p.last
 			}
-			p.trail[0], p.trail[1], p.trail[2], p.moved = p.trail[1], p.trail[2], cur, time.Now()
+			p.last, p.moved = cur, time.Now()
+		}
+		if hover && p.childOf == i {
+			p.origin = [2]int32{a.mx, a.my}
 		}
 		if hover && p.child != nil {
 			c := p.child.drawR

@@ -10,7 +10,7 @@ import (
 func TestAim(t *testing.T) {
 	// A parent at x 0..200; its submenu to the right, y 0..90, from x 198.
 	mk := func(parent, child Rect, prev, cur [2]int32) *popup {
-		return &popup{drawR: parent, child: &popup{drawR: child}, trail: [3][2]int32{prev, prev, cur}, moved: time.Now()}
+		return &popup{drawR: parent, child: &popup{drawR: child}, origin: prev, last: cur, moved: time.Now()}
 	}
 	p := mk(Rect{0, 0, 200, 90}, Rect{198, 0, 150, 90}, [2]int32{100, 15}, [2]int32{130, 35})
 	if !p.aim() {
@@ -77,7 +77,7 @@ func TestConeDiagonal(t *testing.T) {
 
 func TestConeFuzz(t *testing.T) {
 	bad := 0
-	for _, steps := range []int32{2, 4, 8, 30} {
+	for _, steps := range []int32{2, 4, 8, 30, 80} {
 		for sx := int32(60); sx < 248; sx += 20 {
 			for _, ti := range []int32{0, 1, 2} {
 				a := New(Config{})
@@ -99,7 +99,7 @@ func TestConeFuzz(t *testing.T) {
 				c := a.popup.child.drawR
 				tx, tyy := c.X+40, c.Y+4+30*ti+15
 				for s := int32(1); s <= steps; s++ {
-					frame(sx+(tx-sx)*s/steps, ty+(tyy-ty)*s/steps)
+					frame(sx+(tx-sx)*s/steps+(s*7)%3-1, ty+(tyy-ty)*s/steps+(s*5)%3-1) // a real mouse is jittery
 				}
 				if a.popup.childOf != 1 {
 					bad++
