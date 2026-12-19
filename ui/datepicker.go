@@ -289,7 +289,7 @@ func (dp *DatePicker) Draw(c *Canvas, x, y, w int32) int32 {
 	h := a.uy(a.metrics().ControlH)
 	dp.rect = Rect{x, y, w, h}
 	if !dp.Disabled {
-		on := a.stop(dp.rect, dp.open, nil)
+		on := a.stop(dp, dp.rect, dp.open, nil)
 		if on {
 			dp.focused = true
 		} else if dp.kbOn {

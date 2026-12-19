@@ -85,7 +85,7 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 	}
 
 	if len(t.Titles) > 0 {
-		on := a.stop(t.bar, nil, nil)
+		on := a.stop(t, t.bar, nil, nil)
 		if on {
 			t.focused = true
 		} else if t.kbOn {

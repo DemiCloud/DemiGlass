@@ -13,7 +13,7 @@ type modalEntry struct {
 // the loop (an event, a click or a Post func).
 func (a *App) PushModal(v View) {
 	a.modals = append(a.modals, modalEntry{v, a.focus, a.focusArea})
-	a.focus, a.focusArea, a.popup, a.kb = nil, nil, nil, 0
+	a.focus, a.focusArea, a.popup, a.focusKey = nil, nil, nil, nil
 	a.dirty = true
 }
 
@@ -25,7 +25,7 @@ func (a *App) PopModal() {
 	}
 	m := a.modals[n-1]
 	a.modals = a.modals[:n-1]
-	a.focus, a.focusArea, a.popup, a.kb = m.focus, m.focusArea, nil, 0
+	a.focus, a.focusArea, a.popup, a.focusKey = m.focus, m.focusArea, nil, nil
 	if c, ok := m.view.(interface{ Closed() }); ok {
 		c.Closed()
 	}

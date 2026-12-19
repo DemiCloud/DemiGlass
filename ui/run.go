@@ -545,27 +545,51 @@ func (a *App) kbKey(sc int32, ctrl, alt bool) bool {
 		return a.tabMove(-1)
 	case sc == scTab:
 		return a.tabMove(1)
-	case a.kb > 0 && sc == scEscape:
-		a.kb = 0
+	case a.focusKey != nil && sc == scEscape:
+		a.focusKey = nil
+		a.refocus()
 		return true
-	case a.kb > 0 && a.kb <= len(a.stops) && (sc == scReturn || sc == scKPEnter || sc == scSpace):
-		if s := a.stops[a.kb-1]; s.fld == nil && s.fn != nil {
-			s.fn()
-			return true
+	case a.focusKey != nil && (sc == scReturn || sc == scKPEnter || sc == scSpace):
+		if i := a.stopIndex(); i >= 0 {
+			if s := a.stops[i]; s.fld == nil && s.fn != nil {
+				s.fn()
+				return true
+			}
 		}
 	}
 	return false
 }
 
+// stopIndex is the place in stops of the keyboard-focused stop, or -1.
+func (a *App) stopIndex() int {
+	if a.focusKey == nil {
+		return -1
+	}
+	for i, s := range a.stops {
+		if s.key == a.focusKey {
+			return i
+		}
+	}
+	return -1
+}
+
+// refocus redraws without presenting, so widgets that learn whether they
+// have the focus while drawing know before the next event of a batch.
+func (a *App) refocus() {
+	a.render()
+	a.dirty = true
+}
+
 // tabMove moves the keyboard focus d stops, wrapping; a Field stop gets
-// the text focus, any other blurs it.
+// the text focus, any other blurs it. It walks the stops of the last frame
+// by key, so it is right however many events came since.
 func (a *App) tabMove(d int) bool {
 	n := len(a.stops)
 	if n == 0 {
 		return false
 	}
-	i := a.kb - 1
-	if a.kb == 0 || a.kb > n {
+	i := a.stopIndex()
+	if i < 0 {
 		i = -1
 		if d < 0 {
 			i = n
@@ -579,8 +603,9 @@ func (a *App) tabMove(d int) bool {
 		}
 	}
 	i = (i + d + n) % n
-	a.kb = i + 1
+	a.focusKey = a.stops[i].key
 	a.focus, a.focusArea = a.stops[i].fld, nil
+	a.refocus()
 	return true
 }
 
@@ -709,6 +734,7 @@ func (a *App) render() {
 	a.cursor = CursorArrow
 	a.hits = a.hits[:0]
 	a.stops = a.stops[:0]
+	clear(a.stopN)
 	a.selHits = a.selHits[:0]
 	a.areaUnderMouse = nil
 	clear(a.selText)

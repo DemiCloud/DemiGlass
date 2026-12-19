@@ -48,18 +48,38 @@ func (a *App) hovered(x, y, w, h int32) bool {
 	return a.layer >= a.top() && a.mx >= x && a.mx < x+w && a.my >= y && a.my < y+h && a.inClip(a.mx, a.my)
 }
 
+// btnKey and chkKey identify a button or checkbox stop by its label.
+type (
+	btnKey string
+	chkKey string
+	dupKey struct {
+		key any
+		n   int
+	}
+)
+
 // stop registers a keyboard stop for r on the layer being drawn and reports
-// whether it has the keyboard focus.
-func (a *App) stop(r Rect, fn func(), f *Field) bool {
+// whether it has the keyboard focus. key says which control it is, the same
+// every frame (the widget's pointer, or its label for a button); a key used
+// again in a frame is told apart by its order.
+func (a *App) stop(key any, r Rect, fn func(), f *Field) bool {
 	if a.layer < a.top() {
 		return false
 	}
-	a.stops = append(a.stops, tabStop{r, fn, f})
-	return a.kb == len(a.stops)
+	if a.stopN == nil {
+		a.stopN = map[any]int{}
+	}
+	n := a.stopN[key]
+	a.stopN[key]++
+	if n > 0 {
+		key = dupKey{key, n}
+	}
+	a.stops = append(a.stops, tabStop{r, fn, f, key})
+	return key == a.focusKey
 }
 
 func (a *App) click(double bool) {
-	a.kb = 0
+	a.focusKey = nil
 	top := a.top()
 	for i := len(a.hits) - 1; i >= 0; i-- {
 		h := a.hits[i]
@@ -179,7 +199,7 @@ func (a *App) button(label string, x, y int32, style int, fn func()) int32 {
 	if style == btnDanger && fn != nil {
 		tc = RGBA{255, 255, 255, 255}
 	}
-	if fn != nil && a.stop(Rect{X: x, Y: y, W: w, H: h}, fn, nil) {
+	if fn != nil && a.stop(btnKey(label), Rect{X: x, Y: y, W: w, H: h}, fn, nil) {
 		g := a.px(2)
 		a.round(x-g, y-g, w+2*g, h+2*g, a.px(6)+g, a.theme.Accent)
 		a.round(x, y, w, h, a.px(6), a.theme.Background)
@@ -476,7 +496,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 	if f.Disabled {
 		return
 	}
-	a.stop(Rect{X: x, Y: y, W: w, H: h}, nil, f)
+	a.stop(f, Rect{X: x, Y: y, W: w, H: h}, nil, f)
 	a.clipHit(x, y, w, h, func(double bool) {
 		if a.rightClicking {
 			f.rightClickAt(a)
@@ -1259,7 +1279,7 @@ func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 	case hover:
 		border = a.theme.Muted
 	}
-	if fn != nil && a.stop(Rect{X: x, Y: y, W: w, H: a.uy(a.metrics().ControlH)}, fn, nil) {
+	if fn != nil && a.stop(chkKey(label), Rect{X: x, Y: y, W: w, H: a.uy(a.metrics().ControlH)}, fn, nil) {
 		g := a.px(2)
 		a.round(x-g, by-g, s+2*g, s+2*g, a.px(5)+g, a.theme.Accent)
 	}

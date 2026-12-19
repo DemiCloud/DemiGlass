@@ -101,7 +101,7 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	h := a.uy(a.metrics().ControlH)
 	cb.rect = Rect{x, y, w, h}
 	if !cb.Disabled && (cb.Editable || len(cb.Items) > 0) {
-		on := a.stop(cb.rect, cb.open, nil)
+		on := a.stop(cb, cb.rect, cb.open, nil)
 		if on {
 			cb.focused = true
 		} else if cb.kbOn {

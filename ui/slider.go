@@ -55,7 +55,7 @@ func (s *Slider) Draw(c *Canvas, x, y, w int32) int32 {
 	h := a.uy(a.metrics().ControlH)
 	s.rect = Rect{x, y, w, h}
 	if !s.Disabled {
-		on := a.stop(s.rect, nil, nil)
+		on := a.stop(s, s.rect, nil, nil)
 		if on {
 			s.focused = true
 		} else if s.kbOn {
