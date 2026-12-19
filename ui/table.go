@@ -453,6 +453,14 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	th := a.theme
 	c.Fill(r, th.Field)
 
+	if t.mode == tblResize {
+		a.cursor = CursorResizeH
+	} else if t.mode == tblNone && a.popup == nil && a.my >= r.Y && a.my < r.Y+t.hdrH && t.inRect(a.mx, a.my) {
+		if _, edge := t.colAt(a.mx); edge {
+			a.cursor = CursorResizeH
+		}
+	}
+
 	// header
 	c.PushClip(Rect{r.X, r.Y, r.W, t.hdrH})
 	c.Fill(Rect{r.X, r.Y, r.W, t.hdrH}, th.Bar)
@@ -771,7 +779,14 @@ func (t *Table) sortClick(col int) {
 	if t.Columns[col].NoSort {
 		return
 	}
-	t.SortBy(col, t.sortCol == col && !t.sortDesc)
+	switch {
+	case t.sortCol != col:
+		t.SortBy(col, false)
+	case !t.sortDesc:
+		t.SortBy(col, true)
+	default: // third click: back to data order
+		t.SortBy(-1, false)
+	}
 }
 
 // moveColumn puts column idx in front of the shown column at place at (the

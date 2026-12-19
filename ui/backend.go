@@ -76,7 +76,17 @@ type driver interface {
 	presentRGBA(buf []byte, w, h, stride int)
 	clipboard() string
 	setClipboard(s string)
+	// setCursor sets the pointer's shape over the window's client area.
+	setCursor(c Cursor)
 }
+
+// Cursor is the pointer's shape over the window.
+type Cursor uint8
+
+const (
+	CursorArrow   Cursor = iota
+	CursorResizeH        // left-right arrows: over a column edge
+)
 
 // imageID names an image owned by the painter; 0 is none.
 type imageID uintptr

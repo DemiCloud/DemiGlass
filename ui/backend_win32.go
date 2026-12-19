@@ -62,6 +62,7 @@ var (
 	pScreenToClient      = user32.NewProc("ScreenToClient")
 	pGetKeyState         = user32.NewProc("GetKeyState")
 	pLoadCursor          = user32.NewProc("LoadCursorW")
+	pSetCursor           = user32.NewProc("SetCursor")
 	pGetDC               = user32.NewProc("GetDC")
 	pReleaseDC           = user32.NewProc("ReleaseDC")
 	pBeginPaint          = user32.NewProc("BeginPaint")
@@ -103,6 +104,7 @@ const (
 	wmExitSizeMove  = 0x0232
 	wmNCCalcSize    = 0x0083
 	wmNCHitTest     = 0x0084
+	wmSetCursor     = 0x0020
 	wmNCActivate    = 0x0086
 	wmKeyDown       = 0x0100
 	wmKeyUp         = 0x0101
@@ -169,6 +171,7 @@ const (
 	vkSpace   = 0x20
 	vkF4      = 0x73
 	idcArrow  = 32512
+	idcSizeWE = 32644
 
 	htClient  = 1
 	htCaption = 2
@@ -271,6 +274,7 @@ type win32Backend struct {
 	cw, ch   int32 // client size, kept through minimize
 	startMax bool  // maximize at the first show
 	hicon    uintptr
+	cursor   uintptr // pointer handle over the client area; 0 is the class default
 	events   []Event
 	sizing   bool // inside the OS's move/size loop, where our own loop does not run
 	inFrame  bool // a frame is being drawn from the window procedure
@@ -483,6 +487,15 @@ func (b *win32Backend) startTextInput() {} // WM_CHAR always arrives
 
 func (b *win32Backend) setTitle(s string) {
 	call(pSetWindowText, b.hwnd.Load(), utf16p(s))
+}
+
+func (b *win32Backend) setCursor(c Cursor) {
+	id := uintptr(idcArrow)
+	if c == CursorResizeH {
+		id = idcSizeWE
+	}
+	b.cursor = call(pLoadCursor, 0, id)
+	call(pSetCursor, b.cursor) // the next WM_SETCURSOR keeps it
 }
 
 func (b *win32Backend) visible() bool { return call(pIsWindowVisible, b.hwnd.Load()) != 0 }
@@ -743,6 +756,11 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 	case wmNCActivate:
 		if b.opts.borderless { // -1: do not paint the hidden frame (the white border)
 			return def(hwnd, m, wp, ^uintptr(0))
+		}
+	case wmSetCursor:
+		if uint16(lp) == 1 && b.cursor != 0 { // HTCLIENT
+			call(pSetCursor, b.cursor)
+			return 1
 		}
 	case wmNCHitTest:
 		return b.hitTest(hwnd, m, wp, lp)

@@ -55,6 +55,8 @@ type x11Backend struct {
 	a      x11Atoms
 	maxReq int // the largest request, in bytes
 
+	cursors map[uint16]xproto.Cursor // by cursor-font glyph
+
 	// Pixel format of the window's depth: shifts of the colour channels in a
 	// pixel, and the server's byte order.
 	rs, gs, bs uint
@@ -402,6 +404,34 @@ func (b *x11Backend) setTitle(s string) {
 	s = strings.ToValidUTF8(s, "\uFFFD")
 	b.setProp(b.a.netWMName, b.a.utf8, 8, []byte(s))
 	b.setProp(xproto.AtomWmName, b.a.utf8, 8, []byte(s))
+}
+
+// setCursor picks a glyph from the server's standard "cursor" font.
+func (b *x11Backend) setCursor(c Cursor) {
+	glyph := uint16(68) // XC_left_ptr
+	if c == CursorResizeH {
+		glyph = 108 // XC_sb_h_double_arrow
+	}
+	cur, ok := b.cursors[glyph]
+	if !ok {
+		font, err := xproto.NewFontId(b.c)
+		if err != nil {
+			return
+		}
+		if xproto.OpenFontChecked(b.c, font, 6, "cursor").Check() != nil {
+			return
+		}
+		if cur, err = xproto.NewCursorId(b.c); err != nil {
+			return
+		}
+		xproto.CreateGlyphCursor(b.c, cur, font, font, glyph, glyph+1, 0, 0, 0, 0xffff, 0xffff, 0xffff)
+		xproto.CloseFont(b.c, font)
+		if b.cursors == nil {
+			b.cursors = map[uint16]xproto.Cursor{}
+		}
+		b.cursors[glyph] = cur
+	}
+	xproto.ChangeWindowAttributes(b.c, b.win, xproto.CwCursor, []uint32{uint32(cur)})
 }
 
 func (b *x11Backend) show() {
