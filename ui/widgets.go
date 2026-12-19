@@ -550,13 +550,6 @@ func (p *popup) heading(mx, my int32) bool {
 		ex = p.drawR.X
 	}
 	ax, ay := p.anchor[0], p.anchor[1]
-	// Start the cone a little behind the pointer so that a mostly-downward
-	// move that bends toward the submenu still counts.
-	if ex > ax {
-		ax = max(ax-p.drawR.W/3, p.drawR.X)
-	} else {
-		ax = min(ax+p.drawR.W/3, p.drawR.X+p.drawR.W)
-	}
 	cross := func(x1, y1, x2, y2, x3, y3 int32) int64 {
 		return int64(x2-x1)*int64(y3-y1) - int64(y2-y1)*int64(x3-x1)
 	}
