@@ -23,6 +23,7 @@ type shell struct {
 	grid  bool
 	page  int // 0 form, 1 table, 2 tabs
 	tabs  ui.Tabs
+	combo ui.Combo
 	tbl   ui.Table
 	find  ui.Field
 	rows  [][4]string
@@ -88,6 +89,10 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 	c.Button("About", x, y+c.Px(84), ui.ButtonAccent, func() { s.about() })
 	c.Button("Copy", x+c.Px(90), y+c.Px(84), 0, func() { s.app.SetClipboard(s.name.Text) })
 	c.Button("Delete", x+c.Px(180), y+c.Px(84), ui.ButtonDanger, func() { c.Status("deleted nothing") })
+	if s.combo.Items == nil {
+		s.combo = ui.Combo{Items: []string{"Small", "Medium", "Large"}, Selected: -1, Placeholder: "Size"}
+	}
+	s.combo.Draw(c, x, y+c.Px(128), c.Px(300))
 	c.Status("ready")
 }
 
@@ -148,6 +153,9 @@ func (s *shell) Event(e ui.Event) bool {
 		return true
 	}
 	if s.page == 2 && s.tabs.Selected == 1 && s.tbl.Event(e) {
+		return true
+	}
+	if s.page == 0 && s.combo.Event(e) {
 		return true
 	}
 	if s.page == 1 && s.tbl.Event(e) {
