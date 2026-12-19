@@ -18,6 +18,7 @@ type List struct {
 	top     int // first visible row
 	focused bool
 	kbOn    bool // had the Tab focus last frame
+	bar     barDrag
 }
 
 // Select chooses row i, scrolls it into view, and reports it to OnChange.
@@ -136,6 +137,10 @@ func (l *List) Event(e Event) bool {
 		if !in || e.Button != 1 {
 			return false
 		}
+		if box := l.inner(); len(l.Items) > l.pageRows() && e.X >= box.X+box.W-a.barStrip() {
+			l.top = l.bar.press(a, box.Y, box.H, l.top, l.pageRows(), len(l.Items), e.Y)
+			return true
+		}
 		if i := l.top + int((e.Y-l.inner().Y)/l.rowH); e.Y >= l.inner().Y && i < len(l.Items) {
 			l.Select(i)
 			if e.Clicks >= 2 && l.OnActivate != nil {
@@ -143,6 +148,17 @@ func (l *List) Event(e Event) bool {
 			}
 		}
 		return true
+	case EventMouseMove:
+		if !l.bar.on {
+			return false
+		}
+		box := l.inner()
+		l.top = l.bar.at(a, box.Y, box.H, l.pageRows(), len(l.Items), e.Y)
+		return true
+	case EventMouseUp:
+		was := l.bar.on
+		l.bar.on = false
+		return was
 	case EventWheel:
 		if !l.inRect(e.X, e.Y) || a.popup != nil {
 			return false

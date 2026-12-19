@@ -570,15 +570,22 @@ func (a *App) event(e Event) {
 			a.focusArea.key(sc, ctrl, 10)
 		}
 	case EventWheel:
+		if t := a.areaUnderMouse; t != nil && a.popup == nil && len(t.lines) > int(t.grows) {
+			t.top = max(0, min(t.top-int(e.Wheel)*3, len(t.lines)-int(t.grows)))
+			break
+		}
 		a.give(Event{Kind: EventWheel, X: a.mx, Y: a.my, Wheel: e.Wheel})
 	case EventMouseMove:
 		a.mx, a.my = int32(float64(e.X)*a.ratio), int32(float64(e.Y)*a.ratio)
 		a.selDrag()
 		a.dragSel()
+		if t := a.dragBar; t != nil {
+			t.top = t.bar.at(a, t.by, t.bh, int(t.grows), len(t.lines), a.my)
+		}
 		a.give(Event{Kind: EventMouseMove, X: a.mx, Y: a.my})
 	case EventMouseUp:
 		a.tsel.drag = false
-		a.dragFld, a.dragArea = nil, nil
+		a.dragFld, a.dragArea, a.dragBar = nil, nil, nil
 		a.give(Event{Kind: EventMouseUp, X: a.mx, Y: a.my, Button: e.Button})
 	case EventMouseDown:
 		a.mx, a.my = int32(float64(e.X)*a.ratio), int32(float64(e.Y)*a.ratio)

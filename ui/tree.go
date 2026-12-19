@@ -29,6 +29,7 @@ type Tree struct {
 	rows    []treeRow
 	focused bool
 	kbOn    bool // had the Tab focus last frame
+	bar     barDrag
 }
 
 // treeRow is a node that is shown.
@@ -218,6 +219,10 @@ func (t *Tree) Event(e Event) bool {
 		if !in || e.Button != 1 {
 			return false
 		}
+		if box := t.inner(); len(t.rows) > t.pageRows() && e.X >= box.X+box.W-a.barStrip() {
+			t.top = t.bar.press(a, box.Y, box.H, t.top, t.pageRows(), len(t.rows), e.Y)
+			return true
+		}
 		i := t.top + int((e.Y-t.inner().Y)/t.rowH)
 		if e.Y < t.inner().Y || i >= len(t.rows) {
 			return true
@@ -235,6 +240,17 @@ func (t *Tree) Event(e Event) bool {
 			}
 		}
 		return true
+	case EventMouseMove:
+		if !t.bar.on {
+			return false
+		}
+		box := t.inner()
+		t.top = t.bar.at(a, box.Y, box.H, t.pageRows(), len(t.rows), e.Y)
+		return true
+	case EventMouseUp:
+		was := t.bar.on
+		t.bar.on = false
+		return was
 	case EventWheel:
 		if !t.inRect(e.X, e.Y) || a.popup != nil {
 			return false

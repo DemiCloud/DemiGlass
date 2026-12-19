@@ -66,6 +66,7 @@ type App struct {
 	tsel     textSel
 	dragFld  *Field // the field a mouse selection is in
 	dragArea *TextArea
+	dragBar  *TextArea // the area whose scrollbar is being dragged
 	selHits  []selHit
 	selText  map[string][]string
 	selSeps  map[string][]string

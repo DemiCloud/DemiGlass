@@ -44,6 +44,10 @@ type TextArea struct {
 
 	// Where the text was last drawn, to place the mouse.
 	gx, gy, glh, gcw, gtx int32
+
+	bar    barDrag
+	by, bh int32 // where the scrollbar was last drawn
+	seen   pos   // the caret when the view last followed it
 }
 
 // NewTextArea returns a multi-line editor holding s.
@@ -301,21 +305,25 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 		}
 		a.dirty = a.dirty || below || above
 	}
-	// Follow the caret.
-	if t.row < t.top {
-		t.top = t.row
-	}
-	if t.row >= t.top+rows {
-		t.top = t.row - rows + 1
+	// Follow the caret, but only when it has moved: the wheel and the
+	// scrollbar may have taken the view away from it.
+	ccol := utf8.RuneCountInString(t.lines[t.row][:t.col])
+	if cp := (pos{t.row, t.col}); cp != t.seen {
+		t.seen = cp
+		if t.row < t.top {
+			t.top = t.row
+		}
+		if t.row >= t.top+rows {
+			t.top = t.row - rows + 1
+		}
+		if ccol < t.left {
+			t.left = ccol
+		}
+		if ccol >= t.left+cols {
+			t.left = ccol - cols + 1
+		}
 	}
 	t.top = max(0, min(t.top, len(t.lines)-1))
-	ccol := utf8.RuneCountInString(t.lines[t.row][:t.col])
-	if ccol < t.left {
-		t.left = ccol
-	}
-	if ccol >= t.left+cols {
-		t.left = ccol - cols + 1
-	}
 	gutter := a.px(36) // line numbers
 	tx := x + pad + gutter
 	t.gx, t.gy, t.glh, t.gcw, t.gtx = x, y+pad, lh, cw, tx
@@ -344,7 +352,8 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 		ly += lh
 	}
 	a.popClip()
-	a.scrollbar(x+w-a.px(8), y+a.px(4), h-a.px(8), t.top, rows, len(t.lines))
+	t.by, t.bh = y+a.px(4), h-a.px(8)
+	a.scrollbar(x+w-a.px(8), t.by, t.bh, t.top, rows, len(t.lines))
 	if t.Disabled {
 		return
 	}
@@ -368,6 +377,13 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 		}
 		a.dragArea = t
 	})
+	if len(t.lines) > rows { // the strip along the right edge is the bar's
+		a.clipHit(x+w-a.barStrip(), y, a.barStrip(), h, func(bool) {
+			a.focusArea, a.focus = t, nil
+			t.top = t.bar.press(a, t.by, t.bh, t.top, rows, len(t.lines), a.my)
+			a.dragBar = t
+		})
+	}
 	if a.hovered(x, y, w, h) {
 		a.areaUnderMouse = t
 	}
