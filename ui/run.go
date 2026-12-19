@@ -412,7 +412,7 @@ func (a *App) event(e Event) {
 		ev := Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shiftHeld, Alt: e.Alt, Repeat: e.Repeat}
 		switch {
 		case a.popup != nil:
-			a.popupKey(sc)
+			a.popupKey(sc, e.Alt)
 		case ctrl && sc == scQ:
 			a.quit = true
 		case ctrl && sc == scC && a.tsel.active:
