@@ -1,4 +1,4 @@
-module github.com/DemiCloud/demi-ui
+module github.com/DemiCloud/DemiGlass
 
 go 1.26.0
 

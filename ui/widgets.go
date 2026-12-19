@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/image/font"
 
-	"github.com/DemiCloud/demi-ui/sdl"
+	"github.com/DemiCloud/DemiGlass/sdl"
 )
 
 // Layers, drawn in order: a click goes to the topmost. A popup can open
