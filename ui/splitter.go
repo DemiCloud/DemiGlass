@@ -65,7 +65,10 @@ func (s *Splitter) Draw(c *Canvas, r Rect) (Rect, Rect) {
 	a := c.a
 	s.app, s.r = a, r
 	th := a.theme
-	d := a.px(6)
+	d := a.either(6, cellW)
+	if !s.Vertical {
+		d = a.either(6, cellH)
+	}
 	_, total := s.along(r)
 	s.avail = max(total-d, 0)
 	n := max(0, min(s.size(s.avail, s.pos()), s.avail))
@@ -92,15 +95,11 @@ func (s *Splitter) Draw(c *Canvas, r Rect) (Rect, Rect) {
 	if s.drag || hover {
 		a.cursor = s.cursor()
 	}
-	col, t := th.Line, a.px(1)
-	if s.drag || hover || s.focused {
-		col, t = th.Accent, a.px(2)
+	col, active := th.Line, s.drag || hover || s.focused
+	if active {
+		col = th.Accent
 	}
-	if s.Vertical {
-		c.Fill(Rect{s.div.X + (s.div.W-t)/2, s.div.Y, t, s.div.H}, col)
-	} else {
-		c.Fill(Rect{s.div.X, s.div.Y + (s.div.H-t)/2, s.div.W, t}, col)
-	}
+	a.divider(s.div, s.Vertical, col, active)
 	return pa, pb
 }
 

@@ -28,6 +28,10 @@ type shapePainter interface {
 	// border fills r with inside; a cell painter draws no ring (it would
 	// overwrite content) but tints for focus.
 	border(r Rect, c, inside color.NRGBA, focus bool)
+	// groupFrame draws a one-line box round r over inside; divider draws the line
+	// down (vertical) or along the middle of r, thicker when active.
+	groupFrame(r Rect, c, inside color.NRGBA)
+	divider(r Rect, vertical bool, c color.NRGBA, active bool)
 	// panel fills r with inside: the frame of a large container (list, tree,
 	// text area). Focus is shown on a row or the caret, never the whole box.
 	panel(r Rect, c, inside color.NRGBA)
@@ -193,6 +197,32 @@ func (a *App) separator(r Rect, vertical bool, c RGBA) {
 		return
 	}
 	a.fill(r.X, r.Y, r.W, r.H, c)
+}
+
+// groupFrame draws a rounded outline round r (a group box): pixel mode rad, t.
+func (a *App) groupFrame(r Rect, rad, t int32, c, inside RGBA) {
+	if sp := a.shapes(); sp != nil {
+		sp.groupFrame(r, nrgba(c), nrgba(inside))
+		return
+	}
+	a.outline(r.X, r.Y, r.W, r.H, rad, t, c, inside)
+}
+
+// divider draws a divider through the middle of r: vertical runs down it.
+func (a *App) divider(r Rect, vertical bool, c RGBA, active bool) {
+	if sp := a.shapes(); sp != nil {
+		sp.divider(r, vertical, nrgba(c), active)
+		return
+	}
+	t := a.px(1)
+	if active {
+		t = a.px(2)
+	}
+	if vertical {
+		a.fill(r.X+(r.W-t)/2, r.Y, t, r.H, c)
+	} else {
+		a.fill(r.X, r.Y+(r.H-t)/2, r.W, t, c)
+	}
 }
 
 // underline underlines the text whose top is ty over the span of r.

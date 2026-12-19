@@ -45,7 +45,7 @@ func (l *Link) Draw(c *Canvas, x, y int32) int32 {
 	ty := y + (h-lh)/2
 	c.Text(l.Text, x, ty, 13, false, col)
 	if hover || l.focused && !l.Disabled {
-		c.Fill(Rect{x, ty + lh, w, max(a.px(1), 1)}, col)
+		a.underline(Rect{x, ty + lh, w, a.hair()}, ty, col)
 	}
 	return w
 }
