@@ -474,7 +474,7 @@ type popup struct {
 	lastM   [2]int32            // the mouse where it last chose an item
 	wantSub bool                // the keyboard asks to open the submenu of item kb
 	drawR   Rect                // where it was last drawn
-	origin  [2]int32            // where the current pointer movement began (or last on the item that opened child)
+	origin  [2]int32            // where the current pointer movement began: the last place it rested
 	last    [2]int32            // the pointer when last seen
 	moved   time.Time           // when the pointer last moved
 	holdAt  time.Time           // when a row switch was first put off for a heading pointer
@@ -544,6 +544,9 @@ func (p *popup) aim() bool {
 	step := (cur[0] - o[0]) * dir
 	if step <= 0 {
 		return false // not closing in
+	}
+	if d := cur[1] - o[1]; step < 12 && d < 12 && -d < 12 {
+		return true // only just started: too short to tell, and a stop switches soon
 	}
 	if (ex-cur[0])*dir <= 0 {
 		return true // in the overlap, still going
@@ -659,9 +662,6 @@ func (a *App) drawPopupLevel(p *popup) {
 				p.origin = p.last
 			}
 			p.last, p.moved = cur, time.Now()
-		}
-		if hover && p.childOf == i {
-			p.origin = [2]int32{a.mx, a.my}
 		}
 		if hover && p.child != nil {
 			c := p.child.drawR
