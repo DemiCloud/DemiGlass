@@ -190,13 +190,18 @@ func (a *App) round(x, y, w, h, r int32, c RGBA) {
 	a.fill(x+r, y, w-2*r, h, c)
 	a.fill(x, y+r, r, h-2*r, c)
 	a.fill(x+w-r, y+r, r, h-2*r, c)
-	a.circle.mod = color.NRGBA(c)
-	const q = circleRadius
+	tex, q := a.circle, int32(circleRadius)
+	if r <= smallRadius {
+		if t := a.smallCircle(r); t != nil {
+			tex, q = t, r
+		}
+	}
+	tex.mod = color.NRGBA(c)
 	corners := [4][4]int32{{0, 0, x, y}, {q, 0, x + w - r, y}, {0, q, x, y + h - r}, {q, q, x + w - r, y + h - r}}
 	for _, k := range corners {
 		src := Rect{X: k[0], Y: k[1], W: q, H: q}
 		dst := Rect{X: k[2], Y: k[3], W: r, H: r}
-		a.pnt.draw(a.circle.img, &src, dst, a.circle.mod, a.circle.smooth)
+		a.pnt.draw(tex.img, &src, dst, tex.mod, tex.smooth)
 	}
 }
 
@@ -204,6 +209,37 @@ func (a *App) round(x, y, w, h, r int32, c RGBA) {
 func (a *App) outline(x, y, w, h, r, t int32, c, inside RGBA) {
 	a.round(x, y, w, h, r, c)
 	a.round(x+t, y+t, w-2*t, h-2*t, max(r-t, 0), inside)
+}
+
+// smallRadius is the largest corner radius drawn from a texture of its own
+// size; scaling the big circle down to a few pixels skips samples and looks
+// jagged.
+const smallRadius = 32
+
+// smallCircle returns the anti-aliased circle of radius r, drawn at exactly
+// that size, so round copies it 1:1.
+func (a *App) smallCircle(r int32) *texture {
+	if t := a.small[r]; t != nil {
+		return t
+	}
+	d := int(2 * r)
+	img := image.NewNRGBA(image.Rect(0, 0, d, d))
+	for y := range d {
+		for x := range d {
+			dx, dy := float64(x)+0.5-float64(r), float64(y)+0.5-float64(r)
+			cov := math.Max(0, math.Min(1, float64(r)-math.Hypot(dx, dy)+0.5))
+			o := img.PixOffset(x, y)
+			img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = 255, 255, 255, uint8(cov*255)
+		}
+	}
+	t := a.upload(img, false)
+	if t != nil {
+		if a.small == nil {
+			a.small = map[int32]*texture{}
+		}
+		a.small[r] = t
+	}
+	return t
 }
 
 // makeCircle renders the white anti-aliased circle round cuts corners from.

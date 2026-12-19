@@ -182,11 +182,7 @@ func (t *Tree) Draw(c *Canvas, r Rect) {
 		}
 		x := in.X + pad + int32(row.depth)*indent
 		if len(row.n.Children) > 0 {
-			g := "▶"
-			if row.n.Open {
-				g = "▼"
-			}
-			c.Text(g, x+(gw-c.TextWidth(g, 8, false))/2, y+(t.rowH-c.LineHeight(8, false))/2, 8, false, th.Muted)
+			disclose(c, Rect{x, y, gw, t.rowH}, row.n.Open, th.Muted)
 		}
 		x += gw + a.px(2)
 		room := in.X + in.W - x - pad
@@ -296,4 +292,20 @@ func (t *Tree) Event(e Event) bool {
 		return true
 	}
 	return false
+}
+
+// disclose draws a filled triangle centred in r: pointing down when open,
+// right when closed. It is drawn, not typeset, because the built-in font has
+// no right-pointing triangle.
+func disclose(c *Canvas, r Rect, open bool, col RGBA) {
+	long := max(c.Px(8), 2)/2*2 + 1 // odd, so the tip is one pixel
+	short := long/2 + 1
+	for j := int32(0); j < short; j++ {
+		n := long - 2*j
+		if open { // widest row on top
+			c.Fill(Rect{r.X + (r.W-long)/2 + j, r.Y + (r.H-short)/2 + j, n, 1}, col)
+		} else { // tallest column on the left
+			c.Fill(Rect{r.X + (r.W-short)/2 + j, r.Y + (r.H-long)/2 + j, 1, n}, col)
+		}
+	}
 }
