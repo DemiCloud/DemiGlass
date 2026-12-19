@@ -9,6 +9,7 @@ type Theme struct {
 	Popup                    RGBA // menus and dropdowns
 	Surface                  RGBA // cards and panels
 	SurfaceHover             RGBA
+	Stripe                   RGBA // every other table row; zero alpha falls back to Surface
 	Highlight                RGBA // hovered or selected row, hovered button
 	Field                    RGBA // text field background
 	Button, ButtonOn         RGBA
@@ -36,6 +37,7 @@ func DarkTheme() Theme {
 		MenuBar:      RGBA{17, 17, 19, 255},
 		Popup:        RGBA{38, 38, 42, 255},
 		Surface:      RGBA{44, 44, 47, 255},
+		Stripe:       RGBA{44, 44, 47, 255},
 		SurfaceHover: RGBA{52, 52, 56, 255},
 		Highlight:    RGBA{58, 60, 66, 255},
 		Field:        RGBA{40, 40, 43, 255},
@@ -67,6 +69,7 @@ func LightTheme() Theme {
 		MenuBar:      RGBA{225, 225, 230, 255},
 		Popup:        RGBA{252, 252, 253, 255},
 		Surface:      RGBA{255, 255, 255, 255},
+		Stripe:       RGBA{243, 243, 247, 255},
 		SurfaceHover: RGBA{240, 240, 244, 255},
 		Highlight:    RGBA{222, 226, 236, 255},
 		Field:        RGBA{255, 255, 255, 255},

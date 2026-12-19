@@ -65,6 +65,11 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 	if s.page == 2 {
 		s.tabs.Titles = []string{"Overview", "Details", "A much longer tab title", "Settings"}
 		body := s.tabs.Draw(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH+28), W: r.W, H: r.H - c.Px(barH+28)})
+		if s.tabs.Selected == 1 {
+			s.drawTable(c, body)
+			c.Status(fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
+			return
+		}
 		c.Text("Page: "+s.tabs.Titles[s.tabs.Selected], body.X+c.Px(16), body.Y+c.Px(16), 13, false, t.Text)
 		c.Status("Ctrl+Tab switches tabs")
 		return
@@ -122,6 +127,7 @@ func (s *shell) drawTable(c *ui.Canvas, r ui.Rect) {
 		}
 		s.find.Placeholder = "Filter"
 	}
+	c.Fill(ui.Rect{X: r.X, Y: r.Y + c.Px(36) - 1, W: r.W, H: 1}, c.Theme().Line)
 	c.Field(&s.find, r.X+c.Px(8), r.Y+c.Px(2), c.Px(240))
 	s.tbl.SetFilter(s.find.Text)
 	s.tbl.Draw(c, ui.Rect{X: r.X, Y: r.Y + c.Px(36), W: r.W, H: r.H - c.Px(36)})
@@ -139,6 +145,9 @@ func (s *shell) Event(e ui.Event) bool {
 		return true
 	}
 	if s.page == 2 && s.tabs.Event(e) {
+		return true
+	}
+	if s.page == 2 && s.tabs.Selected == 1 && s.tbl.Event(e) {
 		return true
 	}
 	if s.page == 1 && s.tbl.Event(e) {

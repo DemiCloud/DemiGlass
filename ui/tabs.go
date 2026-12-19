@@ -49,7 +49,7 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 	want := make([]int32, len(t.Titles))
 	var total int32
 	for i, s := range t.Titles {
-		want[i] = c.TextWidth(s, 13, false) + 2*pad
+		want[i] = max(c.TextWidth(s, 13, false)+2*pad, a.px(80))
 		total += want[i]
 	}
 	t.rects = t.rects[:0]
@@ -75,6 +75,8 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 		switch {
 		case i == t.Selected:
 			c.Fill(tr, th.Background)
+			c.Fill(Rect{tr.X, tr.Y, 1, tr.H}, th.Line)
+			c.Fill(Rect{tr.X + tr.W - 1, tr.Y, 1, tr.H}, th.Line)
 			c.Fill(Rect{tr.X, tr.Y, tr.W, a.px(2)}, th.Accent)
 			col = th.Text
 		case c.Hovered(tr):
