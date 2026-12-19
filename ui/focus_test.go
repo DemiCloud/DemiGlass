@@ -126,3 +126,24 @@ type tabComboView struct{ cb *Combo }
 
 func (v *tabComboView) Draw(c *Canvas, r Rect) { v.cb.Draw(c, 20, 20, 120) }
 func (v *tabComboView) Event(e Event) bool     { return v.cb.Event(e) }
+
+func TestTabReachesTabs(t *testing.T) {
+	tb := &Tabs{Titles: []string{"A", "B", "C"}}
+	s := NewSim(Config{Root: &tabsOnly{tb}}, 300, 200)
+	s.Frame()
+	s.Key(scTab)
+	s.Key(scRight)
+	if tb.Selected != 1 {
+		t.Fatalf("Right after Tab: selected %d", tb.Selected)
+	}
+	s.Key(scEscape)
+	s.Key(scRight)
+	if tb.Selected != 1 {
+		t.Fatalf("Right after Esc moved: %d", tb.Selected)
+	}
+}
+
+type tabsOnly struct{ tb *Tabs }
+
+func (v *tabsOnly) Draw(c *Canvas, r Rect) { v.tb.Draw(c, r) }
+func (v *tabsOnly) Event(e Event) bool     { return v.tb.Event(e) }

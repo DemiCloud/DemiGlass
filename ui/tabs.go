@@ -18,6 +18,7 @@ type Tabs struct {
 	rects   []Rect
 	bar     Rect
 	focused bool
+	kbOn    bool // had the Tab focus last frame
 }
 
 // Select makes tab i the current one.
@@ -64,6 +65,15 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 		x += w
 	}
 
+	if len(t.Titles) > 0 {
+		on := a.stop(t.bar, nil, nil)
+		if on {
+			t.focused = true
+		} else if t.kbOn {
+			t.focused = false
+		}
+		t.kbOn = on
+	}
 	c.Fill(t.bar, th.Bar)
 	c.Fill(Rect{r.X, r.Y + h - 1, r.W, 1}, th.Line)
 	for i, s := range t.Titles {
@@ -78,6 +88,9 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 			c.Fill(Rect{tr.X, tr.Y, 1, tr.H}, th.Line)
 			c.Fill(Rect{tr.X + tr.W - 1, tr.Y, 1, tr.H}, th.Line)
 			c.Fill(Rect{tr.X, tr.Y, tr.W, a.px(2)}, th.Accent)
+			if t.focused {
+				c.Fill(Rect{tr.X, tr.Y + tr.H - a.px(2), tr.W, a.px(2)}, th.Accent)
+			}
 			col = th.Text
 		case c.Hovered(tr):
 			c.Fill(Rect{tr.X, tr.Y, tr.W, tr.H - 1}, th.SurfaceHover)
