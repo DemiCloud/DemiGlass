@@ -178,7 +178,7 @@ const circleRadius = 64
 // round fills a rectangle with corners of radius r pixels.
 func (a *App) round(x, y, w, h, r int32, c RGBA) {
 	r = min(r, w/2, h/2)
-	if r <= 0 || a.circle == nil {
+	if a.square || r <= 0 || a.circle == nil {
 		a.fill(x, y, w, h, c)
 		return
 	}

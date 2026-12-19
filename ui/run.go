@@ -133,6 +133,9 @@ func New(cfg Config) *App {
 		}
 	}
 	a := &App{cfg: cfg, theme: DefaultTheme(), dirty: true, ratio: 1}
+	if s := cfg.Settings; s != nil && s.Rounded != nil && !*s.Rounded {
+		a.square = true
+	}
 	for _, w := range warn {
 		a.logf("settings", "%v", w)
 	}

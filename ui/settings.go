@@ -16,8 +16,8 @@ type Settings struct {
 	Colors  map[string]string `toml:"colors"`  // [gui.colors]: theme colour key to "#rrggbb" or "#rrggbbaa"
 	Scale   float64           `toml:"scale"`   // extra UI scale on top of the display's; 0 is 1
 	Font    string            `toml:"font"`    // font family or file; empty is the built-in
-	Rounded *bool             `toml:"rounded"` // rounded corners; nil is the app's choice
-	Soft    *bool             `toml:"soft"`    // softer text rendering; nil is the app's choice
+	Rounded *bool             `toml:"rounded"` // false squares every corner; nil or true keeps them rounded
+	Soft    *bool             `toml:"soft"`    // reserved: the painter is always software here, so it has no effect
 }
 
 // themeColors maps a [gui.colors] key to its Theme field.
