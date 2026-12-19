@@ -187,7 +187,11 @@ func (p *cellPainter) slider(track Rect, cx int32, trackC, fillC, border, inside
 	for x := c0; x < max(c1, c0+1); x++ {
 		switch {
 		case x == tc:
-			p.put(x, row, '•', border) // the bullet sits nearer the line's height than ●
+			knob := '•' // sits nearer the line's height than ●
+			if p.nerd {
+				knob = nfCircle
+			}
+			p.put(x, row, knob, border)
 			if k := p.at(x, row); k != nil && focus {
 				k.attr |= attrRev
 			}
@@ -221,6 +225,13 @@ func (p *cellPainter) tabMark(r Rect, c color.NRGBA, focus bool) {
 func (p *cellPainter) toggle(r Rect, on bool, track, knob color.NRGBA, focus bool) {
 	c0, c1 := nearestCell(r.X, cellW), max(nearestCell(r.X+r.W, cellW), nearestCell(r.X, cellW)+3)
 	row := midCell(r.Y+r.H/2, cellH)
+	var edgeL, edgeR color.NRGBA // what lies under the rounded ends
+	if k := p.at(c0, row); k != nil {
+		edgeL = k.bg
+	}
+	if k := p.at(c1-1, row); k != nil {
+		edgeR = k.bg
+	}
 	for x := c0; x < c1; x++ {
 		run := ' '
 		switch {
@@ -238,6 +249,33 @@ func (p *cellPainter) toggle(r Rect, on bool, track, knob color.NRGBA, focus boo
 			}
 		}
 		p.put(x, row, run, knob)
+		if p.nerd {
+			p.nerdToggleCell(x, row, c0, c1, on, track, knob, edgeL, edgeR)
+		}
+	}
+}
+
+// Nerd Font glyphs: a filled circle and the Powerline half circles.
+const (
+	nfCircle = ''
+	nfCapL   = ''
+	nfCapR   = ''
+)
+
+// nerdToggleCell redraws one cell of a switch with rounded ends and a round
+// knob; the caps draw the track colour over what lay under the switch.
+func (p *cellPainter) nerdToggleCell(x, row, c0, c1 int, on bool, track, knob, edgeL, edgeR color.NRGBA) {
+	k := p.at(x, row)
+	if k == nil {
+		return
+	}
+	switch {
+	case x == c0:
+		k.r, k.fg, k.bg, k.attr = nfCapL, track, edgeL, 0
+	case x == c1-1:
+		k.r, k.fg, k.bg, k.attr = nfCapR, track, edgeR, 0
+	case (on && x == c1-2) || (!on && x == c0+1):
+		k.r, k.fg = nfCircle, knob
 	}
 }
 

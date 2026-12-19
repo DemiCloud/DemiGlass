@@ -11,6 +11,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"os"
 
 	"github.com/rivo/uniseg"
 	"golang.org/x/image/font"
@@ -70,10 +71,11 @@ type cellPainter struct {
 	clip       Rect
 	imgs       map[imageID]*cellImage
 	nextImg    imageID
+	nerd       bool // draw with Nerd Font glyphs (DEMIGLASS_NERDFONT=1)
 }
 
 func newCellPainter() *cellPainter {
-	return &cellPainter{imgs: map[imageID]*cellImage{}}
+	return &cellPainter{imgs: map[imageID]*cellImage{}, nerd: os.Getenv("DEMIGLASS_NERDFONT") == "1"}
 }
 
 // resize makes the grid cols x rows cells; contents are undefined afterwards.
