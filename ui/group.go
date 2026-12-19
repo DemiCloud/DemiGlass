@@ -21,16 +21,17 @@ func (g *GroupBox) Draw(c *Canvas, r Rect) Rect {
 	}
 	lh := c.LineHeight(12, false)
 	top := r.Y + lh/2 // the frame's top edge runs through the title's middle
-	c.Outline(Rect{r.X, top, r.W, max(r.H-lh/2, 0)}, a.px(6), max(a.px(1), 1), th.Line, inside)
+	a.groupFrame(Rect{r.X, top, r.W, max(r.H-lh/2, 0)}, a.px(6), a.hair(), th.Line, inside)
 	if g.Title != "" {
-		pad := a.px(6)
-		tx := r.X + a.px(12)
-		room := r.W - a.px(24) - 2*pad
+		pad := a.either(6, cellW)
+		inset := a.either(12, cellW)
+		tx := r.X + inset
+		room := r.W - 2*inset - 2*pad
 		title := c.Ellipsize(g.Title, room, 12, false)
 		tw := c.TextWidth(title, 12, false)
 		c.Fill(Rect{tx - pad, top, tw + 2*pad, max(a.px(1), 1)}, inside)
 		c.Text(title, tx, r.Y, 12, false, th.Muted)
 	}
-	p := a.px(12)
-	return Rect{r.X + p, r.Y + lh + a.px(6), max(r.W-2*p, 0), max(r.H-lh-a.px(6)-p, 0)}
+	p, pv, gap := a.either(12, cellW), a.either(12, cellH), a.either(6, 0)
+	return Rect{r.X + p, r.Y + lh + gap, max(r.W-2*p, 0), max(r.H-lh-gap-pv, 0)}
 }

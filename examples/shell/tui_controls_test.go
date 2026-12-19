@@ -89,3 +89,18 @@ func TestShellSwitchOnOff(t *testing.T) {
 		t.Errorf("switch never shows reverse video when tabbed to")
 	}
 }
+
+func TestShellGroupFrameAndDivider(t *testing.T) {
+	_, sim := realShell(0)
+	g := sim.Grid()
+	for _, want := range []string{"┌Schedule", "┐", "└", "┘", "│ YYYY-MM-DD"} {
+		if !strings.Contains(g, want) {
+			t.Errorf("group frame lacks %q", want)
+		}
+	}
+	_, sim = realShell(2)
+	r := rowOf(sim, "Notes.md")
+	if r < 0 || !strings.Contains(sim.Line(r), "│") {
+		t.Errorf("splitter divider not drawn on %q", sim.Line(r))
+	}
+}

@@ -240,3 +240,53 @@ func (p *cellPainter) toggle(r Rect, on bool, track, knob color.NRGBA, focus boo
 		p.put(x, row, run, knob)
 	}
 }
+
+// groupFrame is a one-line box round r, the inside filled.
+func (p *cellPainter) groupFrame(r Rect, c, inside color.NRGBA) {
+	c0, r0, c1, r1 := p.span(r)
+	r0 = midCell(r.Y+1, cellH) // the top edge runs through its row
+	for y := r0; y < r1; y++ {
+		for x := c0; x < c1; x++ {
+			run := rune(0)
+			top, bot, l, rt := y == r0, y == r1-1, x == c0, x == c1-1
+			switch {
+			case top && l:
+				run = '┌'
+			case top && rt:
+				run = '┐'
+			case bot && l:
+				run = '└'
+			case bot && rt:
+				run = '┘'
+			case top || bot:
+				run = '─'
+			case l || rt:
+				run = '│'
+			}
+			if k := p.at(x, y); k != nil {
+				k.bg, k.r, k.attr = inside, 0, 0
+				if run != 0 {
+					p.put(x, y, run, c)
+				}
+			}
+		}
+	}
+}
+
+// divider is a divider line through the middle of r, heavy when active.
+func (p *cellPainter) divider(r Rect, vertical bool, c color.NRGBA, active bool) {
+	run := map[[2]bool]rune{{true, false}: '│', {true, true}: '┃', {false, false}: '─', {false, true}: '━'}[[2]bool{vertical, active}]
+	if vertical {
+		cx := midCell(r.X+r.W/2, cellW)
+		_, r0, _, r1 := p.span(r)
+		for y := r0; y < r1; y++ {
+			p.put(cx, y, run, c)
+		}
+		return
+	}
+	cy := midCell(r.Y+r.H/2, cellH)
+	c0, _, c1, _ := p.span(r)
+	for x := c0; x < c1; x++ {
+		p.put(x, cy, run, c)
+	}
+}
