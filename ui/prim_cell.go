@@ -1,0 +1,206 @@
+package ui
+
+import "image/color"
+
+// The cell painter's semantic shapes. Nothing here guesses from a thin
+// rectangle: each shape is drawn as a terminal would, and a shape that marks
+// something (focus, an underline, a caret, a rule) never overwrites the
+// content runes of the cell it marks. Focus is shown as a tint of the control's
+// background toward the accent colour, and a check box or radio button as
+// reverse video; brackets are used only where a control already is one.
+
+// cell attributes
+const (
+	attrBold uint8 = 1 << iota
+	attrUnder
+	attrRev
+	attrDim
+)
+
+func nearestCell(v, size int32) int { return int((v + size/2) / size) }
+
+// span is r in whole cells: [c0,c1) x [r0,r1), at least one cell each way.
+func (p *cellPainter) span(r Rect) (c0, r0, c1, r1 int) {
+	c0, r0 = nearestCell(r.X, cellW), nearestCell(r.Y, cellH)
+	c1, r1 = nearestCell(r.X+r.W, cellW), nearestCell(r.Y+r.H, cellH)
+	if c1 <= c0 {
+		c1 = c0 + 1
+	}
+	if r1 <= r0 {
+		r1 = r0 + 1
+	}
+	return
+}
+
+func (p *cellPainter) at(cx, cy int) *cell {
+	if cx < 0 || cy < 0 || cx >= p.cols || cy >= p.rows || !p.centreIn(p.clip, cx, cy) {
+		return nil
+	}
+	return &p.cells[cy*p.cols+cx]
+}
+
+// eachSpan calls fn for each cell of r, snapped out to whole cells.
+func (p *cellPainter) eachSpan(r Rect, fn func(k *cell)) {
+	c0, r0, c1, r1 := p.span(r)
+	for y := r0; y < r1; y++ {
+		for x := c0; x < c1; x++ {
+			if k := p.at(x, y); k != nil {
+				fn(k)
+			}
+		}
+	}
+}
+
+// tint mixes the background of the cells of r toward c by pct percent.
+func (p *cellPainter) tint(r Rect, c color.NRGBA, pct uint8) {
+	p.eachSpan(r, func(k *cell) {
+		k.bg = blend(k.bg, c, uint8(uint32(pct)*255/100))
+		if k.r != 0 {
+			k.fg = blend(k.fg, c, uint8(uint32(pct)*255/100/2))
+		}
+	})
+}
+
+func (p *cellPainter) put(cx, cy int, r rune, fg color.NRGBA) {
+	if k := p.at(cx, cy); k != nil {
+		k.r, k.fg = r, blend(k.bg, fg, fg.A)
+	}
+}
+
+func (p *cellPainter) border(r Rect, c, inside color.NRGBA, focus bool) {
+	p.eachSpan(r, func(k *cell) { k.bg, k.r, k.attr = inside, 0, 0 })
+	if focus {
+		p.tint(r, c, 40)
+	}
+}
+
+func (p *cellPainter) focusMark(r Rect, c color.NRGBA) { p.tint(r, c, 40) }
+
+func (p *cellPainter) glyph(g glyphKind, r Rect, c color.NRGBA) {
+	cx, cy := int((r.X+r.W/2)/cellW), int((r.Y+r.H/2)/cellH)
+	run := map[glyphKind]rune{glyphCheck: '✓', glyphDot: '•', glyphSortUp: '▲', glyphSortDown: '▼',
+		glyphChevron: '▸', glyphDiscloseOpen: '▾', glyphDiscloseShut: '▸'}[g]
+	if g == glyphChevron { // r.X is the tip: the cell it ends
+		cx = int(r.X-1) / cellW
+	}
+	p.put(cx, cy, run, c)
+}
+
+func (p *cellPainter) bar(track Rect, vertical bool, thumb Rect, trackC, thumbC color.NRGBA) {
+	fat := func(r Rect) Rect { // a bar is one whole cell thick
+		c0, r0, c1, r1 := p.span(r)
+		if vertical {
+			c1 = c0 + 1
+		} else {
+			r1 = r0 + 1
+		}
+		return Rect{int32(c0 * cellW), int32(r0 * cellH), int32((c1 - c0) * cellW), int32((r1 - r0) * cellH)}
+	}
+	t := fat(track)
+	p.fillRect(t, trackC)
+	th := fat(thumb)
+	if vertical {
+		th.X, th.W = t.X, t.W
+	} else {
+		th.Y, th.H = t.Y, t.H
+	}
+	p.fillRect(th, thumbC)
+}
+
+func (p *cellPainter) rule(r Rect, vertical bool, c color.NRGBA) {
+	line := '─'
+	if vertical {
+		line = '│'
+	}
+	p.eachSpan(r, func(k *cell) { // spans of a thin rect are one cell thick
+		if k.r == 0 {
+			k.r, k.fg = line, blend(k.bg, c, c.A)
+		}
+	})
+}
+
+func (p *cellPainter) underline(r Rect, ty int32, c color.NRGBA) {
+	row := nearestCell(ty, cellH)
+	c0, _, c1, _ := p.span(r)
+	for x := c0; x < c1; x++ {
+		if k := p.at(x, row); k != nil {
+			k.attr |= attrUnder
+		}
+	}
+}
+
+func (p *cellPainter) caret(r Rect, c color.NRGBA) {
+	cx, cy := nearestCell(r.X, cellW), int((r.Y+r.H/2)/cellH)
+	if k := p.at(cx, cy); k != nil {
+		k.attr |= attrRev
+	}
+}
+
+// box draws "(" or "[" mid ")" or "]" over three cells at r.
+func (p *cellPainter) box(r Rect, l, mid, rt rune, fg color.NRGBA, focus bool) {
+	cx, cy := nearestCell(r.X, cellW), int((r.Y+r.H/2)/cellH)
+	for i, run := range []rune{l, mid, rt} {
+		p.put(cx+i, cy, run, fg)
+		if k := p.at(cx+i, cy); k != nil && focus {
+			k.attr |= attrRev
+		}
+	}
+}
+
+func (p *cellPainter) checkBox(r Rect, on bool, border, fill, mark color.NRGBA, focus bool) {
+	m := ' '
+	if on {
+		m = 'x'
+	}
+	p.box(r, '[', m, ']', border, focus)
+	if on {
+		p.put(nearestCell(r.X, cellW)+1, int((r.Y+r.H/2)/cellH), m, mark)
+	}
+}
+
+func (p *cellPainter) radioDot(r Rect, on bool, border, inside, dot color.NRGBA, focus bool) {
+	m := ' '
+	if on {
+		m = '•'
+	}
+	p.box(r, '(', m, ')', border, focus)
+	if on {
+		p.put(nearestCell(r.X, cellW)+1, int((r.Y+r.H/2)/cellH), m, dot)
+	}
+}
+
+func (p *cellPainter) slider(track Rect, cx int32, trackC, fillC, border, inside color.NRGBA, focus bool) {
+	row := int((track.Y + track.H/2) / cellH)
+	c0, c1 := nearestCell(track.X, cellW), nearestCell(track.X+track.W, cellW)
+	tc := int(cx) / cellW
+	for x := c0; x < max(c1, c0+1); x++ {
+		switch {
+		case x == tc:
+			p.put(x, row, '●', border)
+			if k := p.at(x, row); k != nil && focus {
+				k.attr |= attrRev
+			}
+		case x < tc:
+			p.put(x, row, '━', fillC)
+		default:
+			p.put(x, row, '─', trackC)
+		}
+	}
+}
+
+func (p *cellPainter) progress(r Rect, frac float64, track, fill color.NRGBA) {
+	p.fillRect(r, track)
+	fw := int32(frac*float64(r.W) + .5)
+	if fw > 0 {
+		p.fillRect(Rect{r.X, r.Y, fw, r.H}, fill)
+	}
+}
+
+func (p *cellPainter) tabMark(r Rect, c color.NRGBA, focus bool) {
+	p.eachSpan(Rect{r.X, r.Y, r.W, r.H}, func(k *cell) {
+		k.attr |= attrBold | attrUnder
+		if focus {
+			k.attr |= attrRev
+		}
+	})
+}

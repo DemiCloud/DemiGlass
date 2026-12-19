@@ -87,7 +87,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	if l.focused {
 		border = th.Accent
 	}
-	a.outline(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field)
+	a.border(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field, l.focused)
 	in := l.inner()
 	c.PushClip(in)
 	pad := a.padX()

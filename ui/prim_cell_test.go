@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -43,7 +44,31 @@ func openViewMenu(t *testing.T) *CellSim {
 	return s
 }
 
-func TestCellMenuDump(t *testing.T) {
+func TestCellMenuLabelsIntact(t *testing.T) {
 	s := openViewMenu(t)
-	t.Logf("\n%s", s.Grid())
+	g := s.Grid()
+	t.Logf("\n%s", g)
+	for _, l := range []string{"Grid", "Theme", "Core", "Dark", "Light"} {
+		if _, _, ok := s.Find(l); !ok {
+			t.Errorf("label %q missing", l)
+		}
+	}
+	if strings.ContainsAny(g, "─│—") {
+		t.Errorf("stray rule runes on the screen:\n%s", g)
+	}
+}
+
+func TestCellMenuRowsAreOneCellRow(t *testing.T) {
+	s := openViewMenu(t)
+	_, r1, _ := s.Find("Grid")
+	_, r2, _ := s.Find("Theme")
+	_, r3, _ := s.Find("Core")
+	if r2-r1 != 1 || r3-r2 != 1 {
+		t.Errorf("rows %d %d %d, want one apart", r1, r2, r3)
+	}
+	_, rd, _ := s.Find("Dark")
+	_, rl, _ := s.Find("Light")
+	if rl-rd != 1 {
+		t.Errorf("submenu rows %d %d, want one apart", rd, rl)
+	}
 }

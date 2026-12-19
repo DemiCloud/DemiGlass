@@ -48,7 +48,9 @@ func (s *CellSim) Frame() {
 
 func (s *CellSim) send(e Event) { s.a.event(e); s.Frame() }
 
-func cellXY(col, row int) (int32, int32) { return int32(col*cellW + cellW/2), int32(row*cellH + cellH/2) }
+func cellXY(col, row int) (int32, int32) {
+	return int32(col*cellW + cellW/2), int32(row*cellH + cellH/2)
+}
 
 // Move puts the pointer in the cell col, row.
 func (s *CellSim) Move(col, row int) {

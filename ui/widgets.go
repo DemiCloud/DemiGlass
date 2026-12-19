@@ -463,7 +463,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 	if f.Disabled {
 		border, tcol = a.theme.Disabled, a.theme.Faint
 	}
-	a.outline(x, y, w, h, a.px(6), a.px(1), border, a.theme.Field)
+	a.border(x, y, w, h, a.deco(6), a.hair(), border, a.theme.Field, focused)
 	lh := a.lineHeight(13, false)
 	ty := y + (h-lh)/2
 	fp := a.padX() + a.ux(a.metrics().PadSmall)
@@ -474,7 +474,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 	if f.Text == "" {
 		a.text(a.ellipsize(f.Placeholder, inner, 13, false), x+fp, ty, 13, false, a.theme.Faint)
 		if focused {
-			a.fill(x+fp, ty, a.px(1), lh, a.theme.Accent)
+			a.caret(Rect{x + fp, ty, a.hair(), lh}, a.theme.Accent)
 		}
 	} else {
 		// Scrolled so the caret stays in view.
@@ -491,7 +491,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 		}
 		a.text(f.Text, tx, ty, 13, false, tcol)
 		if focused && !f.ReadOnly {
-			a.fill(tx+cx, ty, a.px(1), lh, a.theme.Accent)
+			a.caret(Rect{tx + cx, ty, a.hair(), lh}, a.theme.Accent)
 		}
 	}
 	if f.Disabled {
@@ -615,14 +615,14 @@ type popup struct {
 	cal     *calendar           // a DatePicker's calendar, drawn and keyed in place of the list
 }
 
-// openPopup opens a dropdown under a button at x, y.
+// openPopup opens a dropdown list with its top left at x, y.
 func (a *App) openPopup(x, y, w int32, items []string, current int, pick func(int)) {
-	a.popup = &popup{x: x, y: y + a.px(36), w: w, items: items, current: current, pick: pick, childOf: -1}
+	a.popup = &popup{x: x, y: y, w: w, items: items, current: current, pick: pick, childOf: -1}
 }
 
 // openMenu opens a context menu at x, y: items with no current one.
 func (a *App) openMenu(x, y int32, items []string, pick func(int)) {
-	a.popup = &popup{x: x, y: y, w: a.px(200), items: items, current: -1, pick: pick, childOf: -1}
+	a.popup = &popup{x: x, y: y, w: a.ux(a.metrics().PopupW), items: items, current: -1, pick: pick, childOf: -1}
 }
 
 // rightClick selects what's under the mouse, then opens its menu.
@@ -712,7 +712,7 @@ func (a *App) mnText(text string, at int, under bool, x, y int32, c RGBA) {
 	if under && at >= 0 {
 		_, n := utf8.DecodeRuneInString(text[at:])
 		ux := x + a.textWidth(text[:at], 13, false)
-		a.fill(ux, y+a.lineHeight(13, false)-a.px(1), a.textWidth(text[at:at+n], 13, false), max(a.px(1), 1), c)
+		a.underline(Rect{ux, y + a.lineHeight(13, false) - a.px(1), a.textWidth(text[at:at+n], 13, false), max(a.px(1), 1)}, y, c)
 	}
 }
 
@@ -724,29 +724,31 @@ func (a *App) drawPopupLevel(p *popup) {
 			sep++
 		}
 	}
-	ih := a.px(30)
+	mt := a.metrics()
+	ih, sepH, pad := a.uy(mt.ItemH), a.uy(mt.SepH), a.uy(mt.PopupPad)
 	w := p.w
 	for _, it := range p.items {
 		label, keys, _ := strings.Cut(it, "\t")
 		if p.mn {
 			label, _, _ = mnemonic(label)
 		}
-		w = max(w, a.textWidth(label, 13, false)+a.textWidth(keys, 12, false)+a.px(72))
+		w = max(w, a.textWidth(label, 13, false)+a.textWidth(keys, 12, false)+a.ux(mt.MenuExtra))
 	}
-	h := ih*int32(len(p.items)-sep) + int32(sep)*a.px(9) + a.px(8)
-	x, y := min(p.x, a.w-w-a.px(8)), p.y
-	if p.parentX > 0 && p.x+w > a.w-a.px(8) {
-		x = max(a.px(8), p.parentX-w+a.px(4)) // left of its parent, not over it
+	h := ih*int32(len(p.items)-sep) + int32(sep)*sepH + a.uy(2*mt.PopupPad)
+	edge := a.either(8, 0)
+	x, y := min(p.x, a.w-w-edge), p.y
+	if p.parentX > 0 && p.x+w > a.w-edge {
+		x = max(edge, p.parentX-w+a.deco(4)) // left of its parent, not over it
 	}
 	if y+h > a.h {
-		y = max(a.px(8), a.h-h-a.px(8))
+		y = max(edge, a.h-h-edge)
 	}
-	rad, b := a.px(4), max(a.px(1), 1)
+	rad, b := a.deco(4), a.hair()
 	sh := a.theme.Shadow
 	if sh.A == 0 {
 		sh = RGBA{0, 0, 0, 20}
 	}
-	for k := int32(1); k <= 3; k++ { // a soft shadow, a little below
+	for k := int32(1); k <= 3 && !a.cell; k++ { // a soft shadow, a little below
 		s := a.px(float64(k))
 		a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
 	}
@@ -764,18 +766,19 @@ func (a *App) drawPopupLevel(p *popup) {
 	// The whole popup takes clicks, so one between items doesn't close it.
 	a.onClick(x, y, w, h, func(bool) {})
 	lh := a.lineHeight(13, false)
-	iy := y + a.px(4)
+	iy := y + pad
+	indent, tail := a.ux(mt.MenuIndent), a.ux(mt.MenuTail)
 	for i, it := range p.items {
 		if it == "-" {
-			a.fill(x+a.px(10), iy+a.px(4), w-a.px(20), a.px(1), a.theme.Line)
-			iy += a.px(9)
+			a.separator(Rect{x + a.deco(10), iy + a.deco(4), w - a.deco(20), a.px(1)}, false, a.theme.Line)
+			iy += sepH
 			continue
 		}
 		if p.off[i] {
 			label, keys, _ := strings.Cut(it, "\t")
-			a.itemText(p, label, x+a.px(28), iy+(ih-lh)/2, a.theme.Faint)
+			a.itemText(p, label, x+indent, iy+(ih-lh)/2, a.theme.Faint)
 			if keys != "" {
-				a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, a.theme.Faint)
+				a.textRight(keys, x+w-tail, iy+(ih-lh)/2, 12, false, a.theme.Faint)
 			}
 			a.onClick(x, iy, w, ih, func(bool) {})
 			iy += ih
@@ -785,7 +788,7 @@ func (a *App) drawPopupLevel(p *popup) {
 		open := func() {
 			if p.childOf != i {
 				c := p.sub(i)
-				c.x, c.y, c.childOf, c.parentX = x+w-a.px(2), iy-a.px(4), -1, x
+				c.x, c.y, c.childOf, c.parentX = x+w-a.deco(2), iy-pad, -1, x
 				p.child, p.childOf = c, i
 			}
 		}
@@ -822,9 +825,9 @@ func (a *App) drawPopupLevel(p *popup) {
 			p.lastM, p.kb = [2]int32{a.mx, a.my}, i+1 // the mouse moved: it picks the item
 		}
 		if hover || p.kb == i+1 || (hasSub && p.childOf == i) {
-			a.round(x+a.px(4), iy, w-a.px(8), ih, a.px(3), a.theme.Highlight)
+			a.highlight(x+a.deco(4), iy, w-a.deco(8), ih, a.deco(3), a.theme.Highlight)
 			if hasSub && p.childOf == i { // open: run the highlight into the submenu
-				a.fill(x+w-a.px(8), iy, a.px(8)-b, ih, a.theme.Highlight)
+				a.fill(x+w-a.deco(8), iy, a.deco(8)-b, ih, a.theme.Highlight)
 			}
 		}
 		// Hovering an item opens its submenu, or closes another's.
@@ -837,22 +840,22 @@ func (a *App) drawPopupLevel(p *popup) {
 			}
 		}
 		if i == p.current {
-			a.text("•", x+a.px(10), iy+(ih-lh)/2, 13, false, a.theme.Accent)
+			a.text("•", x+a.either(10, 8), iy+(ih-lh)/2, 13, false, a.theme.Accent)
 		}
 		if p.isChecked(i) && p.radio[i] {
-			d := a.px(7) // a dot, a little larger than the bullet glyph
-			a.round(x+a.px(14)-d/2, iy+(ih-d)/2, d, d, d/2, a.theme.Accent)
+			d := a.either(7, cellW) // a dot, a little larger than the bullet glyph
+			a.glyph(glyphDot, Rect{x + a.either(14, 12) - d/2, iy + (ih-d)/2, d, d}, a.theme.Accent)
 		} else if p.isChecked(i) {
-			colorMod(a.checkMark(), a.theme.Accent)
-			a.image(a.checkMark(), x+a.px(4), iy+(ih-a.px(20))/2, a.px(20))
+			s := a.ux(mt.CheckSize)
+			a.glyph(glyphCheck, Rect{x + a.deco(4), iy + (ih-s)/2, s, s}, a.theme.Accent)
 		}
 		label, keys, _ := strings.Cut(it, "\t")
-		a.itemText(p, label, x+a.px(28), iy+(ih-lh)/2, a.theme.Text)
+		a.itemText(p, label, x+indent, iy+(ih-lh)/2, a.theme.Text)
 		if keys != "" {
-			a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, a.theme.Faint)
+			a.textRight(keys, x+w-tail, iy+(ih-lh)/2, 12, false, a.theme.Faint)
 		}
 		if hasSub {
-			a.arrowRight(x+w-a.px(18), iy+ih/2, a.theme.Muted)
+			a.glyph(glyphChevron, Rect{X: x + w - a.either(18, 0), Y: iy + ih/2}, a.theme.Muted)
 			a.onClick(x, iy, w, ih, func(bool) { open() })
 		} else {
 			a.onClick(x, iy, w, ih, func(bool) {
@@ -863,11 +866,11 @@ func (a *App) drawPopupLevel(p *popup) {
 	}
 	if p.child != nil {
 		a.drawPopupLevel(p.child)
-		if p.child.drawR.X == x+w-a.px(2) && p.childOf >= 0 { // opened to the right: the highlight runs through the child's border
-			row := y + a.px(4)
+		if b > 0 && p.child.drawR.X == x+w-a.deco(2) && p.childOf >= 0 { // opened to the right: the highlight runs through the child's border
+			row := y + pad
 			for i := 0; i < p.childOf; i++ {
 				if p.items[i] == "-" {
-					row += a.px(9)
+					row += sepH
 				} else {
 					row += ih
 				}
@@ -1261,11 +1264,12 @@ func (a *App) selMenu(h *selHit) {
 // what it is), with label beside it if given, both toggling it; returns
 // its width. A nil fn greys it.
 func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
-	s := a.px(20)
+	s := a.ux(a.metrics().CheckSize)
 	by := y + (a.uy(a.metrics().ControlH)-s)/2
+	gap := a.ux(a.metrics().LabelPad)
 	w := s
 	if label != "" {
-		w += a.px(10) + a.textWidth(label, 13, false)
+		w += gap + a.textWidth(label, 13, false)
 	}
 	hover := fn != nil && a.hovered(x, y, w, a.uy(a.metrics().ControlH))
 	border, fill := a.theme.Line, a.theme.Field
@@ -1280,26 +1284,23 @@ func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 	case hover:
 		border = a.theme.Muted
 	}
-	if fn != nil && a.stop(chkKey(label), Rect{X: x, Y: y, W: w, H: a.uy(a.metrics().ControlH)}, fn, nil) {
-		g := a.px(2)
-		a.round(x-g, by-g, s+2*g, s+2*g, a.px(5)+g, a.theme.Accent)
+	focus := fn != nil && a.stop(chkKey(label), Rect{X: x, Y: y, W: w, H: a.uy(a.metrics().ControlH)}, fn, nil)
+	box := Rect{x, by, s, s}
+	if a.cell { // the box is one row, on the row of the control
+		box = Rect{x, y, s, a.uy(a.metrics().ControlH)}
 	}
-	a.outline(x, by, s, s, a.px(5), a.px(1.5), border, fill)
-	if on {
-		c := a.theme.Text
-		if fn == nil {
-			c = a.theme.Faint
-		}
-		colorMod(a.checkMark(), c)
-		a.image(a.checkMark(), x, by, s)
+	mark := a.theme.Text
+	if fn == nil {
+		mark = a.theme.Faint
 	}
+	a.checkBox(box, on, border, fill, mark, focus)
 	if label != "" {
 		c := a.theme.Text
 		if fn == nil {
 			c = a.theme.Faint
 		}
 		lh := a.lineHeight(13, false)
-		a.text(label, x+s+a.px(10), y+(a.uy(a.metrics().ControlH)-lh)/2, 13, false, c)
+		a.text(label, x+s+gap, y+(a.uy(a.metrics().ControlH)-lh)/2, 13, false, c)
 	}
 	if fn != nil {
 		a.clipHit(x, y, w, a.uy(a.metrics().ControlH), func(bool) { fn() })

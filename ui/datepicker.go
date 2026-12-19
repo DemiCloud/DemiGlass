@@ -279,7 +279,7 @@ func (dp *DatePicker) editKey(sc int32) bool {
 }
 
 // arrowW is the width of the arrow area that opens the calendar.
-func (dp *DatePicker) arrowW() int32 { return dp.app.px(28) }
+func (dp *DatePicker) arrowW() int32 { return dp.app.either(28, 2*cellW) }
 
 // Draw draws the box at x, y, w wide (ControlH tall) and returns its width.
 func (dp *DatePicker) Draw(c *Canvas, x, y, w int32) int32 {
@@ -321,8 +321,9 @@ func (dp *DatePicker) Draw(c *Canvas, x, y, w int32) int32 {
 	case c.Hovered(dp.rect):
 		border = th.Muted
 	}
-	a.outline(x, y, w, h, a.px(6), a.px(1), border, th.Field)
-	room := w - a.px(12) - dp.arrowW()
+	a.border(x, y, w, h, a.deco(6), a.hair(), border, th.Field, !dp.Disabled && (open || dp.focused))
+	padL := a.either(12, cellW)
+	room := w - padL - dp.arrowW()
 	lh := c.LineHeight(13, false)
 	ty := y + (h-lh)/2
 	if dp.editing {
@@ -342,7 +343,7 @@ func (dp *DatePicker) Draw(c *Canvas, x, y, w int32) int32 {
 			tcol = th.ButtonDanger
 		}
 	}
-	cx, caret := x+a.px(12), x+a.px(12)
+	cx, caret := x+padL, x+padL
 	rs := dp.runs()
 	_, masked := maskTokens(dp.layout())
 	mono := masked // numeric layouts: fixed-width, so a digit replaces its ghost in place
@@ -378,13 +379,13 @@ func (dp *DatePicker) Draw(c *Canvas, x, y, w int32) int32 {
 		}
 	}
 	if dp.editing && (!dp.fresh || dp.buf == "") {
-		c.Fill(Rect{caret, ty, max(a.px(1), 1), lh}, tcol)
+		a.caret(Rect{caret, ty, a.hair(), lh}, tcol)
 	}
 	ac := th.Muted
 	if dp.Disabled {
 		ac = th.Faint
 	}
-	c.Text("▼", x+w-a.px(22), y+(h-c.LineHeight(9, false))/2, 9, false, ac)
+	c.Text("▼", x+w-a.either(22, 2*cellW), y+(h-c.LineHeight(9, false))/2, 9, false, ac)
 	return w
 }
 
@@ -528,9 +529,29 @@ const (
 	calYearsPer = calYearCols * calYearRows
 )
 
-func (cal *calendar) width(a *App) int32 { return a.px(7*calCellW + 2*calPad) }
+// calDims is the calendar's cell width and height, its padding either way
+// and the height of its header and weekday row, in device pixels. In a
+// terminal every row is one cell row.
+func (a *App) calDims() (cw, ch, padX, padY, headH, daysH int32) {
+	if a.cell {
+		return 4 * cellW, cellH, cellW, 0, cellH, cellH
+	}
+	return a.px(calCellW), a.px(calCellH), a.px(calPad), a.px(calPad), a.px(calHeadH), a.px(calDaysH)
+}
+
+func (cal *calendar) width(a *App) int32 {
+	if a.cell {
+		cw, _, padX, _, _, _ := a.calDims()
+		return 7*cw + 2*padX
+	}
+	return a.px(7*calCellW + 2*calPad)
+}
 
 func (cal *calendar) height(a *App) int32 {
+	if a.cell {
+		_, ch, _, padY, headH, daysH := a.calDims()
+		return 2*padY + headH + daysH + 6*ch
+	}
 	return a.px(2*calPad + calHeadH + calDaysH + 6*calCellH)
 }
 
@@ -644,34 +665,37 @@ func (cal *calendar) draw(a *App) {
 	th := a.theme
 	dp := cal.owner
 	w, h := cal.width(a), cal.height(a)
-	x := max(min(cal.box.X, a.w-w-a.px(8)), a.px(8))
-	y := cal.box.Y + cal.box.H + a.px(2)
-	if y+h > a.h && cal.box.Y-h-a.px(2) >= 0 {
-		y = cal.box.Y - h - a.px(2)
+	edge, gap := a.deco(8), a.deco(2)
+	x := max(min(cal.box.X, a.w-w-edge), edge)
+	y := cal.box.Y + cal.box.H + gap
+	if y+h > a.h && cal.box.Y-h-gap >= 0 {
+		y = cal.box.Y - h - gap
 	}
-	rad, b := a.px(4), max(a.px(1), 1)
-	sh := th.Shadow
-	if sh.A == 0 {
-		sh = RGBA{0, 0, 0, 20}
-	}
-	for k := int32(1); k <= 3; k++ {
-		s := a.px(float64(k))
-		a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
+	rad, b := a.deco(4), a.hair()
+	if !a.cell { // a terminal has no shadow
+		sh := th.Shadow
+		if sh.A == 0 {
+			sh = RGBA{0, 0, 0, 20}
+		}
+		for k := int32(1); k <= 3; k++ {
+			s := a.px(float64(k))
+			a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
+		}
 	}
 	a.round(x-b, y-b, w+2*b, h+2*b, rad, th.Line)
 	a.round(x, y, w, h, rad, th.Popup)
 	a.onClick(x, y, w, h, func(bool) {}) // a click between cells doesn't close it
 
-	cw, ch, pad := a.px(calCellW), a.px(calCellH), a.px(calPad)
-	hr := a.px(3)
+	cw, ch, padX, pad, headH, daysH := a.calDims()
+	hr := a.deco(3)
 
 	// Header: ‹ title ›
-	hy, hh := y+pad, a.px(calHeadH)-a.px(4)
+	hy, hh := y+pad, headH-a.deco(4)
 	for i, g := range []string{"‹", "›"} {
-		bx := x + pad
+		bx := x + padX
 		step := -1
 		if i == 1 {
-			bx, step = x+w-pad-cw, 1
+			bx, step = x+w-padX-cw, 1
 		}
 		btn := Rect{bx, hy, cw, hh}
 		if a.hovered(btn.X, btn.Y, btn.W, btn.H) {
@@ -702,7 +726,7 @@ func (cal *calendar) draw(a *App) {
 	}
 	tw := a.textWidth(title, 13, true)
 	if cal.mode != calYears {
-		tr := Rect{x + pad + cw, hy, w - 2*pad - 2*cw, hh}
+		tr := Rect{x + padX + cw, hy, w - 2*padX - 2*cw, hh}
 		if a.hovered(tr.X, tr.Y, tr.W, tr.H) {
 			a.round(tr.X, tr.Y, tr.W, tr.H, hr, th.Highlight)
 		}
@@ -710,7 +734,7 @@ func (cal *calendar) draw(a *App) {
 	}
 	a.text(title, x+(w-tw)/2, hy+(hh-a.lineHeight(13, true))/2, 13, true, th.Text)
 
-	body := Rect{x + pad, y + pad + a.px(calHeadH), 7 * cw, a.px(calDaysH + 6*calCellH)}
+	body := Rect{x + padX, y + pad + headH, 7 * cw, daysH + 6*ch}
 	switch cal.mode {
 	case calMonths:
 		cal.drawGrid(a, body, 3, 4, func(i int) (string, bool, bool, func()) {
@@ -733,23 +757,24 @@ func (cal *calendar) draw(a *App) {
 	}
 
 	// Weekday names.
-	dy := y + pad + a.px(calHeadH)
+	dy := y + pad + headH
 	for i, n := range weekdayNames {
 		nw := a.textWidth(n, 11, false)
-		a.text(n, x+pad+int32(i)*cw+(cw-nw)/2, dy+(a.px(calDaysH)-a.lineHeight(11, false))/2, 11, false, th.Muted)
+		a.text(n, x+padX+int32(i)*cw+(cw-nw)/2, dy+(daysH-a.lineHeight(11, false))/2, 11, false, th.Muted)
 	}
 
 	// Day cells: six weeks from the Sunday on or before the 1st.
 	first := time.Date(cal.cur.Year(), cal.cur.Month(), 1, 0, 0, 0, 0, time.Local)
 	start := addDays(first, -int(first.Weekday()))
-	gy := dy + a.px(calDaysH)
+	gy := dy + daysH
 	today := a.now()
 	sel := cal.owner.Value
 	for i := range 42 {
 		d := addDays(start, i)
 		ok := dp.allowed(d)
-		cell := Rect{x + pad + int32(i%7)*cw, gy + int32(i/7)*ch, cw, ch}
-		box := Rect{cell.X + a.px(2), cell.Y + a.px(2), cell.W - a.px(4), cell.H - a.px(4)}
+		cell := Rect{x + padX + int32(i%7)*cw, gy + int32(i/7)*ch, cw, ch}
+		in := a.deco(2)
+		box := Rect{cell.X + in, cell.Y + in, cell.W - 2*in, cell.H - 2*in}
 		tcol := th.Text
 		if d.Month() != cal.cur.Month() {
 			tcol = th.Faint
@@ -794,11 +819,12 @@ func (cal *calendar) draw(a *App) {
 func (cal *calendar) drawGrid(a *App, body Rect, cols, rows int, item func(i int) (string, bool, bool, func()), kb func(i int) bool) {
 	th := a.theme
 	cw, ch := body.W/int32(cols), body.H/int32(rows)
-	hr := a.px(3)
+	hr := a.deco(3)
 	for i := range cols * rows {
 		label, sel, ok, pick := item(i)
 		cell := Rect{body.X + int32(i%cols)*cw, body.Y + int32(i/cols)*ch, cw, ch}
-		box := Rect{cell.X + a.px(3), cell.Y + a.px(3), cell.W - a.px(6), cell.H - a.px(6)}
+		in := a.deco(3)
+		box := Rect{cell.X + in, cell.Y + in, cell.W - 2*in, cell.H - 2*in}
 		tcol := th.Text
 		if !ok {
 			tcol = th.Disabled

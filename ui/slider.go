@@ -63,8 +63,8 @@ func (s *Slider) Draw(c *Canvas, x, y, w int32) int32 {
 		}
 		s.kbOn = on
 	}
-	d := a.px(16)
-	th4 := a.px(4)
+	d := a.ux(a.metrics().ThumbW)
+	th4 := a.deco(4)
 	ty := y + (h-th4)/2
 	cx := x + d/2 + int32(s.frac()*float64(w-d)+.5)
 	track, fill, border, inside := th.Line, th.Accent, th.Accent, th.Field
@@ -74,19 +74,13 @@ func (s *Slider) Draw(c *Canvas, x, y, w int32) int32 {
 	case s.dragging || c.Hovered(s.rect):
 		inside = th.Accent
 	}
-	c.Round(Rect{x, ty, w, th4}, th4/2, track)
-	c.Round(Rect{x, ty, cx - x, th4}, th4/2, fill)
-	if s.kbOn {
-		g := a.px(2)
-		a.round(cx-d/2-g, y+(h-d)/2-g, d+2*g, d+2*g, (d+2*g)/2, th.Accent)
-	}
-	a.outline(cx-d/2, y+(h-d)/2, d, d, d/2, a.px(2), border, inside)
+	a.slider(Rect{x, ty, w, th4}, Rect{cx - d/2, y + (h-d)/2, d, d}, track, fill, border, inside, s.kbOn)
 	return h
 }
 
 // setAt sets the value from pixel x on the track.
 func (s *Slider) setAt(x int32) {
-	d := s.app.px(16)
+	d := s.app.ux(s.app.metrics().ThumbW)
 	span := float64(s.rect.W - d)
 	if span <= 0 {
 		return

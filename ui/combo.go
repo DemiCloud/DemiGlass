@@ -122,22 +122,23 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	case c.Hovered(cb.rect):
 		border = th.Muted
 	}
-	a.outline(x, y, w, h, a.px(6), a.px(1), border, th.Field)
+	a.border(x, y, w, h, a.deco(6), a.hair(), border, th.Field, !cb.Disabled && (open || cb.focused))
 	label, lcol := cb.Text(), tcol
 	if label == "" && !cb.editing {
 		label, lcol = cb.Placeholder, th.Faint
 	}
-	room := w - a.px(12) - a.px(28)
+	padL, padR := a.either(12, cellW), a.either(28, 2*cellW)
+	room := w - padL - padR
 	lh := c.LineHeight(13, false)
 	ty := y + (h-lh)/2
 	shown := c.Ellipsize(label, room, 13, false)
-	c.Text(shown, x+a.px(12), ty, 13, false, lcol)
+	c.Text(shown, x+padL, ty, 13, false, lcol)
 	if cb.editing {
 		tw := c.TextWidth(shown, 13, false)
 		if cb.fresh {
-			c.Fill(Rect{x + a.px(12), ty, tw, lh}, th.Selection)
+			c.Fill(Rect{x + padL, ty, tw, lh}, th.Selection)
 		} else {
-			c.Fill(Rect{x + a.px(12) + tw, ty, max(a.px(1), 1), lh}, th.Text)
+			a.caret(Rect{x + padL + tw, ty, a.hair(), lh}, th.Text)
 		}
 	}
 	ac := th.Muted
@@ -145,9 +146,9 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 		ac = th.Faint
 	}
 	if cb.Editable { // a split between the text and the arrow says the text is a field
-		c.Fill(Rect{x + w - a.px(28), y + a.px(5), max(a.px(1), 1), h - 2*a.px(5)}, th.Line)
+		a.separator(Rect{x + w - padR, y + a.deco(5), a.hair(), h - 2*a.deco(5)}, true, th.Line)
 	}
-	c.Text("▼", x+w-a.px(22), y+(h-c.LineHeight(9, false))/2, 9, false, ac)
+	c.Text("▼", x+w-a.either(22, 2*cellW), y+(h-c.LineHeight(9, false))/2, 9, false, ac)
 	return w
 }
 
@@ -157,7 +158,7 @@ func (cb *Combo) isOpen() bool {
 	return p != nil && p.x == cb.rect.X && p.w == cb.rect.W && p.y == cb.listY()
 }
 
-func (cb *Combo) listY() int32 { return cb.rect.Y + cb.rect.H + cb.app.px(2) }
+func (cb *Combo) listY() int32 { return cb.rect.Y + cb.rect.H + cb.app.deco(2) }
 
 func (cb *Combo) open() {
 	if cb.Editable {
@@ -165,8 +166,7 @@ func (cb *Combo) open() {
 		return
 	}
 	a := cb.app
-	// openPopup puts the list 36px under the y it is given.
-	a.openPopup(cb.rect.X, cb.listY()-a.px(36), cb.rect.W, cb.Items, cb.Selected, func(i int) {
+	a.openPopup(cb.rect.X, cb.listY(), cb.rect.W, cb.Items, cb.Selected, func(i int) {
 		cb.Select(i)
 		cb.focused = true
 	})
@@ -203,7 +203,7 @@ func (cb *Combo) refilter() {
 		a.dirty = true
 		return
 	}
-	a.openPopup(cb.rect.X, cb.listY()-a.px(36), cb.rect.W, names, cur, func(i int) {
+	a.openPopup(cb.rect.X, cb.listY(), cb.rect.W, names, cur, func(i int) {
 		idx := cb.match[i]
 		cb.editing = false
 		cb.Select(idx)

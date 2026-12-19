@@ -361,10 +361,9 @@ func (a *App) scrollbar(x, y, h int32, first, visible, total int) {
 		return
 	}
 	w := a.scrollW()
-	a.round(x, y, w, h, w/2, a.theme.ScrollTrack)
 	th := max(a.thumbMinV(), h*int32(visible)/int32(total))
 	ty := y + (h-th)*int32(first)/int32(max(1, total-visible))
-	a.round(x, ty, w, th, w/2, a.theme.ScrollThumb)
+	a.scrollbarTrack(Rect{x, y, w, h}, true, Rect{x, ty, w, th})
 }
 
 // checkMark is a white anti-aliased check mark, the size of a checkbox,

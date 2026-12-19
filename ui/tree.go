@@ -142,6 +142,13 @@ func (t *Tree) reveal(i int) {
 	t.clamp()
 }
 
+// geom is the row's left padding, the indent per level and the width of the
+// expander glyph.
+func (t *Tree) geom() (pad, indent, gw int32) {
+	a := t.app
+	return a.either(6, 0), a.either(16, 2*cellW), a.either(16, 2*cellW)
+}
+
 // Draw draws the tree in r.
 func (t *Tree) Draw(c *Canvas, r Rect) {
 	a := c.a
@@ -163,10 +170,10 @@ func (t *Tree) Draw(c *Canvas, r Rect) {
 	if t.focused {
 		border = th.Accent
 	}
-	a.outline(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field)
+	a.border(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field, t.focused)
 	in := t.inner()
 	c.PushClip(in)
-	pad, indent, gw := a.px(6), a.px(16), a.px(16)
+	pad, indent, gw := t.geom()
 	scroll := len(t.rows) > t.pageRows()
 	for i := t.top; i < len(t.rows); i++ {
 		y := in.Y + int32(i-t.top)*t.rowH
@@ -183,9 +190,13 @@ func (t *Tree) Draw(c *Canvas, r Rect) {
 		}
 		x := in.X + pad + int32(row.depth)*indent
 		if len(row.n.Children) > 0 {
-			disclose(c, Rect{x, y, gw, t.rowH}, row.n.Open, th.Muted)
+			kind := glyphDiscloseShut
+			if row.n.Open {
+				kind = glyphDiscloseOpen
+			}
+			a.glyph(kind, Rect{x, y, gw, t.rowH}, th.Muted)
 		}
-		x += gw + a.px(2)
+		x += gw + a.deco(2)
 		room := in.X + in.W - x - pad
 		if scroll {
 			room -= a.px(8)
@@ -229,9 +240,10 @@ func (t *Tree) Event(e Event) bool {
 		}
 		row := t.rows[i]
 		t.Select(row.n)
-		glyph := t.inner().X + a.px(6) + int32(row.depth)*a.px(16)
+		pad, indent, gw := t.geom()
+		glyph := t.inner().X + pad + int32(row.depth)*indent
 		switch {
-		case e.X >= glyph && e.X < glyph+a.px(16) && len(row.n.Children) > 0:
+		case e.X >= glyph && e.X < glyph+gw && len(row.n.Children) > 0:
 			t.Toggle(row.n)
 		case e.Clicks >= 2:
 			t.Toggle(row.n)
