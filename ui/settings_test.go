@@ -62,3 +62,16 @@ func TestConfigSettings(t *testing.T) {
 		t.Fatal("explicit Config.Theme wins")
 	}
 }
+
+func TestSettingsRounded(t *testing.T) {
+	off := false
+	for _, c := range []struct {
+		r    *bool
+		want bool
+	}{{nil, false}, {&off, true}} {
+		s := NewSim(Config{Root: &tabsOnly{&Tabs{}}, Settings: &Settings{Rounded: c.r}}, 100, 100)
+		if s.App().square != c.want {
+			t.Errorf("Rounded %v: square %v, want %v", c.r, s.App().square, c.want)
+		}
+	}
+}

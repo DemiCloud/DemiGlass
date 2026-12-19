@@ -14,8 +14,9 @@ type page int
 
 // App is the window and its UI state. Create one with New.
 type App struct {
-	cfg   Config
-	theme Theme
+	cfg    Config
+	theme  Theme
+	square bool // Settings.Rounded is false: corners are square
 
 	follow            bool // FollowSystem is on
 	sysDark, sysLight Theme
