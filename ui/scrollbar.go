@@ -11,11 +11,11 @@ type barDrag struct {
 
 // barStrip is the width of the strip along a box's right edge that grabs the
 // bar: wider than the thin bar drawn, so it can be hit.
-func (a *App) barStrip() int32 { return a.px(12) }
+func (a *App) barStrip() int32 { return a.scrollHit() }
 
 // barThumb is the top and height of the thumb a.scrollbar draws.
 func (a *App) barThumb(y, h int32, first, visible, total int) (ty, th int32) {
-	th = max(a.px(24), h*int32(visible)/int32(max(total, 1)))
+	th = max(a.thumbMinV(), h*int32(visible)/int32(max(total, 1)))
 	return y + (h-th)*int32(first)/int32(max(1, total-visible)), th
 }
 
