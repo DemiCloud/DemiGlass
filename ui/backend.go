@@ -87,6 +87,7 @@ const (
 	CursorArrow   Cursor = iota
 	CursorResizeH        // left-right arrows: over a column edge
 	CursorResizeV        // up-down arrows: over a horizontal divider
+	CursorHand           // a pointing hand: over a link
 )
 
 // imageID names an image owned by the painter; 0 is none.

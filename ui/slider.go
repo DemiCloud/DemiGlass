@@ -76,7 +76,7 @@ func (s *Slider) Draw(c *Canvas, x, y, w int32) int32 {
 	}
 	c.Round(Rect{x, ty, w, th4}, th4/2, track)
 	c.Round(Rect{x, ty, cx - x, th4}, th4/2, fill)
-	if s.focused {
+	if s.kbOn {
 		g := a.px(2)
 		a.round(cx-d/2-g, y+(h-d)/2-g, d+2*g, d+2*g, (d+2*g)/2, th.Accent)
 	}

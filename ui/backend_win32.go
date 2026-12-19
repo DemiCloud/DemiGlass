@@ -173,6 +173,7 @@ const (
 	idcArrow  = 32512
 	idcSizeWE = 32644
 	idcSizeNS = 32645
+	idcHand   = 32649
 
 	htClient  = 1
 	htCaption = 2
@@ -497,6 +498,8 @@ func (b *win32Backend) setCursor(c Cursor) {
 		id = idcSizeWE
 	case CursorResizeV:
 		id = idcSizeNS
+	case CursorHand:
+		id = idcHand
 	}
 	b.cursor = call(pLoadCursor, 0, id)
 	call(pSetCursor, b.cursor) // the next WM_SETCURSOR keeps it

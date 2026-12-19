@@ -62,10 +62,12 @@ type App struct {
 	rightClicking  bool
 	mx, my         int32
 
-	tsel    textSel
-	selHits []selHit
-	selText map[string][]string
-	selSeps map[string][]string
+	tsel     textSel
+	dragFld  *Field // the field a mouse selection is in
+	dragArea *TextArea
+	selHits  []selHit
+	selText  map[string][]string
+	selSeps  map[string][]string
 
 	rec  bool   // record drawn text in seen (Sim)
 	seen []Seen // text drawn this frame, in order

@@ -33,6 +33,9 @@ type shell struct {
 	spin   ui.Spin
 	sw     ui.Switch
 	date   ui.DatePicker
+	link   ui.Link
+	exp    ui.Expander
+	sep    ui.Separator
 	group  ui.GroupBox
 	scroll ui.ScrollView
 	bar    ui.StatusBar
@@ -102,7 +105,6 @@ func (s *shell) drawOverview(c *ui.Canvas, r ui.Rect) {
 	t := c.Theme()
 	s.group.Title = "Schedule"
 	in := s.group.Draw(c, ui.Rect{X: r.X + c.Px(16), Y: r.Y + c.Px(16), W: c.Px(260), H: c.Px(130)})
-	s.date.Placeholder = "Pick a date"
 	s.date.Draw(c, in.X, in.Y, c.Px(180))
 	c.Button("Toast", in.X, in.Y+c.Px(48), 0, func() {
 		if s.date.Value.IsZero() {
@@ -111,11 +113,23 @@ func (s *shell) drawOverview(c *ui.Canvas, r ui.Rect) {
 			c.Toast("Booked " + s.date.Value.Format("Mon 2 Jan 2006"))
 		}
 	})
+	y := r.Y + c.Px(160)
+	s.sep.Draw(c, r.X+c.Px(16), y, c.Px(260))
+	s.link.Text, s.link.OnClick = "Project website", func() { c.Toast("Link clicked") }
+	s.link.Draw(c, r.X+c.Px(16), y+c.Px(8))
+	s.exp.Title = "Details"
+	y += s.exp.Draw(c, r.X+c.Px(16), y+c.Px(44), c.Px(260)) + c.Px(44)
+	if s.exp.Open {
+		c.Text("Hidden until expanded", r.X+c.Px(32), y+c.Px(4), 13, false, t.Muted)
+	}
 	view := ui.Rect{X: r.X + c.Px(300), Y: r.Y + c.Px(16), W: c.Px(240), H: c.Px(200)}
 	s.scroll.ContentH = c.Px(30 * 24)
+	c.ContextMenu(view, func() []ui.MenuItem {
+		return []ui.MenuItem{{Label: "Top", Do: func() { s.scroll.Top = 0 }}, {Label: "Toast", Do: func() { c.Toast("From the context menu") }}}
+	})
 	body := s.scroll.Draw(c, view)
 	for i := 0; i < 30; i++ {
-		c.Text(fmt.Sprintf("Scrolling line %d", i+1), body.X+c.Px(8), body.Y+c.Px(float64(i*24+4)), 13, false, t.Text)
+		c.SelectableText("scroll", i, fmt.Sprintf("Scrolling line %d", i+1), body.X+c.Px(8), body.Y+c.Px(float64(i*24+4)), 13, false, t.Text)
 	}
 	s.scroll.End(c)
 	s.status = "Ctrl+Tab switches tabs"
@@ -267,7 +281,7 @@ func (s *shell) Event(e ui.Event) bool {
 	if s.page == 2 && s.tabs.Event(e) {
 		return true
 	}
-	if s.page == 2 && s.tabs.Selected == 0 && (s.date.Event(e) || s.scroll.Event(e)) {
+	if s.page == 2 && s.tabs.Selected == 0 && (s.date.Event(e) || s.link.Event(e) || s.exp.Event(e) || s.scroll.Event(e)) {
 		return true
 	}
 	if s.page == 2 && s.tabs.Selected == 2 && (s.split.Event(e) || s.tree.Event(e) || s.spin.Event(e) || s.sw.Event(e)) {

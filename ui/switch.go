@@ -69,7 +69,7 @@ func (s *Switch) Draw(c *Canvas, x, y int32) int32 {
 	case c.Hovered(s.rect):
 		track, knob = th.Muted, th.Surface
 	}
-	if s.focused && !s.Disabled {
+	if s.kbOn && !s.Disabled {
 		g := a.px(2)
 		a.round(x-g, ty-g, tw+2*g, th2+2*g, (th2+2*g)/2, th.Accent)
 		a.round(x, ty, tw, th2, th2/2, th.Background)

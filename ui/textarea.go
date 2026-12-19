@@ -16,6 +16,10 @@ type TextArea struct {
 	ReadOnly bool // can be selected, copied and scrolled, not typed in
 	Disabled bool // greyed out: no focus, no input
 	selection
+	hist history // undo and redo
+
+	// Where the text was last drawn, to place the mouse.
+	gx, gy, glh, gcw, gtx int32
 }
 
 // NewTextArea returns a multi-line editor holding s.
@@ -88,6 +92,28 @@ func (t *TextArea) key(sc int32, ctrl bool, page int) bool {
 	if t.Disabled {
 		return false
 	}
+	if !t.ReadOnly {
+		if u, r := undoKey(sc, ctrl); u || r {
+			t.undoRedo(r)
+			return true
+		}
+		kind := -1
+		switch {
+		case sc == scBackspace || sc == scDelete:
+			kind = editDelete
+		case sc == scReturn || sc == scKPEnter || sc == scTab || ctrl && (sc == scX || sc == scV):
+			kind = editOther
+		}
+		if kind >= 0 {
+			ok := false
+			t.edit(kind, "", func() { ok = t.keyRaw(sc, ctrl, page) })
+			return ok
+		}
+	}
+	return t.keyRaw(sc, ctrl, page)
+}
+
+func (t *TextArea) keyRaw(sc int32, ctrl bool, page int) bool {
 	if t.ReadOnly {
 		switch sc {
 		case scReturn, scKPEnter, scTab, scBackspace, scDelete:
@@ -251,6 +277,7 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 	}
 	gutter := a.px(36) // line numbers
 	tx := x + pad + gutter
+	t.gx, t.gy, t.glh, t.gcw, t.gtx = x, y+pad, lh, cw, tx
 	a.pushClip(x, y, w, h)
 	ly := y + pad
 	for i := t.top; i < len(t.lines) && i < t.top+rows; i++ {
@@ -280,17 +307,40 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 	if t.Disabled {
 		return
 	}
-	a.clipHit(x, y, w, h, func(bool) {
+	a.clipHit(x, y, w, h, func(double bool) {
+		if a.rightClicking {
+			t.rightClickAt(a)
+			return
+		}
 		a.focusArea, a.focus = t, nil
-		t.on = false
-		row := t.top + int((a.my-y-pad)/lh)
-		t.row = max(0, min(row, len(t.lines)-1))
-		col := t.left + int((a.mx-tx+cw/2)/cw)
-		r := []rune(t.lines[t.row])
-		col = max(0, min(col, len(r)))
-		t.col = len(string(r[:col]))
+		t.begin(pos{t.row, t.col})
+		t.row, t.col = t.at(a.mx, a.my)
+		if !shiftHeld {
+			t.anchor = pos{t.row, t.col}
+		}
+		if double {
+			lo, hi := wordAt(t.lines[t.row], t.col)
+			t.anchor, t.col, t.on = pos{t.row, lo}, hi, lo != hi
+		}
+		a.dragArea = t
 	})
 	if a.hovered(x, y, w, h) {
 		a.areaUnderMouse = t
 	}
+}
+
+// at is the line and byte offset nearest the pixel x, y, as last drawn.
+func (t *TextArea) at(x, y int32) (row, col int) {
+	row = t.top + int((y-t.gy)/max(1, t.glh))
+	if y < t.gy {
+		row = t.top - 1
+	}
+	row = max(0, min(row, len(t.lines)-1))
+	c := t.left + int((x-t.gtx+t.gcw/2)/max(1, t.gcw))
+	if x < t.gtx-t.gcw/2 {
+		c = 0
+	}
+	r := []rune(t.lines[row])
+	c = max(0, min(c, len(r)))
+	return row, len(string(r[:c]))
 }

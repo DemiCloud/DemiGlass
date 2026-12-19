@@ -60,19 +60,11 @@ func (r *Radio) Draw(c *Canvas, x, y, w int32) int32 {
 		switch {
 		case r.Disabled:
 			border, tcol = th.Disabled, th.Faint
-			if on {
-				border = th.Faint
-			}
-		case on:
-			border = th.Accent
-			if c.Hovered(row) {
-				border = th.Text
-			}
 		case c.Hovered(row):
 			border = th.Muted
 		}
 		// the focus ring goes round the chosen item, or the first if none
-		if r.focused && (on || (r.Selected < 0 && i == 0)) {
+		if r.kbOn && (on || (r.Selected < 0 && i == 0)) {
 			g := a.px(2)
 			a.round(x-g, by-g, s+2*g, s+2*g, (s+2*g)/2, th.Accent)
 		}

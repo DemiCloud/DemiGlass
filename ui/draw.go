@@ -400,3 +400,14 @@ func colorMod(t *texture, c RGBA) {
 		t.mod.R, t.mod.G, t.mod.B = c.R, c.G, c.B
 	}
 }
+
+// MonoWidth is the width MonoText would draw s at.
+func (c *Canvas) MonoWidth(s string) int32 {
+	return int32(font.MeasureString(c.a.faceOf(faceKey{px: int(c.a.px(12)), mono: true}), s).Ceil())
+}
+
+// MonoHeight is the line height of the monospaced face.
+func (c *Canvas) MonoHeight() int32 {
+	m := c.a.faceOf(faceKey{px: int(c.a.px(12)), mono: true}).Metrics()
+	return int32((m.Ascent + m.Descent).Ceil())
+}
