@@ -14,25 +14,53 @@ import (
 )
 
 type shell struct {
-	app   *ui.App
-	menu  ui.MenuBar
-	name  ui.Field
-	log   ui.Field
-	ticks int
-	last  string
-	grid  bool
-	page  int // 0 form, 1 table, 2 tabs
-	tabs  ui.Tabs
-	combo ui.Combo
-	tbl   ui.Table
-	find  ui.Field
-	rows  [][4]string
-	capX  int32 // where the caption buttons start
+	app    *ui.App
+	menu   ui.MenuBar
+	name   ui.Field
+	log    ui.Field
+	ticks  int
+	last   string
+	grid   bool
+	page   int // 0 form, 1 table, 2 tabs
+	tabs   ui.Tabs
+	combo  ui.Combo
+	bar    ui.StatusBar
+	status string
+	tbl    ui.Table
+	find   ui.Field
+	rows   [][4]string
+	capX   int32 // where the caption buttons start
 }
 
 const barH = 32
 
 func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
+	h := s.bar.Height(c)
+	s.status = ""
+	s.drawPage(c, ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H - h})
+	if s.status == "" {
+		s.status = "ready"
+	}
+	names := []string{"Form", "Table", "Tabs"}
+	theme := "Light"
+	if s.app.Dark() {
+		theme = "Dark"
+	}
+	s.bar.Sections = []ui.StatusSection{
+		{Text: s.status},
+		{Text: names[s.page], Width: 80, Align: ui.AlignCenter},
+		{Text: theme, Width: 80, Align: ui.AlignCenter, Tip: "Click to switch theme", OnClick: func() {
+			if s.app.Dark() {
+				s.app.SetTheme(ui.LightTheme())
+			} else {
+				s.app.SetTheme(ui.DarkTheme())
+			}
+		}},
+	}
+	s.bar.Draw(c, ui.Rect{X: r.X, Y: r.Y + r.H - h, W: r.W, H: h})
+}
+
+func (s *shell) drawPage(c *ui.Canvas, r ui.Rect) {
 	t := c.Theme()
 	c.Fill(r, t.Background)
 	title := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: c.Px(barH)}
@@ -42,7 +70,7 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 
 	s.menu.Menus = []ui.Menu{
 		{Label: "&File", Items: []ui.MenuItem{
-			{Label: "&Open...", Shortcut: "Ctrl+O", Do: func() { c.Status("open") }},
+			{Label: "&Open...", Shortcut: "Ctrl+O", Do: func() { c.Say("open", false) }},
 			{Separator: true},
 			{Label: "&Quit", Do: s.app.Quit},
 		}},
@@ -68,16 +96,16 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 		body := s.tabs.Draw(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH+28), W: r.W, H: r.H - c.Px(barH+28)})
 		if s.tabs.Selected == 1 {
 			s.drawTable(c, body)
-			c.Status(fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
+			s.status = (fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
 			return
 		}
 		c.Text("Page: "+s.tabs.Titles[s.tabs.Selected], body.X+c.Px(16), body.Y+c.Px(16), 13, false, t.Text)
-		c.Status("Ctrl+Tab switches tabs")
+		s.status = "Ctrl+Tab switches tabs"
 		return
 	}
 	if s.page == 1 {
 		s.drawTable(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH+28), W: r.W, H: r.H - c.Px(barH+28)})
-		c.Status(fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
+		s.status = (fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
 		return
 	}
 	x, y := r.X+c.Px(16), r.Y+c.Px(barH+44)
@@ -88,12 +116,12 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 	c.Field(&s.log, x, y+c.Px(40), c.Px(300))
 	c.Button("About", x, y+c.Px(84), ui.ButtonAccent, func() { s.about() })
 	c.Button("Copy", x+c.Px(90), y+c.Px(84), 0, func() { s.app.SetClipboard(s.name.Text) })
-	c.Button("Delete", x+c.Px(180), y+c.Px(84), ui.ButtonDanger, func() { c.Status("deleted nothing") })
+	c.Button("Delete", x+c.Px(180), y+c.Px(84), ui.ButtonDanger, func() { c.Say("deleted nothing", false) })
 	if s.combo.Items == nil {
 		s.combo = ui.Combo{Items: []string{"Small", "Medium", "Large"}, Selected: -1, Placeholder: "Size"}
 	}
 	s.combo.Draw(c, x, y+c.Px(128), c.Px(300))
-	c.Status("ready")
+	s.status = "ready"
 }
 
 // drawTable draws a filter field over a sortable, resizable table of made-up
