@@ -12,7 +12,7 @@ import (
 // the app decodes its [gui] table into this struct with its own parser.
 // Zero values keep the app's defaults.
 type Settings struct {
-	Theme   string            `toml:"theme"`   // "dark" or "light"
+	Theme   string            `toml:"theme"`   // "dark", "light" or "system"
 	Colors  map[string]string `toml:"colors"`  // [gui.colors]: theme colour key to "#rrggbb" or "#rrggbbaa"
 	Scale   float64           `toml:"scale"`   // extra UI scale on top of the display's; 0 is 1
 	Font    string            `toml:"font"`    // font family or file; empty is the built-in
@@ -94,8 +94,14 @@ func (s Settings) Resolve(base Theme) (Theme, []error) {
 		t = DarkTheme()
 	case "light":
 		t = LightTheme()
+	case "system": // as the OS is set to now; App.FollowSystem keeps following it
+		if d, ok := systemDark(); ok && !d {
+			t = LightTheme()
+		} else {
+			t = DarkTheme()
+		}
 	default:
-		warn = append(warn, fmt.Errorf("gui.theme %q: want dark or light", s.Theme))
+		warn = append(warn, fmt.Errorf("gui.theme %q: want dark, light or system", s.Theme))
 	}
 	fields := themeColors(&t)
 	keys := make([]string, 0, len(s.Colors))

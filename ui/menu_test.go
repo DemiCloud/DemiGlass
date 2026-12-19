@@ -55,3 +55,15 @@ func TestMnemonicStepCycles(t *testing.T) {
 		t.Errorf("unique = %d %v", i, only)
 	}
 }
+
+func TestCheckedFnIsLive(t *testing.T) {
+	on := false
+	p := (&App{}).itemsPopup([]MenuItem{{Label: "A", Checked: true, CheckedFn: func() bool { return on }}, {Label: "B", Checked: true}})
+	if p.isChecked(0) || !p.isChecked(1) {
+		t.Fatal("CheckedFn should win over Checked, and Checked stand without it")
+	}
+	on = true
+	if !p.isChecked(0) {
+		t.Error("CheckedFn change not seen")
+	}
+}

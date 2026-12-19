@@ -124,7 +124,30 @@ func New(cfg Config) *App {
 func (a *App) AddPage(name string, v View) { a.pages = append(a.pages, pageEntry{name, v}) }
 
 // SetTheme changes the theme; call it on the UI goroutine (see Post).
-func (a *App) SetTheme(t Theme) { a.theme, a.dirty = t, true }
+// An explicit theme ends FollowSystem.
+func (a *App) SetTheme(t Theme) { a.theme, a.dirty, a.follow = t, true, false }
+
+// FollowSystem uses dark or light as the OS is set to, now and whenever it
+// changes. Where the OS doesn't say, it uses dark. Call it on the UI
+// goroutine; SetTheme stops it.
+func (a *App) FollowSystem(dark, light Theme) {
+	a.follow, a.sysDark, a.sysLight = true, dark, light
+	a.applySystem()
+}
+
+// Following reports whether FollowSystem is in effect.
+func (a *App) Following() bool { return a.follow }
+
+// Dark reports whether the current theme is dark (by its background).
+func (a *App) Dark() bool { return luminance(a.theme.Background) < 0.5 }
+
+func (a *App) applySystem() {
+	d, ok := systemDark()
+	if a.theme = a.sysLight; d || !ok {
+		a.theme = a.sysDark
+	}
+	a.dirty = true
+}
 
 // Post runs fn on the UI goroutine and wakes the loop. Safe from any
 // goroutine.
@@ -388,6 +411,10 @@ func (a *App) event(e Event) {
 	switch e.Kind {
 	case eventQuit:
 		a.quit = true
+	case eventSettings:
+		if a.follow {
+			a.applySystem()
+		}
 	case eventResize:
 		a.measure()
 	case EventText:

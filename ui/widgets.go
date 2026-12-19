@@ -446,18 +446,19 @@ type popup struct {
 	sub     func(i int) *popup // the submenu item i opens, or nil
 	child   *popup             // the submenu open
 	childOf int
-	parentX int32        // a submenu's parent's left edge: it opens on that side when the right has no room
-	bar     int          // a menu bar menu's index + 1; 0 for any other popup
-	off     map[int]bool // items greyed out
-	checked map[int]bool // items with a check mark
-	radio   map[int]bool // checked items that show a dot instead
-	owner   *MenuBar     // the menu bar it belongs to, if any
-	tab     Rect         // a menu bar menu's label, drawn joined to the popup
-	kb      int          // the item the keyboard is on + 1; 0 for none
-	lastM   [2]int32     // the mouse where it last chose an item
-	wantSub bool         // the keyboard asks to open the submenu of item kb
-	drawX   int32        // where it was last drawn
-	mn      bool         // labels have "&" hotkey markers
+	parentX int32               // a submenu's parent's left edge: it opens on that side when the right has no room
+	bar     int                 // a menu bar menu's index + 1; 0 for any other popup
+	off     map[int]bool        // items greyed out
+	checked map[int]bool        // items with a check mark
+	checkFn map[int]func() bool // live check state, over checked
+	radio   map[int]bool        // checked items that show a dot instead
+	owner   *MenuBar            // the menu bar it belongs to, if any
+	tab     Rect                // a menu bar menu's label, drawn joined to the popup
+	kb      int                 // the item the keyboard is on + 1; 0 for none
+	lastM   [2]int32            // the mouse where it last chose an item
+	wantSub bool                // the keyboard asks to open the submenu of item kb
+	drawX   int32               // where it was last drawn
+	mn      bool                // labels have "&" hotkey markers
 }
 
 // openPopup opens a dropdown under a button at x, y.
@@ -490,6 +491,14 @@ func (a *App) drawPopup() {
 	a.onClick(0, 0, a.w, a.h, func(bool) { a.popup = nil }) // outside closes
 	a.drawPopupLevel(a.popup)
 	a.layer = layerPage
+}
+
+// isChecked is whether item i shows a check or dot.
+func (p *popup) isChecked(i int) bool {
+	if f := p.checkFn[i]; f != nil {
+		return f()
+	}
+	return p.checked[i]
 }
 
 // itemText draws a popup item's label, with its hotkey underlined in a menu.
@@ -612,9 +621,10 @@ func (a *App) drawPopupLevel(p *popup) {
 		if i == p.current {
 			a.text("•", x+a.px(10), iy+(ih-lh)/2, 13, false, a.theme.Accent)
 		}
-		if p.checked[i] && p.radio[i] {
-			a.text("•", x+a.px(10), iy+(ih-lh)/2, 13, false, a.theme.Accent)
-		} else if p.checked[i] {
+		if p.isChecked(i) && p.radio[i] {
+			d := a.px(7) // a dot, a little larger than the bullet glyph
+			a.round(x+a.px(14)-d/2, iy+(ih-d)/2, d, d, d/2, a.theme.Accent)
+		} else if p.isChecked(i) {
 			sdlColorMod(a.checkMark(), a.theme.Accent)
 			a.image(a.checkMark(), x+a.px(4), iy+(ih-a.px(20))/2, a.px(20))
 		}

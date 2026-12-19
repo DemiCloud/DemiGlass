@@ -14,11 +14,14 @@ type page int
 
 // App is the window and its UI state. Create one with New.
 type App struct {
-	cfg    Config
-	theme  Theme
-	pages  []pageEntry
-	postMu sync.Mutex
-	posts  []func()
+	cfg   Config
+	theme Theme
+
+	follow            bool // FollowSystem is on
+	sysDark, sysLight Theme
+	pages             []pageEntry
+	postMu            sync.Mutex
+	posts             []func()
 
 	drv   driver // nil until Run opens the window
 	pnt   painter
