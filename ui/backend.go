@@ -86,6 +86,7 @@ type Cursor uint8
 const (
 	CursorArrow   Cursor = iota
 	CursorResizeH        // left-right arrows: over a column edge
+	CursorResizeV        // up-down arrows: over a horizontal divider
 )
 
 // imageID names an image owned by the painter; 0 is none.

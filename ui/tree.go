@@ -1,0 +1,299 @@
+package ui
+
+// TreeNode is one line of a Tree and the lines under it.
+type TreeNode struct {
+	Text     string
+	Children []*TreeNode
+	Open     bool // Children are shown
+}
+
+// Tree is a scrolling outline of nodes that open and close. Selected is nil
+// when no node is chosen.
+//
+// Call Draw from the View's Draw and Event from its Event. A click chooses a
+// node; a click on its arrow, or a double click, opens or closes it, and a
+// double click also activates it. Once the tree has the keyboard, Up, Down,
+// PageUp, PageDown, Home and End move the choice, Right opens the node (or
+// goes to its first child), Left closes it (or goes to its parent), and Enter
+// activates it.
+type Tree struct {
+	Roots      []*TreeNode
+	Selected   *TreeNode
+	OnChange   func(n *TreeNode) // the user (or Select) chose n
+	OnActivate func(n *TreeNode) // double click, or Enter on the chosen node
+
+	app     *App
+	rect    Rect
+	rowH    int32
+	top     int // first visible row
+	rows    []treeRow
+	focused bool
+	kbOn    bool // had the Tab focus last frame
+}
+
+// treeRow is a node that is shown.
+type treeRow struct {
+	n      *TreeNode
+	depth  int
+	parent *TreeNode
+}
+
+// rebuild lists the nodes that are shown, in order.
+func (t *Tree) rebuild() {
+	t.rows = t.rows[:0]
+	var walk func(ns []*TreeNode, depth int, parent *TreeNode)
+	walk = func(ns []*TreeNode, depth int, parent *TreeNode) {
+		for _, n := range ns {
+			if n == nil {
+				continue
+			}
+			t.rows = append(t.rows, treeRow{n, depth, parent})
+			if n.Open {
+				walk(n.Children, depth+1, n)
+			}
+		}
+	}
+	walk(t.Roots, 0, nil)
+}
+
+// index is the row showing n, or -1.
+func (t *Tree) index(n *TreeNode) int {
+	if n == nil {
+		return -1
+	}
+	for i, r := range t.rows {
+		if r.n == n {
+			return i
+		}
+	}
+	return -1
+}
+
+// Select chooses node n, scrolls it into view if it is shown, and reports it
+// to OnChange.
+func (t *Tree) Select(n *TreeNode) {
+	if n == nil {
+		return
+	}
+	if i := t.index(n); i >= 0 {
+		t.reveal(i)
+	}
+	if n == t.Selected {
+		return
+	}
+	t.Selected = n
+	if t.OnChange != nil {
+		t.OnChange(n)
+	}
+	if t.app != nil {
+		t.app.dirty = true
+	}
+}
+
+// Toggle opens n if it is closed and closes it if it is open. Closing a node
+// that holds the choice moves the choice to it.
+func (t *Tree) Toggle(n *TreeNode) {
+	if n == nil || len(n.Children) == 0 {
+		return
+	}
+	n.Open = !n.Open
+	t.rebuild()
+	if !n.Open && t.Selected != nil && t.index(t.Selected) < 0 && t.within(n, t.Selected) {
+		t.Select(n)
+	}
+	t.clamp()
+	if t.app != nil {
+		t.app.dirty = true
+	}
+}
+
+// within reports whether x is under n.
+func (t *Tree) within(n, x *TreeNode) bool {
+	for _, c := range n.Children {
+		if c == x || t.within(c, x) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *Tree) inner() Rect {
+	return Rect{t.rect.X + 1, t.rect.Y + 1, max(t.rect.W-2, 0), max(t.rect.H-2, 0)}
+}
+
+func (t *Tree) pageRows() int {
+	if t.rowH <= 0 {
+		return 1
+	}
+	return max(1, int(t.inner().H/t.rowH))
+}
+
+func (t *Tree) clamp() {
+	t.top = max(0, min(t.top, len(t.rows)-t.pageRows()))
+}
+
+func (t *Tree) reveal(i int) {
+	if i < t.top {
+		t.top = i
+	} else if p := t.pageRows(); i >= t.top+p {
+		t.top = i - p + 1
+	}
+	t.clamp()
+}
+
+// Draw draws the tree in r.
+func (t *Tree) Draw(c *Canvas, r Rect) {
+	a := c.a
+	t.app, t.rect = a, r
+	th := a.theme
+	t.rowH = a.px(th.ControlH)
+	t.rebuild()
+	t.clamp()
+	if len(t.rows) > 0 {
+		on := a.stop(r, nil, nil)
+		if on {
+			t.focused = true
+		} else if t.kbOn {
+			t.focused = false
+		}
+		t.kbOn = on
+	}
+	border := th.Line
+	if t.focused {
+		border = th.Accent
+	}
+	a.outline(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field)
+	in := t.inner()
+	c.PushClip(in)
+	pad, indent, gw := a.px(6), a.px(16), a.px(16)
+	scroll := len(t.rows) > t.pageRows()
+	for i := t.top; i < len(t.rows); i++ {
+		y := in.Y + int32(i-t.top)*t.rowH
+		if y >= in.Y+in.H {
+			break
+		}
+		row := t.rows[i]
+		rr := Rect{in.X, y, in.W, t.rowH}
+		switch {
+		case row.n == t.Selected:
+			c.Fill(rr, th.Selection)
+		case c.Hovered(rr):
+			c.Fill(rr, th.SurfaceHover)
+		}
+		x := in.X + pad + int32(row.depth)*indent
+		if len(row.n.Children) > 0 {
+			g := "▶"
+			if row.n.Open {
+				g = "▼"
+			}
+			c.Text(g, x+(gw-c.TextWidth(g, 8, false))/2, y+(t.rowH-c.LineHeight(8, false))/2, 8, false, th.Muted)
+		}
+		x += gw + a.px(2)
+		room := in.X + in.W - x - pad
+		if scroll {
+			room -= a.px(8)
+		}
+		s := c.Ellipsize(row.n.Text, room, 13, false)
+		c.Text(s, x, y+(t.rowH-c.LineHeight(13, false))/2, 13, false, th.Text)
+	}
+	c.Scrollbar(in.X+in.W-a.px(6), in.Y, in.H, t.top, t.pageRows(), len(t.rows))
+	c.PopClip()
+}
+
+func (t *Tree) inRect(x, y int32) bool {
+	r := t.rect
+	return x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H
+}
+
+// Event handles clicks, the wheel and the keys; it reports whether it used
+// the event.
+func (t *Tree) Event(e Event) bool {
+	a := t.app
+	if a == nil || t.rowH == 0 {
+		return false
+	}
+	switch e.Kind {
+	case EventMouseDown:
+		if a.popup != nil {
+			return false
+		}
+		in := t.inRect(e.X, e.Y)
+		t.focused = in
+		if !in || e.Button != 1 {
+			return false
+		}
+		i := t.top + int((e.Y-t.inner().Y)/t.rowH)
+		if e.Y < t.inner().Y || i >= len(t.rows) {
+			return true
+		}
+		row := t.rows[i]
+		t.Select(row.n)
+		glyph := t.inner().X + a.px(6) + int32(row.depth)*a.px(16)
+		switch {
+		case e.X >= glyph && e.X < glyph+a.px(16) && len(row.n.Children) > 0:
+			t.Toggle(row.n)
+		case e.Clicks >= 2:
+			t.Toggle(row.n)
+			if t.OnActivate != nil {
+				t.OnActivate(row.n)
+			}
+		}
+		return true
+	case EventWheel:
+		if !t.inRect(e.X, e.Y) || a.popup != nil {
+			return false
+		}
+		t.top -= int(e.Wheel) * 3
+		t.clamp()
+		return true
+	case EventKey:
+		if !t.focused || a.popup != nil || len(t.rows) == 0 {
+			return false
+		}
+		n := len(t.rows)
+		cur := t.index(t.Selected)
+		switch e.Key {
+		case scDown:
+			t.Select(t.rows[min(cur+1, n-1)].n)
+		case scUp:
+			t.Select(t.rows[max(cur-1, 0)].n)
+		case scPageDown:
+			t.Select(t.rows[min(max(cur, 0)+t.pageRows(), n-1)].n)
+		case scPageUp:
+			t.Select(t.rows[max(cur-t.pageRows(), 0)].n)
+		case scHome:
+			t.Select(t.rows[0].n)
+		case scEnd:
+			t.Select(t.rows[n-1].n)
+		case scRight:
+			if cur < 0 || len(t.Selected.Children) == 0 {
+				return false
+			}
+			if !t.Selected.Open {
+				t.Toggle(t.Selected)
+			} else {
+				t.Select(t.Selected.Children[0])
+			}
+		case scLeft:
+			if cur < 0 {
+				return false
+			}
+			if t.Selected.Open && len(t.Selected.Children) > 0 {
+				t.Toggle(t.Selected)
+			} else if p := t.rows[cur].parent; p != nil {
+				t.Select(p)
+			} else {
+				return false
+			}
+		case scReturn, scKPEnter:
+			if cur < 0 || t.OnActivate == nil {
+				return false
+			}
+			t.OnActivate(t.Selected)
+		default:
+			return false
+		}
+		return true
+	}
+	return false
+}

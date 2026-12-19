@@ -172,6 +172,7 @@ const (
 	vkF4      = 0x73
 	idcArrow  = 32512
 	idcSizeWE = 32644
+	idcSizeNS = 32645
 
 	htClient  = 1
 	htCaption = 2
@@ -491,8 +492,11 @@ func (b *win32Backend) setTitle(s string) {
 
 func (b *win32Backend) setCursor(c Cursor) {
 	id := uintptr(idcArrow)
-	if c == CursorResizeH {
+	switch c {
+	case CursorResizeH:
 		id = idcSizeWE
+	case CursorResizeV:
+		id = idcSizeNS
 	}
 	b.cursor = call(pLoadCursor, 0, id)
 	call(pSetCursor, b.cursor) // the next WM_SETCURSOR keeps it

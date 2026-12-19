@@ -28,6 +28,10 @@ type shell struct {
 	slider ui.Slider
 	prog   ui.Progress
 	list   ui.List
+	split  ui.Splitter
+	tree   ui.Tree
+	spin   ui.Spin
+	sw     ui.Switch
 	bar    ui.StatusBar
 	status string
 	tbl    ui.Table
@@ -62,6 +66,32 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 		}},
 	}
 	s.bar.Draw(c, ui.Rect{X: r.X, Y: r.Y + r.H - h, W: r.W, H: h})
+}
+
+// drawSplit shows Splitter, Tree, Spin and Switch on the third tab.
+func (s *shell) drawSplit(c *ui.Canvas, r ui.Rect) {
+	if s.tree.Roots == nil {
+		s.split = ui.Splitter{Vertical: true, Pos: 0.35}
+		s.spin = ui.Spin{Min: 0, Max: 10, Step: 0.5, Decimals: 1, Value: 2}
+		s.sw = ui.Switch{Label: "Notifications", On: true}
+		leaf := func(t string) *ui.TreeNode { return &ui.TreeNode{Text: t} }
+		s.tree.Roots = []*ui.TreeNode{
+			{Text: "Documents", Open: true, Children: []*ui.TreeNode{leaf("Report.txt"), leaf("Notes.md"), {Text: "Archive", Children: []*ui.TreeNode{leaf("2025.zip"), leaf("2026.zip")}}}},
+			{Text: "Pictures", Children: []*ui.TreeNode{leaf("Cat.png"), leaf("Dog.png")}},
+			leaf("Readme"),
+		}
+	}
+	a, b := s.split.Draw(c, r)
+	s.tree.Draw(c, a)
+	x, y := b.X+c.Px(16), b.Y+c.Px(16)
+	s.spin.Draw(c, x, y, c.Px(120))
+	y += c.Px(48)
+	s.sw.Draw(c, x, y)
+	sel := "none"
+	if s.tree.Selected != nil {
+		sel = s.tree.Selected.Text
+	}
+	s.status = fmt.Sprintf("selected %s, spin %.1f", sel, s.spin.Value)
 }
 
 // drawControls shows Radio, Slider, Progress and List on the Settings tab.
@@ -120,6 +150,10 @@ func (s *shell) drawPage(c *ui.Canvas, r ui.Rect) {
 		if s.tabs.Selected == 1 {
 			s.drawTable(c, body)
 			s.status = (fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
+			return
+		}
+		if s.tabs.Selected == 2 {
+			s.drawSplit(c, body)
 			return
 		}
 		if s.tabs.Selected == 3 {
@@ -205,6 +239,9 @@ func (s *shell) Event(e ui.Event) bool {
 		return true
 	}
 	if s.page == 2 && s.tabs.Event(e) {
+		return true
+	}
+	if s.page == 2 && s.tabs.Selected == 2 && (s.split.Event(e) || s.tree.Event(e) || s.spin.Event(e) || s.sw.Event(e)) {
 		return true
 	}
 	if s.page == 2 && s.tabs.Selected == 3 && (s.radio.Event(e) || s.slider.Event(e) || s.list.Event(e)) {
