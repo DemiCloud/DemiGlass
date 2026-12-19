@@ -5,6 +5,7 @@ package ui
 import (
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/image/font"
@@ -26,6 +27,11 @@ type App struct {
 	pages             []pageEntry
 	postMu            sync.Mutex
 	posts             []func()
+
+	grp     *group      // the windows opened by one Run; nil before it
+	closed  atomic.Bool // the loop has ended; Post drops
+	ctrlDn  bool        // ctrlHeld and shiftHeld as this window left them
+	shiftDn bool
 
 	drv   driver // nil until Run opens the window
 	pnt   painter

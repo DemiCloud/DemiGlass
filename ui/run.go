@@ -31,10 +31,12 @@ type Config struct {
 	Borderless bool                 // no title bar or frame: draw your own and set HitTest
 	HitTest    func(x, y int32) int // a borderless window's regions at x, y in pixels, inside the resize edges the toolkit adds: HitDrag, HitResize*; nil is HitNormal
 	Icon       image.Image
-	MinSize    Size      // logical pixels; zero is half of Size
-	Hidden     bool      // stay hidden until App.Show
-	Log        io.Writer // diagnostics, one line per decision; nil is off (or the file named by $DEMIGLASS_LOG)
-	Maximized  bool      // start maximized
+	MinSize    Size       // logical pixels; zero is half of Size
+	Hidden     bool       // stay hidden until App.Show
+	Log        io.Writer  // diagnostics, one line per decision; nil is off (or the file named by $DEMIGLASS_LOG)
+	Maximized  bool       // start maximized
+	OnClose    func()     // called once, under the UI lock, when the window has closed
+	OnResize   func(Size) // called after the window's size changed, with its logical size
 }
 
 // Results for Config.HitTest.
@@ -194,6 +196,9 @@ func (a *App) applySystem() {
 // Post runs fn on the UI goroutine and wakes the loop. Safe from any
 // goroutine.
 func (a *App) Post(fn func()) {
+	if a.closed.Load() {
+		return
+	}
 	a.postMu.Lock()
 	a.posts = append(a.posts, fn)
 	a.postMu.Unlock()
@@ -252,7 +257,9 @@ func (a *App) Raise() {
 // SetTitle sets the window's title.
 func (a *App) SetTitle(s string) {
 	a.cfg.Title = s
-	if a.drv != nil {
+	if !a.onUI() {
+		a.Post(func() { a.SetTitle(s) })
+	} else if a.drv != nil {
 		a.drv.setTitle(s)
 	}
 }
@@ -291,21 +298,27 @@ func (a *App) Maximized() bool {
 
 // Maximize maximizes the window.
 func (a *App) Maximize() {
-	if a.drv != nil {
+	if !a.onUI() {
+		a.Post(a.Maximize)
+	} else if a.drv != nil {
 		a.drv.maximize()
 	}
 }
 
 // Restore undoes Maximize or Minimize.
 func (a *App) Restore() {
-	if a.drv != nil {
+	if !a.onUI() {
+		a.Post(a.Restore)
+	} else if a.drv != nil {
 		a.drv.restore()
 	}
 }
 
 // Minimize minimizes the window.
 func (a *App) Minimize() {
-	if a.drv != nil {
+	if !a.onUI() {
+		a.Post(a.Minimize)
+	} else if a.drv != nil {
 		a.drv.minimize()
 	}
 }
@@ -328,12 +341,17 @@ func (a *App) Clipboard() string { return getClipboard() }
 // SetClipboard puts s on the clipboard. Call it after Run has started.
 func (a *App) SetClipboard(s string) { clipboard(s) }
 
-// Run opens the window and blocks until it is closed.
+// Run opens the window and blocks until it is closed, and until every
+// window opened with NewWindow has closed too.
 func (a *App) Run() error {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	a.grp = &group{apps: map[*App]struct{}{}, root: a}
+	return a.serve(nil)
+}
+
+// open creates the native window, without the UI lock.
+func (a *App) open() (backend, error) {
 	if len(a.pages) == 0 && a.cfg.Root == nil {
-		return errors.New("ui: no pages")
+		return nil, errors.New("ui: no pages")
 	}
 	ms := a.cfg.MinSize
 	if ms.W <= 0 || ms.H <= 0 {
@@ -346,17 +364,19 @@ func (a *App) Run() error {
 	}
 	b := newBackend()
 	if b == nil {
-		return errors.New("ui: no window backend on this platform (Windows and Linux, Wayland or X11, only)")
+		return nil, errors.New("ui: no window backend on this platform (Windows and Linux, Wayland or X11, only)")
 	}
 	opts := windowOpts{
 		title: a.cfg.Title, size: size, minSize: ms,
 		borderless: a.cfg.Borderless, maximized: a.cfg.Maximized, icon: a.cfg.Icon,
 		dark: luminance(a.theme.Background) < 0.5,
-		frame: func() {
-			if a.drv != nil && !a.quit {
-				a.measure()
-				a.draw()
-			}
+		frame: func() { // from the window procedure, inside wait, where the lock is not held
+			a.with(func() {
+				if a.drv != nil && !a.quit {
+					a.measure()
+					a.draw()
+				}
+			})
 		},
 	}
 	if a.cfg.Borderless { // edges resize, as a framed window's do; HitTest decides the rest
@@ -375,43 +395,98 @@ func (a *App) Run() error {
 		}
 	}
 	if err := b.open(opts); err != nil {
+		return nil, err
+	}
+	a.drv, a.pnt = b, b
+	return b, nil
+}
+
+// serve runs this window's loop on the calling goroutine. ready, if not nil,
+// gets the result of opening the window (before any UI-lock work, so a
+// caller holding the lock can wait for it).
+func (a *App) serve(ready chan<- error) (err error) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	signalled := false
+	signal := func(e error) {
+		if ready != nil && !signalled {
+			signalled = true
+			ready <- e
+		}
+	}
+	defer func() { signal(err) }()
+	g := a.grp
+	b, err := a.open()
+	if err != nil {
 		return err
 	}
+	if err := g.add(a); err != nil {
+		b.close()
+		return err
+	}
+	root := g.root == a
+	if !root {
+		defer g.wg.Done()
+	}
 	defer b.close()
-	a.drv, a.pnt, sys = b, b, b
-	a.dirty = true
-	a.faces = map[faceKey]font.Face{}
-	a.texts = map[textKey]*texture{}
-	a.icons = map[string]*texture{}
-	a.selText = map[string][]string{}
-	a.selSeps = map[string][]string{}
-	a.makeCircle()
-	a.measure()
-	a.draw()
-	if !a.cfg.Hidden {
-		b.show()
-	}
-	b.startTextInput()
-	a.drain()
+	defer func() {
+		g.remove(a)
+		if root {
+			g.shutdown()
+		}
+		a.with(func() {
+			a.closed.Store(true)
+			if f := a.cfg.OnClose; f != nil {
+				f()
+			}
+		})
+	}()
+	signal(nil)
 
-	for !a.quit {
-		wait := 100 * time.Millisecond
-		if a.dragArea != nil {
-			wait = 20 * time.Millisecond // a drag past the box scrolls it
+	a.with(func() {
+		a.dirty = true
+		a.faces = map[faceKey]font.Face{}
+		a.texts = map[textKey]*texture{}
+		a.icons = map[string]*texture{}
+		a.selText = map[string][]string{}
+		a.selSeps = map[string][]string{}
+		a.makeCircle()
+		a.measure()
+		a.draw()
+		if !a.cfg.Hidden {
+			b.show()
 		}
-		b.wait(wait, a.event)
+		b.startTextInput()
 		a.drain()
-		if a.message != "" && !a.msgErr && a.now().Sub(a.msgAt) > 6*time.Second {
-			a.message, a.dirty = "", true
+	})
+
+	for {
+		var wait time.Duration
+		var done bool
+		a.with(func() {
+			wait = 100 * time.Millisecond
+			if a.dragArea != nil {
+				wait = 20 * time.Millisecond // a drag past the box scrolls it
+			}
+			done = a.quit
+		})
+		if done {
+			return nil
 		}
-		if a.expireToasts() {
-			a.dirty = true
-		}
-		if a.dirty {
-			a.draw()
-		}
+		b.wait(wait, func(e Event) { a.with(func() { a.event(e) }) })
+		a.with(func() {
+			a.drain()
+			if a.message != "" && !a.msgErr && a.now().Sub(a.msgAt) > 6*time.Second {
+				a.message, a.dirty = "", true
+			}
+			if a.expireToasts() {
+				a.dirty = true
+			}
+			if a.dirty {
+				a.draw()
+			}
+		})
 	}
-	return nil
 }
 
 // luminance is c's relative brightness, 0 to 1.
@@ -526,6 +601,9 @@ func (a *App) event(e Event) {
 		}
 	case eventResize:
 		a.measure()
+		if f := a.cfg.OnResize; f != nil {
+			f(a.Size())
+		}
 	case EventText:
 		s := e.Text
 		if a.give(Event{Kind: EventText, Text: s}) || a.popup != nil {
