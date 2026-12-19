@@ -317,6 +317,6 @@ func TestTUIGalleryAndTyping(t *testing.T) {
 	for _, ch := range "hi!" {
 		r.scr.InjectKey(tcell.KeyRune, ch, 0)
 	}
-	r.has("hi") // TODO(spike): the shifted "!" is dropped between key and Field; not chased
+	r.has("hi!")
 	r.lacks("type here")
 }
