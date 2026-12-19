@@ -1,0 +1,96 @@
+package ui
+
+// StatusSection is one cell of a StatusBar.
+type StatusSection struct {
+	Text    string
+	Width   float64 // logical pixels; 0 shares what the fixed sections leave
+	Align   Align   // of the text inside the cell
+	OnClick func()  // makes the cell a button
+	Tip     string  // tooltip
+}
+
+// StatusBar is a strip of sections along the bottom of the window. Draw it
+// last, in the rectangle StatusBar.Height leaves free:
+//
+//	h := s.bar.Height(c)
+//	body := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H - h}
+//	s.bar.Draw(c, ui.Rect{X: r.X, Y: r.Y + r.H - h, W: r.W, H: h})
+//
+// A message from Canvas.Say replaces the first section's text, in the error
+// colour for an error, until the next Say.
+type StatusBar struct {
+	Sections []StatusSection
+}
+
+// Height is the bar's height in pixels.
+func (s *StatusBar) Height(c *Canvas) int32 { return c.a.px(statusH) }
+
+// Draw draws the bar in r.
+func (s *StatusBar) Draw(c *Canvas, r Rect) {
+	a := c.a
+	th := a.theme
+	c.Fill(r, th.Bar)
+	c.Fill(Rect{r.X, r.Y, r.W, 1}, th.Line)
+	n := len(s.Sections)
+	if n == 0 {
+		return
+	}
+	var fixed int32
+	flex := 0
+	for _, sec := range s.Sections {
+		if sec.Width > 0 {
+			fixed += a.px(sec.Width)
+		} else {
+			flex++
+		}
+	}
+	share := int32(0)
+	if flex > 0 {
+		share = max(r.W-fixed, 0) / int32(flex)
+	}
+	pad := a.px(12)
+	x := r.X
+	for i, sec := range s.Sections {
+		w := share
+		if sec.Width > 0 {
+			w = a.px(sec.Width)
+		}
+		if i == n-1 && sec.Width == 0 { // rounding leaves the last flexible cell the remainder
+			w = max(r.X+r.W-x, 0)
+		}
+		cell := Rect{x, r.Y + 1, w, r.H - 1}
+		x += w
+		text, col := sec.Text, th.Muted
+		if i == 0 && a.message != "" {
+			text = a.message
+			if a.msgErr {
+				col = th.Error
+			}
+		}
+		if sec.OnClick != nil {
+			if c.Hovered(cell) {
+				c.Fill(cell, th.SurfaceHover)
+				col = th.Text
+			}
+			c.PushClip(cell)
+			a.clipHit(cell.X, cell.Y, cell.W, cell.H, func(bool) { sec.OnClick() })
+			c.PopClip()
+		}
+		if sec.Tip != "" && c.Hovered(cell) {
+			c.Tooltip(sec.Tip)
+		}
+		room := w - 2*pad
+		text = c.Ellipsize(text, room, 13, false)
+		tx := cell.X + pad
+		switch sec.Align {
+		case AlignRight:
+			tx = cell.X + w - pad - c.TextWidth(text, 13, false)
+		case AlignCenter:
+			tx = cell.X + (w-c.TextWidth(text, 13, false))/2
+		}
+		c.Text(text, tx, cell.Y+(cell.H-c.LineHeight(13, false))/2, 13, false, col)
+		if i < n-1 {
+			c.Fill(Rect{cell.X + w - 1, r.Y + a.px(6), 1, r.H - a.px(12)}, th.Line)
+		}
+	}
+}
