@@ -470,6 +470,10 @@ func (t *Table) layout() {
 		t.cols = append(t.cols, colPos{i, x, w})
 		x += w
 	}
+	if n := len(t.cols); n > 0 && x < t.rect.W { // the last column takes the spare room
+		t.cols[n-1].w += t.rect.W - x
+		x = t.rect.W
+	}
 	t.total = x
 }
 
@@ -619,7 +623,11 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 		case c.Hovered(rr) && t.mode == tblNone:
 			c.Fill(rr, th.SurfaceHover)
 		case di%2 == 1 && !t.NoStripes:
-			c.Fill(rr, th.Surface)
+			if th.Stripe.A == 0 {
+				c.Fill(rr, th.Surface)
+			} else {
+				c.Fill(rr, th.Stripe)
+			}
 		}
 		for _, cp := range t.cols {
 			x := r.X + cp.x - t.scrollX
