@@ -36,3 +36,20 @@ func TestTooSmallNeverNegative(t *testing.T) {
 		t.Fatal("Inset must clamp at zero")
 	}
 }
+
+func TestStackAdvancesByHeight(t *testing.T) {
+	st := NewStack(Rect{X: 10, Y: 20, W: 100, H: 200}, 4)
+	var ys []int32
+	st.Put(func(x, y, w int32) int32 { ys = append(ys, y); return 30 })
+	st.Put(func(x, y, w int32) int32 { ys = append(ys, y); return 10 })
+	if ys[0] != 20 || ys[1] != 54 {
+		t.Fatalf("ys = %v", ys)
+	}
+	if got := st.Rest(); got != (Rect{X: 10, Y: 68, W: 100, H: 152}) {
+		t.Fatalf("rest = %v", got)
+	}
+	st.Skip(1000)
+	if st.Rest().H != 0 {
+		t.Fatal("rest went negative")
+	}
+}

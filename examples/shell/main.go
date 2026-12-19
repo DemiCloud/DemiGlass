@@ -149,12 +149,13 @@ func (s *shell) drawControls(c *ui.Canvas, r ui.Rect) {
 			s.list.Items = append(s.list.Items, fmt.Sprintf("Item %d", i))
 		}
 	}
-	x, y := r.X+c.Px(16), r.Y+c.Px(16)
-	y += s.radio.Draw(c, x, y, c.Px(200)) + c.Px(16)
-	y += s.slider.Draw(c, x, y, c.Px(260)) + c.Px(16)
+	cols := ui.Across(r.Inset(c.Px(16)), c.Px(24), ui.Fixed(c.Px(260)), ui.Flex(1))
+	st := ui.NewStack(cols[0], c.Px(16))
+	st.Put(func(x, y, w int32) int32 { return s.radio.Draw(c, x, y, w) })
+	st.Put(func(x, y, w int32) int32 { return s.slider.Draw(c, x, y, w) })
 	s.prog.Value, s.prog.Label = s.slider.Value/100, fmt.Sprintf("%.0f%%", s.slider.Value)
-	s.prog.Draw(c, x, y, c.Px(260))
-	s.list.Draw(c, ui.Rect{X: x + c.Px(300), Y: r.Y + c.Px(16), W: c.Px(200), H: c.Px(220)})
+	st.Put(func(x, y, w int32) int32 { return s.prog.Draw(c, x, y, w) })
+	s.list.Draw(c, ui.Rect{X: cols[1].X, Y: cols[1].Y, W: min(cols[1].W, c.Px(200)), H: c.Px(220)})
 	s.status = fmt.Sprintf("%s, level %.0f", s.radio.Items[s.radio.Selected], s.slider.Value)
 }
 

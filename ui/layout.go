@@ -81,3 +81,28 @@ func split(length, gap int32, tracks []Track) [][2]int32 {
 	}
 	return out
 }
+
+// Stack places widgets one under another. Widgets that take x, y, w and
+// return their height go through Put, which advances by that height plus
+// the gap, so each row is sized by its content.
+type Stack struct {
+	X, Y, W, H int32 // current top, width, and height left
+	Gap        int32
+}
+
+// NewStack starts a stack at the top of r.
+func NewStack(r Rect, gap int32) *Stack {
+	return &Stack{X: r.X, Y: r.Y, W: r.W, H: r.H, Gap: gap}
+}
+
+// Put calls draw at the current position and moves down by the height it returns.
+func (s *Stack) Put(draw func(x, y, w int32) int32) { s.Skip(draw(s.X, s.Y, s.W)) }
+
+// Skip moves down by h pixels plus the gap.
+func (s *Stack) Skip(h int32) {
+	s.Y += h + s.Gap
+	s.H = max(s.H-h-s.Gap, 0)
+}
+
+// Rest is the space left below the stack.
+func (s *Stack) Rest() Rect { return Rect{X: s.X, Y: s.Y, W: s.W, H: s.H} }
