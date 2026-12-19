@@ -38,6 +38,11 @@ type colPos struct {
 	x, w int32 // pixels from the table's left edge, before horizontal scrolling
 }
 
+// CellStyle colours one table cell. A colour with A == 0 is unset and the
+// theme's colour is used. A Dot with A != 0 draws a filled circle before the
+// text (a status dot); with empty text the dot stands alone.
+type CellStyle struct{ Fg, Bg, Dot RGBA }
+
 // Table is a virtual grid: the app owns the data and answers Len and Cell;
 // the table owns scrolling, sorting, filtering, selection, column widths,
 // order and visibility. Rows are named by their index in the app's data,
@@ -47,15 +52,16 @@ type colPos struct {
 // whenever the data changes (a change of Len is noticed by itself).
 type Table struct {
 	Columns     []Column
-	Len         func() int                // number of rows
-	Cell        func(row, col int) string // the text of a cell
-	Less        func(col, a, b int) bool  // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
-	OnSelect    func()                    // the selection changed
-	OnOpen      func(row int)             // double click, or Enter on the cursor row
-	OnMenu      func(row int) []MenuItem  // right click on a row (-1 for empty space): the items to show
-	NoStripes   bool                      // plain rows
-	Placeholder string                    // shown when no rows are
-	Key         func(row int) string      // optional: a row's identity, so the selection and cursor follow a row when the data changes
+	Len         func() int                   // number of rows
+	Cell        func(row, col int) string    // the text of a cell
+	Less        func(col, a, b int) bool     // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
+	OnSelect    func()                       // the selection changed
+	OnOpen      func(row int)                // double click, or Enter on the cursor row
+	OnMenu      func(row int) []MenuItem     // right click on a row (-1 for empty space): the items to show
+	NoStripes   bool                         // plain rows
+	Placeholder string                       // shown when no rows are
+	Style       func(row, col int) CellStyle // optional: colours of a cell; the zero value is the theme's
+	Key         func(row int) string         // optional: a row's identity, so the selection and cursor follow a row when the data changes
 
 	fixed    map[int]bool // columns the user sized: the last one then no longer stretches
 	filter   string
@@ -134,6 +140,62 @@ func (t *Table) Refresh() {
 		t.anc = -1
 	}
 	t.snap()
+	t.clamp()
+}
+
+// Appended tells the table that rows were added at the end of the data and
+// none of the others changed. It inserts each new row at its place by binary
+// search, honouring the filter and the sort, so it costs far less than
+// Refresh on a big sorted table. If the data shrank it does a Refresh.
+func (t *Table) Appended() {
+	t.init()
+	n := 0
+	if t.Len != nil {
+		n = t.Len()
+	}
+	if n < t.n || len(t.pos) != t.n {
+		t.Refresh()
+		return
+	}
+	f := strings.ToLower(strings.TrimSpace(t.filter))
+	col, desc := t.sortCol, t.sortDesc
+	sorted := col >= 0 && col < len(t.Columns)
+	for r := t.n; r < n; r++ {
+		t.pos = append(t.pos, -1)
+		if f != "" && !t.match(r, f) {
+			continue
+		}
+		at := len(t.order)
+		if sorted {
+			var key string
+			if t.Less == nil {
+				key = t.Cell(r, col)
+			}
+			at = sort.Search(len(t.order), func(i int) bool {
+				o := t.order[i]
+				if t.Less != nil {
+					if desc {
+						return t.Less(col, o, r)
+					}
+					return t.Less(col, r, o)
+				}
+				if desc {
+					return cmpCell(t.Cell(o, col), key) < 0
+				}
+				return cmpCell(key, t.Cell(o, col)) < 0
+			})
+		}
+		t.order = append(t.order, 0)
+		copy(t.order[at+1:], t.order[at:])
+		t.order[at] = r
+		for i := at; i < len(t.order); i++ {
+			t.pos[t.order[i]] = i
+		}
+		if at < t.top {
+			t.top++
+		}
+	}
+	t.n = n
 	t.clamp()
 }
 
@@ -648,15 +710,38 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 				continue
 			}
 			pad := a.px(8)
-			s := c.Ellipsize(t.Cell(row, cp.idx), cp.w-2*pad, 13, false)
-			tx := x + pad
+			var st CellStyle
+			if t.Style != nil {
+				st = t.Style(row, cp.idx)
+			}
+			if st.Bg.A != 0 && !t.sel[row] {
+				c.Fill(Rect{x, y, cp.w, t.rowH}, st.Bg)
+			}
+			text := t.Cell(row, cp.idx)
+			dw := int32(0)
+			if st.Dot.A != 0 {
+				dw = a.px(8)
+				if text != "" {
+					dw += a.px(6)
+				}
+			}
+			s := c.Ellipsize(text, cp.w-2*pad-dw, 13, false)
+			tx := x + pad + dw
 			switch t.Columns[cp.idx].Align {
 			case AlignRight:
 				tx = x + cp.w - pad - c.TextWidth(s, 13, false)
 			case AlignCenter:
-				tx = x + (cp.w-c.TextWidth(s, 13, false))/2
+				tx = x + (cp.w-dw-c.TextWidth(s, 13, false))/2 + dw
 			}
-			c.Text(s, tx, y+ty, 13, false, th.Text)
+			if st.Dot.A != 0 {
+				d := a.px(8)
+				c.Round(Rect{tx - dw, y + (t.rowH-d)/2, d, d}, d/2, st.Dot)
+			}
+			fg := th.Text
+			if st.Fg.A != 0 {
+				fg = st.Fg
+			}
+			c.Text(s, tx, y+ty, 13, false, fg)
 		}
 		if t.focused && row == t.cur {
 			c.Fill(Rect{r.X, y, r.W, 1}, th.Accent)
