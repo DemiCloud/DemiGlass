@@ -45,8 +45,11 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 			{Label: "&Quit", Do: s.app.Quit},
 		}},
 		{Label: "&View", Items: []ui.MenuItem{
+			{Label: "&Default", Radio: true, CheckedFn: func() bool { return !s.table }, Do: func() { s.table = false }},
+			{Label: "&Table", Radio: true, CheckedFn: func() bool { return s.table }, Do: func() { s.table = true }},
+			{Separator: true},
 			{Label: "&Grid", Checked: s.grid, Do: func() { s.grid = !s.grid }},
-			{Label: "&Table", Checked: s.table, Do: func() { s.table = !s.table }},
+			{Separator: true},
 			{Label: "&Theme", Sub: []ui.MenuItem{
 				{Label: "&System", Radio: true, CheckedFn: s.app.Following, Do: func() { s.app.FollowSystem(ui.DarkTheme(), ui.LightTheme()) }},
 				{Label: "&Dark", Radio: true, CheckedFn: func() bool { return !s.app.Following() && s.app.Dark() }, Do: func() { s.app.SetTheme(ui.DarkTheme()) }},
