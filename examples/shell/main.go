@@ -18,7 +18,6 @@ type shell struct {
 	ticks int
 	last  string
 	grid  bool
-	light bool
 	capX  int32 // where the caption buttons start
 }
 
@@ -41,8 +40,9 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 		{Label: "&View", Items: []ui.MenuItem{
 			{Label: "&Grid", Checked: s.grid, Do: func() { s.grid = !s.grid }},
 			{Label: "&Theme", Sub: []ui.MenuItem{
-				{Label: "&Dark", Radio: true, Checked: !s.light, Do: func() { s.light = false; s.app.SetTheme(ui.DarkTheme()) }},
-				{Label: "&Light", Radio: true, Checked: s.light, Do: func() { s.light = true; s.app.SetTheme(ui.LightTheme()) }},
+				{Label: "&System", Radio: true, CheckedFn: s.app.Following, Do: func() { s.app.FollowSystem(ui.DarkTheme(), ui.LightTheme()) }},
+				{Label: "&Dark", Radio: true, CheckedFn: func() bool { return !s.app.Following() && s.app.Dark() }, Do: func() { s.app.SetTheme(ui.DarkTheme()) }},
+				{Label: "&Light", Radio: true, CheckedFn: func() bool { return !s.app.Following() && !s.app.Dark() }, Do: func() { s.app.SetTheme(ui.LightTheme()) }},
 			}},
 			{Label: "&More", Sub: []ui.MenuItem{{Label: "Nothing", Disabled: true}, {Label: "Hello"}}},
 		}},

@@ -77,8 +77,9 @@ type MenuItem struct {
 	Separator       bool   // a line; the other fields are ignored
 	Disabled        bool
 	Checked         bool
-	Radio           bool       // Checked shows a dot, not a tick: one of a group, the app keeps the choice
-	Sub             []MenuItem // a submenu
+	CheckedFn       func() bool // if set, asked on every draw instead of Checked: bind it to the app's own state
+	Radio           bool        // Checked shows a dot, not a tick: one of a group, the app keeps the choice
+	Sub             []MenuItem  // a submenu
 	Do              func()
 }
 
@@ -92,7 +93,7 @@ func (a *App) openItems(x, y int32, items []MenuItem, owner *MenuBar) {
 
 func (a *App) itemsPopup(items []MenuItem) *popup {
 	p := &popup{w: a.px(200), current: -1, childOf: -1, items: make([]string, len(items)),
-		off: map[int]bool{}, checked: map[int]bool{}, radio: map[int]bool{}, mn: true}
+		off: map[int]bool{}, checked: map[int]bool{}, radio: map[int]bool{}, checkFn: map[int]func() bool{}, mn: true}
 	subs := make([]*popup, len(items))
 	for i, it := range items {
 		switch {
@@ -103,7 +104,7 @@ func (a *App) itemsPopup(items []MenuItem) *popup {
 		default:
 			p.items[i] = it.Label
 		}
-		p.off[i], p.checked[i], p.radio[i] = it.Disabled, it.Checked, it.Radio
+		p.off[i], p.checked[i], p.radio[i], p.checkFn[i] = it.Disabled, it.Checked, it.Radio, it.CheckedFn
 	}
 	p.pick = func(i int) {
 		if d := items[i].Do; d != nil {

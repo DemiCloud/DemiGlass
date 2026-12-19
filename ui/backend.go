@@ -21,9 +21,10 @@ type backend interface {
 
 // Kinds of Event only the backend and the loop see; they continue EventKind.
 const (
-	eventQuit   EventKind = iota + 100 // the window was closed
-	eventResize                        // the window's size changed
-	eventOther                         // anything else: just redraw
+	eventQuit     EventKind = iota + 100 // the window was closed
+	eventResize                          // the window's size changed
+	eventOther                           // anything else: just redraw
+	eventSettings                        // the OS settings changed (light or dark mode)
 )
 
 // windowOpts is what driver.open creates the window from.

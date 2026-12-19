@@ -110,6 +110,7 @@ const (
 	wmSysKeyDown    = 0x0104
 	wmSysKeyUp      = 0x0105
 	wmSysChar       = 0x0106
+	wmSettingChange = 0x001A
 	wmMouseMove     = 0x0200
 	wmLButtonDown   = 0x0201
 	wmLButtonUp     = 0x0202
@@ -681,6 +682,8 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 	case wmClose:
 		b.push(Event{Kind: eventQuit})
 		return 0
+	case wmSettingChange:
+		b.push(Event{Kind: eventSettings})
 	case wmWake:
 		b.push(Event{Kind: eventOther})
 		return 0
