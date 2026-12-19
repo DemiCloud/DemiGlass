@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestShellExpanderHitsItsText(t *testing.T) {
 	s, sim := realShell(0)
@@ -42,5 +45,26 @@ func TestShellTreeFocusIsOnTheRow(t *testing.T) {
 		if sim.Bg(p[0], p[1]) != before && sim.Rune(p[0], p[1]) == 0 && p[1] != row {
 			t.Errorf("cell %v differs from the pane background", p)
 		}
+	}
+}
+
+func TestShellSpinBothArrows(t *testing.T) {
+	s, sim := realShell(2)
+	r := rowOf(sim, "2.0")
+	if r < 0 || !strings.Contains(sim.Line(r), "▴") || !strings.Contains(sim.Line(r), "▾") {
+		t.Fatalf("spin row %d lacks both arrows: %q", r, sim.Line(r))
+	}
+	up, down := colOf(sim, r, "▴"), colOf(sim, r, "▾")
+	if down <= up {
+		t.Fatalf("arrows out of order: up %d down %d", up, down)
+	}
+	sim.Click(up, r)
+	if s.spin.Value != 2.5 {
+		t.Errorf("up arrow: value %v, want 2.5", s.spin.Value)
+	}
+	sim.Click(down, r)
+	sim.Click(down, r)
+	if s.spin.Value != 1.5 {
+		t.Errorf("down arrow twice: value %v, want 1.5", s.spin.Value)
 	}
 }

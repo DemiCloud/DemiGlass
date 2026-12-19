@@ -124,7 +124,17 @@ func (s *Spin) step() float64 {
 }
 
 // arrowsW is the width of the arrow column.
-func (s *Spin) arrowsW() int32 { return min(s.app.px(20), s.rect.W/2) }
+func (s *Spin) arrowsW() int32 { return min(s.app.either(20, 2*cellW), s.rect.W/2) }
+
+// upHit reports whether a press at x, y in the arrow column raises the value:
+// the top half in a window, the left cell in a terminal, where one row has
+// no halves.
+func (s *Spin) upHit(x, y int32) bool {
+	if s.app.cell {
+		return x < s.rect.X+s.rect.W-s.arrowsW()/2
+	}
+	return y < s.rect.Y+s.rect.H/2
+}
 
 // Draw draws the box at x, y, w wide (ControlH tall) and returns its width.
 func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
@@ -162,6 +172,9 @@ func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
 	aw := s.arrowsW()
 	ax := x + w - aw
 	up, down := Rect{ax, y + 1, aw - 1, h / 2}, Rect{ax, y + h/2, aw - 1, h - h/2 - 1}
+	if a.cell { // side by side: ▴ raises, ▾ lowers
+		up, down = Rect{ax, y, aw / 2, h}, Rect{ax + aw/2, y, aw - aw/2, h}
+	}
 	c.Fill(Rect{ax - 1, y + a.px(4), 1, max(h-2*a.px(4), 0)}, th.Line)
 	for i, r := range []Rect{up, down} {
 		if !s.Disabled && c.Hovered(r) {
@@ -170,6 +183,9 @@ func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
 		g, lh := "▲", c.LineHeight(7, false)
 		if i == 1 {
 			g = "▼"
+		}
+		if a.cell {
+			g = [2]string{"▴", "▾"}[i]
 		}
 		c.Text(g, r.X+(r.W-c.TextWidth(g, 7, false))/2, r.Y+(r.H-lh)/2, 7, false, acol)
 	}
@@ -221,7 +237,7 @@ func (s *Spin) Event(e Event) bool {
 		if e.X < s.rect.X+s.rect.W-s.arrowsW() {
 			s.pressed, s.scrub, s.pressX, s.lastX, s.acc = true, false, e.X, e.X, 0
 		} else {
-			if e.Y < s.rect.Y+s.rect.H/2 {
+			if s.upHit(e.X, e.Y) {
 				s.Set(s.Value + s.step())
 			} else {
 				s.Set(s.Value - s.step())
