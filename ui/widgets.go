@@ -472,7 +472,8 @@ type popup struct {
 	kb      int                 // the item the keyboard is on + 1; 0 for none
 	lastM   [2]int32            // the mouse where it last chose an item
 	wantSub bool                // the keyboard asks to open the submenu of item kb
-	drawX   int32               // where it was last drawn
+	drawR   Rect                // where it was last drawn
+	anchor  [2]int32            // the pointer when last on the item that opened child: a move toward the submenu starts here
 	mn      bool                // labels have "&" hotkey markers
 }
 
@@ -514,6 +515,30 @@ func (p *popup) isChecked(i int) bool {
 		return f()
 	}
 	return p.checked[i]
+}
+
+// heading reports whether the pointer at (mx, my) is inside the triangle from
+// where it left the item that opened p's submenu to that submenu's near edge:
+// a diagonal move toward the submenu, not a switch to another item.
+func (p *popup) heading(mx, my int32) bool {
+	c := p.child.drawR
+	if c.W == 0 || p.anchor == [2]int32{} {
+		return false
+	}
+	ex := c.X // the near edge: the left, or the right when it opened leftward
+	if c.X < p.drawR.X {
+		ex = c.X + c.W
+	}
+	ax, ay := p.anchor[0], p.anchor[1]
+	cross := func(x1, y1, x2, y2, x3, y3 int32) int64 {
+		return int64(x2-x1)*int64(y3-y1) - int64(y2-y1)*int64(x3-x1)
+	}
+	d1 := cross(ax, ay, ex, c.Y, mx, my)
+	d2 := cross(ex, c.Y, ex, c.Y+c.H, mx, my)
+	d3 := cross(ex, c.Y+c.H, ax, ay, mx, my)
+	neg := d1 < 0 || d2 < 0 || d3 < 0
+	pos := d1 > 0 || d2 > 0 || d3 > 0
+	return !(neg && pos)
 }
 
 // itemText draws a popup item's label, with its hotkey underlined in a menu.
@@ -570,7 +595,7 @@ func (a *App) drawPopupLevel(p *popup) {
 		s := a.px(float64(k))
 		a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
 	}
-	p.drawX = x
+	p.drawR = Rect{x, y, w, h}
 	tabbed := p.tab.W > 0 && x == p.x
 	a.round(x-b, y-b, w+2*b, h+2*b, rad, a.theme.Line)
 	if tabbed { // the corner under the tab is square
@@ -615,6 +640,11 @@ func (a *App) drawPopupLevel(p *popup) {
 			p.child.kb = p.child.step(0, 1)
 		}
 		hover := a.mx >= x && a.mx < x+w && a.my >= iy && a.my < iy+ih
+		if hover && p.childOf == i {
+			p.anchor = [2]int32{a.mx, a.my}
+		} else if hover && p.child != nil && p.heading(a.mx, a.my) {
+			hover = false // on its way to the submenu: keep it, don't switch rows
+		}
 		if hover && p.lastM != [2]int32{a.mx, a.my} {
 			p.lastM, p.kb = [2]int32{a.mx, a.my}, i+1 // the mouse moved: it picks the item
 		}
@@ -660,7 +690,7 @@ func (a *App) drawPopupLevel(p *popup) {
 	}
 	if p.child != nil {
 		a.drawPopupLevel(p.child)
-		if p.child.drawX == x+w-a.px(2) && p.childOf >= 0 { // opened to the right: the highlight runs through the child's border
+		if p.child.drawR.X == x+w-a.px(2) && p.childOf >= 0 { // opened to the right: the highlight runs through the child's border
 			row := y + a.px(4)
 			for i := 0; i < p.childOf; i++ {
 				if p.items[i] == "-" {
@@ -669,7 +699,7 @@ func (a *App) drawPopupLevel(p *popup) {
 					row += ih
 				}
 			}
-			a.fill(p.child.drawX-b, row, b, ih, a.theme.Highlight)
+			a.fill(p.child.drawR.X-b, row, b, ih, a.theme.Highlight)
 		}
 	}
 }
