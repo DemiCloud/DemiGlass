@@ -71,11 +71,11 @@ type cellPainter struct {
 	clip       Rect
 	imgs       map[imageID]*cellImage
 	nextImg    imageID
-	nerd       bool // draw with Nerd Font glyphs (DEMIGLASS_NERDFONT=1)
+	ext        bool // draw extended glyphs the font may lack (DEMIGLASS_GLYPHS=extended)
 }
 
 func newCellPainter() *cellPainter {
-	return &cellPainter{imgs: map[imageID]*cellImage{}, nerd: os.Getenv("DEMIGLASS_NERDFONT") == "1"}
+	return &cellPainter{imgs: map[imageID]*cellImage{}, ext: os.Getenv("DEMIGLASS_GLYPHS") == "extended"}
 }
 
 // resize makes the grid cols x rows cells; contents are undefined afterwards.
