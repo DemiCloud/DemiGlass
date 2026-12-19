@@ -1,5 +1,7 @@
 package ui
 
+import "strings"
+
 const (
 	scSpace = 44
 	scF4    = 61
@@ -12,17 +14,37 @@ const (
 // Call Draw from the View's Draw and Event from its Event. Clicking the box,
 // or Enter, Space, F4 or Alt+Down once it has the keyboard, opens the list;
 // Up, Down, Home and End change the item without opening it.
+//
+// With Editable the box also takes typed text. Typing replaces the shown
+// text, opens the list and narrows it to the items that contain what was
+// typed (ignoring case), the first of them highlighted. Enter takes the item
+// the arrow keys are on, else the text as typed: an item if it matches one
+// whole (ignoring case), otherwise free text. Esc, or clicking an item,
+// ends the edit without committing the typed text. Leaving the box with Tab
+// commits it like Enter.
+//
+// OnChange(i) runs when the choice changes: i is the item's index, or -1
+// when the text is free text (Selected is then -1 and Text returns the
+// text). Space types a space in an editable box rather than opening the
+// list.
 type Combo struct {
 	Items       []string
 	Selected    int
 	Placeholder string
 	Disabled    bool
-	OnChange    func(i int) // the user (or Select) chose item i
+	Editable    bool
+	OnChange    func(i int) // the user (or Select) chose item i; -1 for free text
 
 	app     *App
 	rect    Rect
 	focused bool
 	kbOn    bool // had the Tab focus last frame
+
+	free    string // Editable: the free text while Selected is -1
+	editing bool
+	fresh   bool // the text is untouched, so typing replaces it
+	buf     string
+	match   []int // the Items the open list shows
 }
 
 // Select chooses item i; -1 clears the choice.
@@ -30,13 +52,45 @@ func (cb *Combo) Select(i int) {
 	if i < -1 || i >= len(cb.Items) || i == cb.Selected {
 		return
 	}
-	cb.Selected = i
+	cb.Selected, cb.free = i, ""
 	if cb.OnChange != nil {
 		cb.OnChange(i)
 	}
 	if cb.app != nil {
 		cb.app.dirty = true
 	}
+}
+
+// Text is what the box shows: the typed text while editing, else the chosen
+// item, else the free text of an Editable box ("" when there is none).
+func (cb *Combo) Text() string {
+	switch {
+	case cb.editing:
+		return cb.buf
+	case cb.Selected >= 0 && cb.Selected < len(cb.Items):
+		return cb.Items[cb.Selected]
+	}
+	return cb.free
+}
+
+// SetText sets the text without calling OnChange: the item it matches whole
+// (ignoring case), else free text.
+func (cb *Combo) SetText(s string) {
+	cb.editing = false
+	cb.Selected, cb.free = cb.find(s), s
+	if cb.Selected >= 0 {
+		cb.free = ""
+	}
+}
+
+// find is the index of the item equal to s, ignoring case, or -1.
+func (cb *Combo) find(s string) int {
+	for i, it := range cb.Items {
+		if strings.EqualFold(it, s) {
+			return i
+		}
+	}
+	return -1
 }
 
 // Draw draws the box at x, y, w wide (ControlH tall) and returns its width.
@@ -46,7 +100,7 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	th := a.theme
 	h := a.px(th.ControlH)
 	cb.rect = Rect{x, y, w, h}
-	if !cb.Disabled && len(cb.Items) > 0 {
+	if !cb.Disabled && (cb.Editable || len(cb.Items) > 0) {
 		on := a.stop(cb.rect, cb.open, nil)
 		if on {
 			cb.focused = true
@@ -54,6 +108,9 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 			cb.focused = false
 		}
 		cb.kbOn = on
+	}
+	if cb.editing && (!cb.focused || cb.Disabled) {
+		cb.commit()
 	}
 	open := a.popup != nil && a.popup.owner == nil && cb.isOpen()
 	border, tcol := th.Line, th.Text
@@ -66,12 +123,23 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 		border = th.Muted
 	}
 	a.outline(x, y, w, h, a.px(6), a.px(1), border, th.Field)
-	label, lcol := cb.Placeholder, th.Faint
-	if cb.Selected >= 0 && cb.Selected < len(cb.Items) {
-		label, lcol = cb.Items[cb.Selected], tcol
+	label, lcol := cb.Text(), tcol
+	if label == "" && !cb.editing {
+		label, lcol = cb.Placeholder, th.Faint
 	}
 	room := w - a.px(12) - a.px(28)
-	c.Text(c.Ellipsize(label, room, 13, false), x+a.px(12), y+(h-c.LineHeight(13, false))/2, 13, false, lcol)
+	lh := c.LineHeight(13, false)
+	ty := y + (h-lh)/2
+	shown := c.Ellipsize(label, room, 13, false)
+	c.Text(shown, x+a.px(12), ty, 13, false, lcol)
+	if cb.editing {
+		tw := c.TextWidth(shown, 13, false)
+		if cb.fresh {
+			c.Fill(Rect{x + a.px(12), ty, tw, lh}, th.Selection)
+		} else {
+			c.Fill(Rect{x + a.px(12) + tw, ty, max(a.px(1), 1), lh}, th.Text)
+		}
+	}
 	ac := th.Muted
 	if cb.Disabled {
 		ac = th.Faint
@@ -89,12 +157,150 @@ func (cb *Combo) isOpen() bool {
 func (cb *Combo) listY() int32 { return cb.rect.Y + cb.rect.H + cb.app.px(2) }
 
 func (cb *Combo) open() {
+	if cb.Editable {
+		cb.refilter()
+		return
+	}
 	a := cb.app
 	// openPopup puts the list 36px under the y it is given.
 	a.openPopup(cb.rect.X, cb.listY()-a.px(36), cb.rect.W, cb.Items, cb.Selected, func(i int) {
 		cb.Select(i)
 		cb.focused = true
 	})
+}
+
+// refilter shows the list narrowed to the items containing the typed text
+// (all of them when not editing or nothing is typed), or closes it when none
+// do.
+func (cb *Combo) refilter() {
+	a := cb.app
+	q := ""
+	if cb.editing && !cb.fresh {
+		q = strings.ToLower(cb.buf)
+	}
+	cb.match = cb.match[:0]
+	var names []string
+	cur := -1
+	for i, it := range cb.Items {
+		if strings.Contains(strings.ToLower(it), q) {
+			if i == cb.Selected && !cb.editing || q != "" && cur < 0 {
+				cur = len(cb.match)
+			}
+			cb.match = append(cb.match, i)
+			names = append(names, it)
+		}
+	}
+	if len(names) == 0 {
+		cb.closeList()
+		return
+	}
+	if cb.isOpenNow() {
+		p := a.popup
+		p.items, p.current, p.kb = names, cur, 0
+		a.dirty = true
+		return
+	}
+	a.openPopup(cb.rect.X, cb.listY()-a.px(36), cb.rect.W, names, cur, func(i int) {
+		idx := cb.match[i]
+		cb.editing = false
+		cb.Select(idx)
+		cb.focused = true
+	})
+	a.popup.onKey = cb.listKey
+}
+
+func (cb *Combo) isOpenNow() bool { return cb.app.popup != nil && cb.isOpen() }
+
+func (cb *Combo) closeList() {
+	if cb.isOpenNow() {
+		cb.app.popup = nil
+	}
+	cb.app.dirty = true
+}
+
+func (cb *Combo) begin() {
+	if !cb.editing {
+		cb.editing, cb.fresh, cb.buf = true, true, cb.Text()
+	}
+}
+
+// commit ends the edit, keeping the typed text.
+func (cb *Combo) commit() {
+	if !cb.editing {
+		return
+	}
+	cb.editing = false
+	cb.closeList()
+	s := cb.buf
+	if i := cb.find(s); i >= 0 {
+		cb.Select(i)
+		return
+	}
+	if cb.Selected < 0 && s == cb.free {
+		return
+	}
+	cb.Selected, cb.free = -1, s
+	if cb.OnChange != nil {
+		cb.OnChange(-1)
+	}
+}
+
+// revert ends the edit, dropping the typed text.
+func (cb *Combo) revert() {
+	cb.editing = false
+	cb.closeList()
+}
+
+// typed adds typed text to the box.
+func (cb *Combo) typed(s string) bool {
+	ok := false
+	for _, r := range s {
+		if r < 32 || r == 127 {
+			continue
+		}
+		cb.begin()
+		if cb.fresh {
+			cb.buf, cb.fresh = "", false
+		}
+		cb.buf += string(r)
+		ok = true
+	}
+	if ok {
+		cb.refilter()
+	}
+	return ok
+}
+
+// backspace deletes the last typed character, or the whole untouched text.
+func (cb *Combo) backspace() {
+	cb.begin()
+	if cb.fresh {
+		cb.buf, cb.fresh = "", false
+	} else if r := []rune(cb.buf); len(r) > 0 {
+		cb.buf = string(r[:len(r)-1])
+	}
+	cb.refilter()
+}
+
+// listKey is the open list's first look at a key.
+func (cb *Combo) listKey(sc int32) bool {
+	switch sc {
+	case scBackspace:
+		cb.backspace()
+	case scEscape:
+		cb.revert()
+	case scReturn, scKPEnter:
+		if p := cb.app.popup; p.kb > 0 {
+			cb.app.choose(p, p.kb-1)
+		} else if cb.editing {
+			cb.commit()
+		} else {
+			cb.closeList()
+		}
+	default:
+		return false
+	}
+	return true
 }
 
 // Event handles a click on the box and the keys; it reports whether it used
@@ -111,16 +317,37 @@ func (cb *Combo) Event(e Event) bool {
 		}
 		in := e.X >= cb.rect.X && e.X < cb.rect.X+cb.rect.W && e.Y >= cb.rect.Y && e.Y < cb.rect.Y+cb.rect.H
 		cb.focused = in
-		if in && e.Button == 1 && len(cb.Items) > 0 {
+		if !in {
+			cb.commit()
+		}
+		if in && e.Button == 1 && (len(cb.Items) > 0) {
 			cb.open()
 			return true
 		}
+		return in && cb.Editable
+	case EventText:
+		if !cb.Editable || !cb.focused || a.popup != nil && !cb.isOpen() {
+			return false
+		}
+		return cb.typed(e.Text)
 	case EventKey:
-		if !cb.focused || a.popup != nil || len(cb.Items) == 0 {
+		if !cb.focused || a.popup != nil || len(cb.Items) == 0 && !cb.Editable {
 			return false
 		}
 		n := len(cb.Items)
 		switch {
+		case cb.Editable && e.Key == scBackspace:
+			cb.backspace()
+		case cb.Editable && e.Key == scEscape && cb.editing:
+			cb.revert()
+		case cb.Editable && cb.editing && (e.Key == scReturn || e.Key == scKPEnter):
+			cb.commit()
+		case cb.Editable && cb.editing && (e.Key == scDown || e.Key == scUp):
+			cb.refilter()
+		case cb.Editable && cb.editing && (e.Key == scHome || e.Key == scEnd):
+			return false
+		case cb.Editable && e.Key == scSpace:
+			return false
 		case e.Key == scReturn, e.Key == scKPEnter, e.Key == scSpace, e.Key == scF4, e.Alt && e.Key == scDown:
 			cb.open()
 		case e.Key == scDown:

@@ -45,9 +45,10 @@ type App struct {
 	customTitle bool
 	title       struct{}
 	tip         string
-	checkTex    *texture
-	circle      *texture
-	small       map[int32]*texture // exact-size circles by radius
+	tipState
+	checkTex *texture
+	circle   *texture
+	small    map[int32]*texture // exact-size circles by radius
 
 	page           page
 	layer          int
@@ -91,12 +92,13 @@ func itoa(n int) string { return strconv.Itoa(n) }
 
 // drawTooltip draws the tooltip set under the mouse this frame (from doszer).
 func (a *App) drawTooltip() {
+	a.resolveTip()
 	if a.tip == "" {
 		return
 	}
 	tw := a.textWidth(a.tip, 12, false) + a.px(16)
 	th := a.lineHeight(12, false) + a.px(10)
-	x := min(a.mx+a.px(12), a.w-tw-a.px(4))
+	x := max(min(a.mx+a.px(12), a.w-tw-a.px(4)), a.px(2))
 	y := a.my + a.px(18)
 	if y+th > a.h {
 		y = a.my - th - a.px(6)

@@ -76,8 +76,8 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 			a.clipHit(cell.X, cell.Y, cell.W, cell.H, func(bool) { sec.OnClick() })
 			c.PopClip()
 		}
-		if sec.Tip != "" && c.Hovered(cell) {
-			c.Tooltip(sec.Tip)
+		if sec.Tip != "" {
+			c.Tooltip(cell, sec.Tip)
 		}
 		room := w - 2*pad
 		text = c.Ellipsize(text, room, 13, false)

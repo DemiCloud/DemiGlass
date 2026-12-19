@@ -24,6 +24,7 @@ type shell struct {
 	page   int // 0 form, 1 table, 2 tabs
 	tabs   ui.Tabs
 	combo  ui.Combo
+	hint   ui.Label
 	radio  ui.Radio
 	slider ui.Slider
 	prog   ui.Progress
@@ -216,12 +217,15 @@ func (s *shell) drawPage(c *ui.Canvas, r ui.Rect) {
 	s.log.Text = fmt.Sprintf("ticks %d, dropped %q", s.ticks, s.last)
 	c.Field(&s.log, x, y+c.Px(40), c.Px(300))
 	c.Button("About", x, y+c.Px(84), ui.ButtonAccent, func() { s.about() })
+	c.Tooltip(ui.Rect{X: x, Y: y + c.Px(84), W: c.Px(80), H: c.Px(32)}, "About this demo")
 	c.Button("Copy", x+c.Px(90), y+c.Px(84), 0, func() { s.app.SetClipboard(s.name.Text) })
 	c.Button("Delete", x+c.Px(180), y+c.Px(84), ui.ButtonDanger, func() { c.Say("deleted nothing", false) })
 	if s.combo.Items == nil {
-		s.combo = ui.Combo{Items: []string{"Small", "Medium", "Large"}, Selected: -1, Placeholder: "Size"}
+		s.combo = ui.Combo{Items: []string{"Small", "Medium", "Large"}, Selected: -1, Placeholder: "Size", Editable: true}
 	}
+	s.hint = ui.Label{Text: "Pick a size or type your own.", Muted: true, Wrap: true}
 	s.combo.Draw(c, x, y+c.Px(128), c.Px(300))
+	s.hint.Draw(c, x, y+c.Px(168), c.Px(300))
 	s.status = "ready"
 }
 
