@@ -18,6 +18,9 @@ func osBackend() backend {
 	case "wayland":
 		return newSoftBackend(&waylandBackend{})
 	}
+	if os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("DISPLAY") == "" {
+		return newTUIBackend() // no window system: the terminal
+	}
 	if os.Getenv("WAYLAND_DISPLAY") != "" && wlProbe() {
 		return newSoftBackend(&linuxDriver{driver: &waylandBackend{}})
 	}
