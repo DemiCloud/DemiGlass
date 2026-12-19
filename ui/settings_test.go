@@ -1,0 +1,50 @@
+package ui
+
+import "testing"
+
+func TestParseColor(t *testing.T) {
+	for in, want := range map[string]RGBA{
+		"#1e90ff":   {0x1e, 0x90, 0xff, 255},
+		"1e90ff":    {0x1e, 0x90, 0xff, 255},
+		"#fa0":      {0xff, 0xaa, 0x00, 255},
+		"#11223344": {0x11, 0x22, 0x33, 0x44},
+	} {
+		if got, err := ParseColor(in); err != nil || got != want {
+			t.Errorf("ParseColor(%q) = %v, %v; want %v", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "#12", "#gggggg", "#1234567"} {
+		if _, err := ParseColor(in); err == nil {
+			t.Errorf("ParseColor(%q): want error", in)
+		}
+	}
+}
+
+func TestSettingsTheme(t *testing.T) {
+	s := Settings{Theme: "light", Colors: map[string]string{"accent": "#ff0000", "nope": "#000", "text": "zz"}}
+	th, warn := s.Resolve(DarkTheme())
+	if th.Background != LightTheme().Background {
+		t.Error("theme light not applied")
+	}
+	if th.Accent != (RGBA{255, 0, 0, 255}) {
+		t.Errorf("accent override not applied: %v", th.Accent)
+	}
+	if th.Text != LightTheme().Text {
+		t.Error("a bad colour must keep the theme's value")
+	}
+	if len(warn) != 2 {
+		t.Errorf("want 2 warnings, got %v", warn)
+	}
+	if th, warn := (Settings{}).Resolve(LightTheme()); th != LightTheme() || len(warn) != 0 {
+		t.Error("empty settings must keep the base theme")
+	}
+	if _, warn := (Settings{Theme: "neon"}).Resolve(DarkTheme()); len(warn) != 1 {
+		t.Error("unknown theme must warn")
+	}
+}
+
+func TestColorKeysCoverTheme(t *testing.T) {
+	if n := len(ColorKeys()); n != 22 {
+		t.Errorf("ColorKeys has %d entries; update it when Theme gains a colour", n)
+	}
+}
