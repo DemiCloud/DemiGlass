@@ -1,0 +1,165 @@
+package ui
+
+import (
+	"fmt"
+	"image"
+	"image/png"
+	"os"
+	"strings"
+
+	"golang.org/x/image/font"
+)
+
+// Seen is one piece of text the last frame drew, and where.
+type Seen struct {
+	Text string
+	Rect Rect
+}
+
+// Sim runs an App without a window: a software-painted frame, a fake mouse
+// and keyboard, and a record of the text drawn. It is for tests and for
+// automation (people or AI) that need to see and drive a UI by what it shows,
+// not by pixels. Everything runs on the calling goroutine.
+type Sim struct {
+	a *App
+	p *softPainter
+}
+
+// NewSim makes an app from cfg (set Root, or call App().AddPage) in a w x h
+// pixel frame at scale 1, and draws the first frame.
+func NewSim(cfg Config, w, h int) *Sim {
+	a := New(cfg)
+	p := newSoftPainter()
+	p.resize(w, h)
+	a.pnt, a.w, a.h, a.scale, a.ratio = p, int32(w), int32(h), 1, 1
+	a.faces = map[faceKey]font.Face{}
+	a.texts = map[textKey]*texture{}
+	a.icons = map[string]*texture{}
+	a.selText = map[string][]string{}
+	a.selSeps = map[string][]string{}
+	a.rec = true
+	a.makeCircle()
+	s := &Sim{a: a, p: p}
+	if cfg.Root == nil {
+		a.AddPage("", nullView{})
+	}
+	s.Frame()
+	return s
+}
+
+// App is the app being driven, for calls the Sim has no method for.
+func (s *Sim) App() *App { return s.a }
+
+// Frame runs queued Post calls and draws a frame.
+func (s *Sim) Frame() {
+	s.a.drain()
+	s.a.seen = s.a.seen[:0]
+	s.a.render()
+}
+
+func (s *Sim) send(e Event) { s.a.event(e); s.Frame() }
+
+// Move puts the pointer at x, y (pixels) and draws a frame.
+func (s *Sim) Move(x, y int32) { s.send(Event{Kind: EventMouseMove, X: x, Y: y}) }
+
+// Click presses and releases the left button at x, y.
+func (s *Sim) Click(x, y int32) {
+	s.Move(x, y)
+	s.send(Event{Kind: EventMouseDown, X: x, Y: y, Button: 1, Clicks: 1})
+	s.send(Event{Kind: EventMouseUp, X: x, Y: y, Button: 1})
+}
+
+// Key presses the key with SDL scancode sc; mods may hold "ctrl", "shift"
+// or "alt".
+func (s *Sim) Key(sc int32, mods ...string) {
+	e := Event{Kind: EventKey, Key: sc}
+	for _, m := range mods {
+		switch m {
+		case "ctrl":
+			e.Ctrl = true
+		case "shift":
+			e.Shift = true
+		case "alt":
+			e.Alt = true
+		}
+	}
+	s.send(e)
+}
+
+// Type enters text as if typed.
+func (s *Sim) Type(text string) { s.send(Event{Kind: EventText, Text: text}) }
+
+// Texts is everything the last frame drew as text, in drawing order (later
+// is on top).
+func (s *Sim) Texts() []Seen { return append([]Seen(nil), s.a.seen...) }
+
+// Find returns the topmost text equal to text, else the topmost containing it.
+func (s *Sim) Find(text string) (Seen, bool) {
+	for pass := 0; pass < 2; pass++ {
+		for i := len(s.a.seen) - 1; i >= 0; i-- {
+			t := s.a.seen[i].Text
+			if pass == 0 && t == text || pass == 1 && strings.Contains(t, text) {
+				return s.a.seen[i], true
+			}
+		}
+	}
+	return Seen{}, false
+}
+
+// Has reports whether text is on screen.
+func (s *Sim) Has(text string) bool { _, ok := s.Find(text); return ok }
+
+func (s *Sim) centre(text string) (int32, int32, error) {
+	t, ok := s.Find(text)
+	if !ok {
+		return 0, 0, fmt.Errorf("no text %q on screen; have: %s", text, s.Dump())
+	}
+	return t.Rect.X + t.Rect.W/2, t.Rect.Y + t.Rect.H/2, nil
+}
+
+// ClickText clicks the centre of the topmost text matching text: a button,
+// a menu label, a menu item.
+func (s *Sim) ClickText(text string) error {
+	x, y, err := s.centre(text)
+	if err == nil {
+		s.Click(x, y)
+	}
+	return err
+}
+
+// Hover moves the pointer onto the centre of the text.
+func (s *Sim) Hover(text string) error {
+	x, y, err := s.centre(text)
+	if err == nil {
+		s.Move(x, y)
+	}
+	return err
+}
+
+// Dump lists the text on screen with where it is: "text"@x,y, ...
+func (s *Sim) Dump() string {
+	var b strings.Builder
+	for i, t := range s.a.seen {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		fmt.Fprintf(&b, "%q@%d,%d", t.Text, t.Rect.X, t.Rect.Y)
+	}
+	return b.String()
+}
+
+// PNG writes the last frame to path.
+func (s *Sim) PNG(path string) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return png.Encode(f, &image.NRGBA{Pix: s.p.buf, Stride: s.p.w * 4, Rect: image.Rect(0, 0, s.p.w, s.p.h)})
+}
+
+// nullView draws nothing and takes no events.
+type nullView struct{}
+
+func (nullView) Draw(*Canvas, Rect) {}
+func (nullView) Event(Event) bool   { return false }

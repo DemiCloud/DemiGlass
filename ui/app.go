@@ -58,6 +58,9 @@ type App struct {
 	selText map[string][]string
 	selSeps map[string][]string
 
+	rec  bool   // record drawn text in seen (Sim)
+	seen []Seen // text drawn this frame, in order
+
 	popup  *popup
 	modals []modalEntry
 	status string
