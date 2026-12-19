@@ -48,6 +48,8 @@ type shapePainter interface {
 	slider(track Rect, cx int32, trackC, fillC, border, inside color.NRGBA, focus bool)
 	// progress fills frac (0..1) of r over its track.
 	progress(r Rect, frac float64, track, fill color.NRGBA)
+	// toggle draws an on/off switch in r: a track with its knob at one end.
+	toggle(r Rect, on bool, track, knob color.NRGBA, focus bool)
 	// tabMark marks the selected tab r.
 	tabMark(r Rect, c color.NRGBA, focus bool)
 }
@@ -147,6 +149,27 @@ func (a *App) glyph(g glyphKind, r Rect, c RGBA) {
 	case glyphDiscloseOpen, glyphDiscloseShut:
 		disclose(&Canvas{a}, r, g == glyphDiscloseOpen, c)
 	}
+}
+
+// toggle draws a switch's track in r (its knob at the right when on). focus
+// says it has the keyboard.
+func (a *App) toggle(r Rect, on bool, track, knob RGBA, focus bool) {
+	if sp := a.shapes(); sp != nil {
+		sp.toggle(r, on, nrgba(track), nrgba(knob), focus)
+		return
+	}
+	if focus {
+		g := a.px(2)
+		a.round(r.X-g, r.Y-g, r.W+2*g, r.H+2*g, (r.H+2*g)/2, a.theme.Accent)
+		a.round(r.X, r.Y, r.W, r.H, r.H/2, a.theme.Background)
+	}
+	a.round(r.X, r.Y, r.W, r.H, r.H/2, track)
+	d := r.H - 2*a.px(3)
+	kx := r.X + a.px(3)
+	if on {
+		kx = r.X + r.W - a.px(3) - d
+	}
+	a.round(kx, r.Y+a.px(3), d, d, d/2, knob)
 }
 
 // scrollbarTrack draws a scrollbar's track and thumb.

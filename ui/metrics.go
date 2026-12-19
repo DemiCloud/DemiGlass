@@ -40,6 +40,7 @@ type Metrics struct {
 	ThumbW     float64 // slider thumb
 	ProgressH  float64 // progress bar
 	ProgressLH float64 // progress bar with a label
+	SwitchW    float64 // switch track
 	DropGap    float64 // room under a control Canvas.OpenPopup adds to the list's top
 }
 
@@ -50,7 +51,7 @@ func PixelMetrics() Metrics {
 		Pad: 8, Gap: 6, PadSmall: 4, ScrollW: 4, ScrollHit: 12, ScrollInset: 6,
 		ThumbMin: 24, CheckSize: 20, TabH: 30, TabPad: 14, ArrowW: 12,
 		ItemH: 30, SepH: 9, PopupPad: 4, MenuIndent: 28, MenuTail: 14, PopupW: 200, MenuExtra: 72,
-		BarPad: 6, LabelPad: 10, ThumbW: 16, ProgressH: 8, ProgressLH: 20, DropGap: 4,
+		BarPad: 6, LabelPad: 10, ThumbW: 16, ProgressH: 8, ProgressLH: 20, SwitchW: 36, DropGap: 4,
 	}
 }
 
@@ -73,7 +74,7 @@ func CellMetrics() Metrics {
 		Pad: 1, Gap: 1, PadSmall: 0, ScrollW: 1, ScrollHit: 1, ScrollInset: 1,
 		ThumbMin: 1, CheckSize: 3, TabH: 1, TabPad: 1, ArrowW: 1,
 		ItemH: 1, SepH: 1, PopupPad: 0, MenuIndent: 3, MenuTail: 1, PopupW: 20, MenuExtra: 8,
-		BarPad: 0, LabelPad: 1, ThumbW: 1, ProgressH: 1, ProgressLH: 1, DropGap: 0,
+		BarPad: 0, LabelPad: 1, ThumbW: 1, ProgressH: 1, ProgressLH: 1, SwitchW: 4, DropGap: 0,
 	}
 }
 
@@ -127,6 +128,7 @@ func (a *App) metrics() Metrics {
 	fill(&m.ThumbW, def.ThumbW)
 	fill(&m.ProgressH, def.ProgressH)
 	fill(&m.ProgressLH, def.ProgressLH)
+	fill(&m.SwitchW, def.SwitchW)
 	fill(&m.DropGap, def.DropGap)
 	return m
 }

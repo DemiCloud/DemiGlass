@@ -15,12 +15,12 @@ var pxLiteralAllowance = map[string]int{
 	"draw.go": 4, "expander.go": 2, "group.go": 9, "link.go": 1,
 	"modal.go": 10, "progress.go": 1,
 	"run.go": 2, "scrollview.go": 5, "selectable.go": 2,
-	"spin.go": 5, "splitter.go": 6, "statusbar.go": 3, "switch.go": 9,
+	"spin.go": 5, "splitter.go": 6, "statusbar.go": 3, "switch.go": 0,
 	"table.go": 12, "tabs.go": 4, "textarea.go": 2, "toast.go": 11,
 	"tree.go": 2, "widgets.go": 20,
 	// draw_prim.go holds the pixel fallbacks moved out of the widgets above
 	// (the pixel look, kept byte-identical); it must not grow.
-	"draw_prim.go": 13,
+	"draw_prim.go": 18,
 }
 
 func TestNoNewPxLiterals(t *testing.T) {
