@@ -101,11 +101,6 @@ const (
 	KeyUp        = scUp
 )
 
-const (
-	toolbarH = 44
-	statusH  = 28
-)
-
 type pageEntry struct {
 	name string
 	view View
@@ -725,26 +720,26 @@ func (a *App) render() {
 		a.cfg.Root.Draw(&Canvas{a}, Rect{0, 0, a.w, a.h})
 	} else {
 		// Toolbar: the pages as tabs.
-		a.fill(0, 0, a.w, a.px(toolbarH), a.theme.Bar)
-		x := a.px(12)
+		a.fill(0, 0, a.w, a.toolbarH(), a.theme.Bar)
+		x := a.padX() + a.ux(a.metrics().PadSmall)
 		for i, pg := range a.pages {
 			style := btnNormal
 			if int(a.page) == i {
 				style = btnOn
 			}
 			i := page(i)
-			x += a.button(pg.name, x, a.px(8), style, func() { a.page = i }) + a.px(6)
+			x += a.button(pg.name, x, a.uy(2*a.metrics().PadSmall), style, func() { a.page = i }) + a.ux(a.metrics().Gap)
 		}
 
-		top := a.px(toolbarH)
-		h := a.h - top - a.px(statusH)
+		top := a.toolbarH()
+		h := a.h - top - a.statusH()
 		a.pushClip(0, top, a.w, h)
 		a.pages[a.page].view.Draw(&Canvas{a}, Rect{0, top, a.w, h})
 		a.popClip()
 
 		// Status bar: the message, else this frame's Status.
-		sy := a.h - a.px(statusH)
-		a.fill(0, sy, a.w, a.px(statusH), a.theme.Bar)
+		sy := a.h - a.statusH()
+		a.fill(0, sy, a.w, a.statusH(), a.theme.Bar)
 		col, msg := a.theme.Muted, a.message
 		if a.msgErr {
 			col = a.theme.Error
@@ -752,7 +747,7 @@ func (a *App) render() {
 		if msg == "" {
 			msg = a.status
 		}
-		a.text(msg, a.px(12), sy+a.px(6), 13, false, col)
+		a.text(msg, a.padX()+a.ux(a.metrics().PadSmall), sy+a.uy(a.metrics().PadSmall)*3/2, 13, false, col)
 	}
 	a.status = ""
 

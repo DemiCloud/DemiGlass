@@ -23,7 +23,7 @@ type StatusBar struct {
 }
 
 // Height is the bar's height in pixels.
-func (s *StatusBar) Height(c *Canvas) int32 { return c.a.px(statusH) }
+func (s *StatusBar) Height(c *Canvas) int32 { return c.a.statusH() }
 
 // Draw draws the bar in r.
 func (s *StatusBar) Draw(c *Canvas, r Rect) {

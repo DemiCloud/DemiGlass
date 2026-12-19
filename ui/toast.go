@@ -49,7 +49,7 @@ func (a *App) drawToasts() {
 	rad, b := a.px(6), max(a.px(1), 1)
 	lh := a.lineHeight(13, false)
 	maxW := min(a.px(320), a.w-2*a.px(12))
-	y := a.h - a.px(statusH) - a.px(12)
+	y := a.h - a.statusH() - a.px(12)
 	sh := th.Shadow
 	if sh.A == 0 {
 		sh = RGBA{0, 0, 0, 20}
