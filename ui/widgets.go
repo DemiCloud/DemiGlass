@@ -595,7 +595,7 @@ func (a *App) drawPopupLevel(p *popup) {
 			a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, a.theme.Faint)
 		}
 		if hasSub {
-			a.arrowRight(x+w-a.px(14), iy+ih/2, a.theme.Muted)
+			a.arrowRight(x+w-a.px(18), iy+ih/2, a.theme.Muted)
 			a.onClick(x, iy, w, ih, func(bool) { open() })
 		} else {
 			a.onClick(x, iy, w, ih, func(bool) {
