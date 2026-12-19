@@ -1,5 +1,76 @@
 package ui
 
+import (
+	"strings"
+	"unicode"
+)
+
+// mnemonic splits a label with an "&" hotkey marker: text without markers
+// ("&&" is a literal "&"), the hotkey lowercased (0 for none) and its byte
+// offset in text (-1 for none).
+func mnemonic(label string) (text string, key rune, at int) {
+	at = -1
+	b := make([]byte, 0, len(label))
+	for i := 0; i < len(label); i++ {
+		if label[i] != '&' || i+1 >= len(label) {
+			b = append(b, label[i])
+			continue
+		}
+		i++
+		if label[i] == '&' || at >= 0 {
+			b = append(b, label[i])
+			continue
+		}
+		at = len(b)
+		b = append(b, label[i])
+	}
+	text = string(b)
+	if at >= 0 {
+		for _, r := range text[at:] {
+			key = unicode.ToLower(r)
+			break
+		}
+	}
+	return
+}
+
+// scLetter is the letter (or digit) a scancode types, or 0.
+func scLetter(sc int32) rune {
+	switch {
+	case sc >= scA && sc <= scA+25:
+		return 'a' + rune(sc-scA)
+	case sc >= sc1 && sc <= sc1+8:
+		return '1' + rune(sc-sc1)
+	case sc == sc1+9:
+		return '0'
+	}
+	return 0
+}
+
+// mnemonicStep is the item the hotkey r asks for after item from (+ 1), and
+// whether it is the only one with that hotkey; 0 for none.
+func (p *popup) mnemonicStep(from int, r rune) (int, bool) {
+	var hits []int
+	for i, it := range p.items {
+		if it == "-" || p.off[i] {
+			continue
+		}
+		label, _, _ := strings.Cut(it, "\t")
+		if _, k, _ := mnemonic(label); k == r {
+			hits = append(hits, i+1)
+		}
+	}
+	for _, h := range hits {
+		if h > from {
+			return h, len(hits) == 1
+		}
+	}
+	if len(hits) > 0 {
+		return hits[0], len(hits) == 1
+	}
+	return 0, false
+}
+
 // MenuItem is one entry of a menu.
 type MenuItem struct {
 	Label, Shortcut string // Shortcut is shown right-aligned; it is not a key binding
@@ -20,7 +91,7 @@ func (a *App) openItems(x, y int32, items []MenuItem, owner *MenuBar) {
 
 func (a *App) itemsPopup(items []MenuItem) *popup {
 	p := &popup{w: a.px(200), current: -1, childOf: -1, items: make([]string, len(items)),
-		off: map[int]bool{}, checked: map[int]bool{}}
+		off: map[int]bool{}, checked: map[int]bool{}, mn: true}
 	subs := make([]*popup, len(items))
 	for i, it := range items {
 		switch {
@@ -99,6 +170,22 @@ func (a *App) popupKey(sc int32) {
 			a.popup = nil
 			p.pick(i)
 		}
+	default:
+		r := scLetter(sc)
+		if r == 0 {
+			break
+		}
+		i, only := p.mnemonicStep(p.kb, r)
+		if i == 0 {
+			break
+		}
+		p.kb = i
+		if p.sub != nil && p.sub(i-1) != nil {
+			p.wantSub = true
+		} else if only {
+			a.popup = nil
+			p.pick(i - 1)
+		}
 	case scLeft:
 		if par != nil {
 			par.child, par.childOf = nil, -1
@@ -139,8 +226,10 @@ func (b *MenuBar) Draw(c *Canvas, r Rect) {
 	}
 	x := r.X + a.px(6)
 	lh := a.lineHeight(13, false)
+	under := b.altDown || cur >= 0
 	for i, m := range b.Menus {
-		lr := Rect{x, r.Y, a.textWidth(m.Label, 13, false) + a.px(20), r.H}
+		label, _, at := mnemonic(m.Label)
+		lr := Rect{x, r.Y, a.textWidth(label, 13, false) + a.px(20), r.H}
 		b.rects = append(b.rects, lr)
 		x += lr.W
 		if cur >= 0 && i != cur && a.mx >= lr.X && a.mx < lr.X+lr.W && a.my >= lr.Y && a.my < lr.Y+lr.H {
@@ -155,7 +244,7 @@ func (b *MenuBar) Draw(c *Canvas, r Rect) {
 		case cur < 0 && c.Hovered(lr):
 			a.round(lr.X+a.px(2), lr.Y+a.px(3), lr.W-a.px(4), lr.H-a.px(6), a.px(3), a.theme.Highlight)
 		}
-		a.text(m.Label, lr.X+a.px(10), lr.Y+(lr.H-lh)/2, 13, false, a.theme.Text)
+		a.mnText(label, at, under, lr.X+a.px(10), lr.Y+(lr.H-lh)/2, a.theme.Text)
 		i := i
 		a.clipHit(lr.X, lr.Y, lr.W, lr.H, func(bool) { b.show(i) })
 	}
@@ -196,6 +285,15 @@ func (b *MenuBar) Event(e Event) bool {
 		case KeyLAlt, KeyRAlt:
 			b.altDown = !e.Repeat
 		default:
+			if r := scLetter(e.Key); e.Alt && r != 0 {
+				for i, m := range b.Menus {
+					if _, k, _ := mnemonic(m.Label); k == r {
+						b.altDown = false
+						b.show(i)
+						return true
+					}
+				}
+			}
 			b.altDown = false
 		}
 	case EventMouseDown:

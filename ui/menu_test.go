@@ -19,3 +19,39 @@ func TestPopupStepSkipsDisabledAndSeparators(t *testing.T) {
 		t.Errorf("all disabled = %d, want 0", got)
 	}
 }
+
+func TestMnemonic(t *testing.T) {
+	for _, c := range []struct {
+		in, text string
+		key      rune
+		at       int
+	}{
+		{"&File", "File", 'f', 0},
+		{"Save &As", "Save As", 'a', 5},
+		{"R&&D", "R&D", 0, -1},
+		{"Plain", "Plain", 0, -1},
+		{"A&&&B", "A&B", 'b', 2},
+	} {
+		text, key, at := mnemonic(c.in)
+		if text != c.text || key != c.key || at != c.at {
+			t.Errorf("mnemonic(%q) = %q %q %d, want %q %q %d", c.in, text, key, at, c.text, c.key, c.at)
+		}
+	}
+}
+
+func TestMnemonicStepCycles(t *testing.T) {
+	a := &App{}
+	p := a.itemsPopup([]MenuItem{{Label: "&Open"}, {Label: "O&ff", Disabled: true}, {Label: "&Open2"}, {Label: "&Save"}})
+	if i, only := p.mnemonicStep(0, 'o'); i != 1 || only {
+		t.Errorf("first = %d %v", i, only)
+	}
+	if i, _ := p.mnemonicStep(1, 'o'); i != 3 {
+		t.Errorf("second = %d", i)
+	}
+	if i, _ := p.mnemonicStep(3, 'o'); i != 1 {
+		t.Errorf("wrap = %d", i)
+	}
+	if i, only := p.mnemonicStep(0, 's'); i != 4 || !only {
+		t.Errorf("unique = %d %v", i, only)
+	}
+}

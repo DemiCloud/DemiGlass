@@ -33,14 +33,14 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 	s.capX = c.CaptionButtons(title)
 
 	s.menu.Menus = []ui.Menu{
-		{Label: "File", Items: []ui.MenuItem{
-			{Label: "Open...", Shortcut: "Ctrl+O", Do: func() { c.Status("open") }},
+		{Label: "&File", Items: []ui.MenuItem{
+			{Label: "&Open...", Shortcut: "Ctrl+O", Do: func() { c.Status("open") }},
 			{Separator: true},
-			{Label: "Quit", Do: s.app.Quit},
+			{Label: "&Quit", Do: s.app.Quit},
 		}},
-		{Label: "View", Items: []ui.MenuItem{
-			{Label: "Grid", Checked: s.grid, Do: func() { s.grid = !s.grid }},
-			{Label: "Light theme", Checked: s.light, Do: func() {
+		{Label: "&View", Items: []ui.MenuItem{
+			{Label: "&Grid", Checked: s.grid, Do: func() { s.grid = !s.grid }},
+			{Label: "&Light theme", Checked: s.light, Do: func() {
 				s.light = !s.light
 				if s.light {
 					s.app.SetTheme(ui.LightTheme())
@@ -48,7 +48,7 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 					s.app.SetTheme(ui.DarkTheme())
 				}
 			}},
-			{Label: "More", Sub: []ui.MenuItem{{Label: "Nothing", Disabled: true}, {Label: "Hello"}}},
+			{Label: "&More", Sub: []ui.MenuItem{{Label: "Nothing", Disabled: true}, {Label: "Hello"}}},
 		}},
 	}
 	s.menu.Draw(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH), W: r.W, H: c.Px(28)})
