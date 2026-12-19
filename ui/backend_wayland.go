@@ -10,10 +10,13 @@ package ui
 // Coordinates: window units are device pixels, as with the X11 backend. The
 // compositor works in logical pixels; the driver sets an integer buffer scale
 // from the output the window is on and reports it as the DPI scale, so
-// size gives logical size times scale for both the window and the frame.
+// size gives logical size times scale for both the window and the frame. With
+// wp_fractional_scale and wp_viewporter the scale is the compositor's
+// preferred one (in 120ths), the buffer scale stays 1 and a viewport maps the
+// frame to the logical size.
 //
-// Limits: no fractional scaling, no input method (key presses make text
-// straight from the keymap, with no dead keys or compose), no file drop, no
+// Limits: no input method (key presses make text straight from the keymap;
+// only the five basic dead accents compose, from a built-in table), no
 // horizontal wheel, no raise (Wayland offers a client no way to take focus),
 // and no minimized-state query. Without the xdg-decoration protocol (GNOME's
 // compositor has none) a framed window gets no title bar. The clipboard is
@@ -23,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,8 +63,14 @@ const (
 	wlSourceOffer         = 0
 	wlSourceDestroy       = 1
 	wlDeviceSetSelection  = 1
+	wlOfferAccept         = 0
 	wlOfferReceive        = 1
 	wlOfferDestroy        = 2
+	wlOfferFinish         = 3
+	wlOfferSetActions     = 4
+	wlViewporterGet       = 1
+	wlViewportDestination = 2
+	wlFracScaleGet        = 1
 	xdgWMGetSurface       = 2
 	xdgWMPong             = 3
 	xdgSurfaceGetToplevel = 1
@@ -145,6 +155,15 @@ type waylandBackend struct {
 
 	surface, xsurf, top, pointer, keyboard, dataDev, shapeDev uint32
 
+	// Fractional scale: with both globals the surface gets a viewport and the
+	// compositor's preferred scale, in 120ths; the buffer scale stays 1.
+	fracMgr, viewporter, viewport, fracObj uint32
+	frac                                   int32
+	ddmVer                                 uint32
+	drag                                   *wlOffer // the offer of a drag over the window
+	dragSer                                uint32
+	dead                                   rune // the mark of a dead key waiting for the next key
+
 	lw, lh       int32 // the window's logical size
 	scale        int32 // applied buffer scale
 	setScale     int32 // the scale the surface was last given
@@ -227,6 +246,12 @@ func (b *waylandBackend) open(o windowOpts) (err error) {
 
 	b.surface = c.newID(b.surfaceEvent)
 	c.send(b.compositor, 0, b.surface)
+	if b.fracMgr != 0 && b.viewporter != 0 {
+		b.viewport = c.newID(nil)
+		c.send(b.viewporter, wlViewporterGet, b.viewport, b.surface)
+		b.fracObj = c.newID(b.fracScaleEvent)
+		c.send(b.fracMgr, wlFracScaleGet, b.fracObj, b.surface)
+	}
 	b.xsurf = c.newID(b.xdgSurfaceEvent)
 	c.send(b.wm, xdgWMGetSurface, b.xsurf, b.surface)
 	b.top = c.newID(b.toplevelEvent)
@@ -335,8 +360,35 @@ func (b *waylandBackend) close() {
 }
 
 func (b *waylandBackend) size() (winW, winH, pixW, pixH int32, dpi float64) {
-	w, h := b.lw*b.scale, b.lh*b.scale
-	return w, h, w, h, float64(b.scale)
+	w, h := b.dev(b.lw), b.dev(b.lh)
+	return w, h, w, h, float64(b.scale120()) / 120
+}
+
+// scale120 is the device pixels per logical pixel, in 120ths.
+func (b *waylandBackend) scale120() int32 {
+	switch {
+	case b.viewport == 0:
+		return b.scale * 120
+	case b.frac > 0:
+		return b.frac
+	}
+	return 120
+}
+
+// dev converts logical pixels to device pixels.
+func (b *waylandBackend) dev(l int32) int32 {
+	return int32((int64(l)*int64(b.scale120()) + 60) / 120)
+}
+
+// bufScale is the integer scale of the cursor surface and its art.
+func (b *waylandBackend) bufScale() int32 { return max((b.scale120()+60)/120, 1) }
+
+func (b *waylandBackend) fracScaleEvent(op uint16, d *wlDecoder) {
+	if v := int32(d.u32()); op == 0 && v > 0 && v != b.frac { // preferred_scale
+		b.frac = v
+		b.resized = true
+		b.applyCursor()
+	}
 }
 
 func (b *waylandBackend) wake() {
@@ -434,7 +486,12 @@ func (b *waylandBackend) bind(name uint32, iface string, ver uint32) {
 	case iface == "wl_seat" && b.seat == 0:
 		b.seat = bindAs(5, b.seatEvent)
 	case iface == "wl_data_device_manager" && b.ddm == 0:
+		b.ddmVer = min(ver, 3)
 		b.ddm = bindAs(3, nil)
+	case iface == "wp_fractional_scale_manager_v1" && b.fracMgr == 0:
+		b.fracMgr = bindAs(1, nil)
+	case iface == "wp_viewporter" && b.viewporter == 0:
+		b.viewporter = bindAs(1, nil)
 	case iface == "zxdg_decoration_manager_v1" && b.decoMgr == 0:
 		b.decoMgr = bindAs(1, nil)
 	case iface == "wp_cursor_shape_manager_v1" && b.shapeMgr == 0:
@@ -620,7 +677,7 @@ func (b *waylandBackend) pointerEvent(op uint16, d *wlDecoder) {
 }
 
 func (b *waylandBackend) movePointer(x, y wlFixed) {
-	s := float64(b.scale)
+	s := float64(b.scale120()) / 120
 	b.px, b.py = int32(math.Round(x.float()*s)), int32(math.Round(y.float()*s))
 	if edge := b.edgeAt(b.px, b.py); edge != b.edge {
 		b.edge = edge
@@ -658,7 +715,7 @@ func (b *waylandBackend) edgeAt(x, y int32) int {
 	if b.opts.borderless || b.max {
 		return HitNormal
 	}
-	w, h, m := b.lw*b.scale, b.lh*b.scale, 4*b.scale
+	w, h, m := b.dev(b.lw), b.dev(b.lh), b.dev(4)
 	l, r, t, bt := x < m, x >= w-m, y < m, y >= h-m
 	switch {
 	case t && l:
@@ -725,7 +782,7 @@ func (b *waylandBackend) keyboardEvent(op uint16, d *wlDecoder) {
 		b.serial = d.u32()
 	case 2: // leave
 		b.serial = d.u32()
-		b.repKey, b.mods, b.group = 0, 0, 0
+		b.repKey, b.mods, b.group, b.dead = 0, 0, 0, 0
 	case 3: // key
 		serial, _, code, state := d.u32(), d.u32(), d.u32(), d.u32()
 		b.serial = serial
@@ -772,9 +829,21 @@ func (b *waylandBackend) key(code uint32, down, repeat bool) {
 	if state&(xControl|xMod1|xMod4) != 0 {
 		return
 	}
-	if r := keyRune(b.syms[code], state); r >= 0x20 && r != 0x7f {
-		b.out = append(b.out, Event{Kind: EventText, Text: string(r)})
+	r := keyRune(b.syms[code], state)
+	if r < 0x20 || r == 0x7f {
+		return
 	}
+	text := string(r)
+	switch {
+	case b.dead != 0:
+		text, b.dead = composeDead(b.dead, r), 0
+	case isDeadMark(r):
+		if !repeat {
+			b.dead = r // the accent waits for the next key
+		}
+		return
+	}
+	b.out = append(b.out, Event{Kind: EventText, Text: text})
 }
 
 // repeatKeys emits the repeats of a held key that are due.
@@ -856,7 +925,7 @@ func (b *waylandBackend) presentRGBA(buf []byte, w, h, stride int) {
 		return
 	}
 	s := int(b.scale)
-	if w%s != 0 || h%s != 0 { // a frame the scale cannot divide is a protocol error
+	if b.viewport == 0 && (w%s != 0 || h%s != 0) { // a frame the scale cannot divide is a protocol error
 		return
 	}
 	bf := b.buffer(w, h)
@@ -865,12 +934,16 @@ func (b *waylandBackend) presentRGBA(buf []byte, w, h, stride int) {
 	}
 	convertXRGB(bf.data, buf, w, h, stride)
 	c := b.conn
-	if b.setScale != b.scale {
+	dw, dh := int32(w/s), int32(h/s)
+	if b.viewport != 0 {
+		dw, dh = b.lw, b.lh
+		c.send(b.viewport, wlViewportDestination, dw, dh)
+	} else if b.setScale != b.scale {
 		c.send(b.surface, wlSurfaceSetScale, b.scale)
 		b.setScale = b.scale
 	}
 	c.send(b.surface, wlSurfaceAttach, bf.id, int32(0), int32(0))
-	c.send(b.surface, wlSurfaceDamage, int32(0), int32(0), int32(w/s), int32(h/s))
+	c.send(b.surface, wlSurfaceDamage, int32(0), int32(0), dw, dh)
 	c.send(b.surface, wlSurfaceCommit)
 	bf.busy = true
 	c.flush()
@@ -1002,11 +1075,11 @@ func (b *waylandBackend) applyCursor() {
 		c.send(b.shapeDev, shapeSet, b.ptrSer, wlCursorShapes[b.cursor])
 		return
 	}
-	if b.curBufMul != b.scale { // drawn for another scale: draw again
+	if b.curBufMul != b.bufScale() { // drawn for another scale: draw again
 		for _, bf := range b.curBufs {
 			b.destroyBuffer(bf)
 		}
-		b.curBufs, b.curBufMul = nil, b.scale
+		b.curBufs, b.curBufMul = nil, b.bufScale()
 	}
 	cur := b.cursor
 	switch b.edge { // no diagonal art: corners show the horizontal arrows
@@ -1020,7 +1093,7 @@ func (b *waylandBackend) applyCursor() {
 	art := cursorArt(cur)
 	if !ok {
 		var err error
-		if bf, err = b.cursorBuffer(art, int(b.scale)); err != nil {
+		if bf, err = b.cursorBuffer(art, int(b.bufScale())); err != nil {
 			return
 		}
 		if b.curBufs == nil {
@@ -1033,7 +1106,7 @@ func (b *waylandBackend) applyCursor() {
 		c.send(b.compositor, 0, b.curSurf)
 	}
 	if b.compVer >= 3 {
-		c.send(b.curSurf, wlSurfaceSetScale, b.scale)
+		c.send(b.curSurf, wlSurfaceSetScale, b.bufScale())
 	}
 	c.send(b.curSurf, wlSurfaceAttach, bf.id, int32(0), int32(0))
 	c.send(b.curSurf, wlSurfaceDamage, int32(0), int32(0), int32(art.w), int32(art.h))
@@ -1162,6 +1235,8 @@ func cursorArt(c Cursor) cursorBitmap {
 
 // Clipboard.
 
+const wlURIList = "text/uri-list"
+
 var wlTextMimes = []string{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"}
 
 func (b *waylandBackend) setClipboard(s string) {
@@ -1221,12 +1296,38 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 				o.mimes = append(o.mimes, d.str())
 			}
 		}
-	case 1: // enter: a drag, which the driver does not take
-		d.u32()
+	case 1: // enter: a drag; file lists are taken
+		serial := d.u32()
 		d.object()
 		d.fixed()
 		d.fixed()
-		b.dropOffer(d.object())
+		b.endDrag()
+		if o := b.offers[d.object()]; o != nil {
+			b.drag, b.dragSer = o, serial
+			if o.has(wlURIList) {
+				b.conn.send(o.id, wlOfferAccept, serial, wlURIList)
+				if b.ddmVer >= 3 {
+					b.conn.send(o.id, wlOfferSetActions, uint32(1), uint32(1)) // copy
+				}
+			}
+		}
+	case 2: // leave
+		b.endDrag()
+	case 4: // drop
+		o := b.drag
+		b.drag = nil
+		if o == nil {
+			return
+		}
+		if o.has(wlURIList) {
+			for _, p := range parseURIList(b.readOffer(o, wlURIList)) {
+				b.out = append(b.out, Event{Kind: EventDropFile, Text: p})
+			}
+			if b.ddmVer >= 3 {
+				b.conn.send(o.id, wlOfferFinish)
+			}
+		}
+		b.dropOffer(o.id)
 	case 5: // selection
 		id := d.object()
 		if b.sel != nil && b.sel.id != id {
@@ -1236,6 +1337,40 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 	}
 }
 
+// endDrag releases the offer of a drag that left the window.
+func (b *waylandBackend) endDrag() {
+	if b.drag != nil {
+		b.dropOffer(b.drag.id)
+	}
+}
+
+// parseURIList is the paths of the file:// URIs of a text/uri-list, in order.
+func parseURIList(data string) []string {
+	var paths []string
+	for _, l := range strings.Split(data, "\n") {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(l), "file://")
+		if !ok {
+			continue
+		}
+		if i := strings.IndexByte(rest, '/'); i > 0 { // a host name
+			rest = rest[i:]
+		}
+		if p, err := url.PathUnescape(rest); err == nil && p != "" {
+			paths = append(paths, p)
+		}
+	}
+	return paths
+}
+
+func (o *wlOffer) has(mime string) bool {
+	for _, m := range o.mimes {
+		if m == mime {
+			return true
+		}
+	}
+	return false
+}
+
 func (b *waylandBackend) dropOffer(id uint32) {
 	if o := b.offers[id]; o != nil {
 		b.conn.send(id, wlOfferDestroy)
@@ -1243,6 +1378,9 @@ func (b *waylandBackend) dropOffer(id uint32) {
 		delete(b.conn.objs, id)
 		if b.sel == o {
 			b.sel = nil
+		}
+		if b.drag == o {
+			b.drag = nil
 		}
 	}
 }
@@ -1268,12 +1406,18 @@ func (b *waylandBackend) clipboard() string {
 	if mime == "" {
 		return ""
 	}
+	return b.readOffer(b.sel, mime)
+}
+
+// readOffer reads the data of an offer in one MIME type through a pipe; empty
+// if the source is stuck for a second.
+func (b *waylandBackend) readOffer(o *wlOffer, mime string) string {
 	var p [2]int
 	if unix.Pipe2(p[:], unix.O_CLOEXEC) != nil {
 		return ""
 	}
 	defer unix.Close(p[0])
-	b.conn.send(b.sel.id, wlOfferReceive, mime, wlFD(p[1]))
+	b.conn.send(o.id, wlOfferReceive, mime, wlFD(p[1]))
 	unix.Close(p[1]) // the owner has its own copy now
 	deadline := time.Now().Add(time.Second)
 	var data []byte

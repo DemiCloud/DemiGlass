@@ -52,7 +52,8 @@ const barH = 32
 func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 	h := s.bar.Height(c)
 	s.status = ""
-	s.drawPage(c, ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H - h})
+	parts := ui.Down(r, 0, ui.Flex(1), ui.Fixed(h))
+	s.drawPage(c, parts[0])
 	if s.status == "" {
 		s.status = "ready"
 	}
@@ -72,7 +73,7 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 			}
 		}},
 	}
-	s.bar.Draw(c, ui.Rect{X: r.X, Y: r.Y + r.H - h, W: r.W, H: h})
+	s.bar.Draw(c, parts[1])
 }
 
 // drawSplit shows Splitter, Tree, Spin and Switch on the third tab.
@@ -105,7 +106,9 @@ func (s *shell) drawSplit(c *ui.Canvas, r ui.Rect) {
 func (s *shell) drawOverview(c *ui.Canvas, r ui.Rect) {
 	t := c.Theme()
 	s.group.Title = "Schedule"
-	in := s.group.Draw(c, ui.Rect{X: r.X + c.Px(16), Y: r.Y + c.Px(16), W: c.Px(260), H: c.Px(130)})
+	cols := ui.Across(r.Inset(c.Px(16)), c.Px(24), ui.Fixed(c.Px(260)), ui.Fixed(c.Px(240)))
+	left := ui.Down(cols[0], c.Px(14), ui.Fixed(c.Px(130)), ui.Flex(1))
+	in := s.group.Draw(c, left[0])
 	s.date.Draw(c, in.X, in.Y, c.Px(180))
 	c.Button("Toast", in.X, in.Y+c.Px(48), 0, func() {
 		if s.date.Value.IsZero() {
@@ -114,16 +117,16 @@ func (s *shell) drawOverview(c *ui.Canvas, r ui.Rect) {
 			c.Toast("Booked " + s.date.Value.Format("Mon 2 Jan 2006"))
 		}
 	})
-	y := r.Y + c.Px(160)
-	s.sep.Draw(c, r.X+c.Px(16), y, c.Px(260))
+	x, y := left[1].X, left[1].Y
+	s.sep.Draw(c, x, y, left[1].W)
 	s.link.Text, s.link.OnClick = "Project website", func() { c.Toast("Link clicked") }
-	s.link.Draw(c, r.X+c.Px(16), y+c.Px(8))
+	s.link.Draw(c, x, y+c.Px(8))
 	s.exp.Title = "Details"
-	y += s.exp.Draw(c, r.X+c.Px(16), y+c.Px(44), c.Px(260)) + c.Px(44)
+	y += s.exp.Draw(c, x, y+c.Px(44), left[1].W) + c.Px(44)
 	if s.exp.Open {
-		c.Text("Hidden until expanded", r.X+c.Px(32), y+c.Px(4), 13, false, t.Muted)
+		c.Text("Hidden until expanded", x+c.Px(16), y+c.Px(4), 13, false, t.Muted)
 	}
-	view := ui.Rect{X: r.X + c.Px(300), Y: r.Y + c.Px(16), W: c.Px(240), H: c.Px(200)}
+	view := ui.Down(cols[1], 0, ui.Fixed(c.Px(200)))[0]
 	s.scroll.ContentH = c.Px(30 * 24)
 	c.ContextMenu(view, func() []ui.MenuItem {
 		return []ui.MenuItem{{Label: "Top", Do: func() { s.scroll.Top = 0 }}, {Label: "Toast", Do: func() { c.Toast("From the context menu") }}}
@@ -158,7 +161,8 @@ func (s *shell) drawControls(c *ui.Canvas, r ui.Rect) {
 func (s *shell) drawPage(c *ui.Canvas, r ui.Rect) {
 	t := c.Theme()
 	c.Fill(r, t.Background)
-	title := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: c.Px(barH)}
+	rows := ui.Down(r, 0, ui.Fixed(c.Px(barH)), ui.Fixed(c.Px(28)), ui.Flex(1))
+	title, menuBar, body := rows[0], rows[1], rows[2]
 	c.Fill(title, t.Bar)
 	c.Text("Shell", r.X+c.Px(12), r.Y+c.Px(8), 13, true, t.Text)
 	s.capX = c.CaptionButtons(title)
@@ -184,33 +188,33 @@ func (s *shell) drawPage(c *ui.Canvas, r ui.Rect) {
 			{Label: "&More", Sub: []ui.MenuItem{{Label: "Nothing", Disabled: true}, {Label: "Hello"}}},
 		}},
 	}
-	s.menu.Draw(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH), W: r.W, H: c.Px(28)})
+	s.menu.Draw(c, menuBar)
 
 	if s.page == 2 {
 		s.tabs.Titles = []string{"Overview", "Details", "A much longer tab title", "Settings"}
-		body := s.tabs.Draw(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH+28), W: r.W, H: r.H - c.Px(barH+28)})
+		page := s.tabs.Draw(c, body)
 		if s.tabs.Selected == 1 {
-			s.drawTable(c, body)
+			s.drawTable(c, page)
 			s.status = (fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
 			return
 		}
 		if s.tabs.Selected == 2 {
-			s.drawSplit(c, body)
+			s.drawSplit(c, page)
 			return
 		}
 		if s.tabs.Selected == 3 {
-			s.drawControls(c, body)
+			s.drawControls(c, page)
 			return
 		}
-		s.drawOverview(c, body)
+		s.drawOverview(c, page)
 		return
 	}
 	if s.page == 1 {
-		s.drawTable(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH+28), W: r.W, H: r.H - c.Px(barH+28)})
+		s.drawTable(c, body)
 		s.status = (fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
 		return
 	}
-	x, y := r.X+c.Px(16), r.Y+c.Px(barH+44)
+	x, y := body.X+c.Px(16), body.Y+c.Px(16)
 	s.name.Placeholder = "Your name"
 	c.Field(&s.name, x, y, c.Px(300))
 	s.log.ReadOnly = true
@@ -221,9 +225,9 @@ func (s *shell) drawPage(c *ui.Canvas, r ui.Rect) {
 	c.Button("Copy", x+c.Px(90), y+c.Px(84), 0, func() { s.app.SetClipboard(s.name.Text) })
 	c.Button("Delete", x+c.Px(180), y+c.Px(84), ui.ButtonDanger, func() { c.Say("deleted nothing", false) })
 	if s.combo.Items == nil {
-		s.combo = ui.Combo{Items: []string{"Small", "Medium", "Large"}, Selected: -1, Placeholder: "Size", Editable: true}
+		s.combo = ui.Combo{Items: []string{"Small", "Medium", "Large"}, Selected: -1, Placeholder: "Pick or type a size", Editable: true}
 	}
-	s.hint = ui.Label{Text: "Pick a size or type your own.", Muted: true, Wrap: true}
+	s.hint = ui.Label{Text: "The arrow opens a list; click the text to type your own.", Muted: true, Wrap: true}
 	s.combo.Draw(c, x, y+c.Px(128), c.Px(300))
 	s.hint.Draw(c, x, y+c.Px(168), c.Px(300))
 	s.status = "ready"
@@ -265,11 +269,12 @@ func (s *shell) drawTable(c *ui.Canvas, r ui.Rect) {
 		}
 		s.find.Placeholder = "Filter"
 	}
-	c.Fill(ui.Rect{X: r.X, Y: r.Y + c.Px(36) - 1, W: r.W, H: 1}, c.Theme().Line)
-	c.Field(&s.find, r.X+c.Px(8), r.Y+c.Px(2), c.Px(240))
+	rows := ui.Down(r, 0, ui.Fixed(c.Px(36)), ui.Flex(1))
+	bar := rows[0]
+	c.Fill(ui.Rect{X: bar.X, Y: bar.Y + bar.H - 1, W: bar.W, H: 1}, c.Theme().Line)
+	c.Field(&s.find, bar.X+c.Px(8), bar.Y+c.Px(2), c.Px(240))
 	s.tbl.SetFilter(s.find.Text)
-	m := c.Px(8) // inset, so the last column's edge is not the window's
-	t := ui.Rect{X: r.X + m, Y: r.Y + c.Px(36), W: r.W - 2*m, H: r.H - c.Px(36) - m}
+	t := rows[1].Inset(c.Px(8)) // inset, so the last column's edge is not the window's
 	s.tbl.Draw(c, t)
 	ln := c.Theme().Line
 	c.Fill(ui.Rect{X: t.X - 1, Y: t.Y, W: 1, H: t.H + 1}, ln)
