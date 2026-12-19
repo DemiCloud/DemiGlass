@@ -22,7 +22,7 @@ type Config struct {
 	// status bar (Say and Status then show nothing). AddPage is not needed.
 	Root       View
 	Borderless bool                 // no title bar or frame: draw your own and set HitTest
-	HitTest    func(x, y int32) int // a borderless window's regions at x, y in pixels: HitDrag, HitResize*; nil is HitNormal
+	HitTest    func(x, y int32) int // a borderless window's regions at x, y in pixels, inside the resize edges the toolkit adds: HitDrag, HitResize*; nil is HitNormal
 	Icon       image.Image
 	MinSize    Size // logical pixels; zero is half of Size
 	Hidden     bool // stay hidden until App.Show
@@ -191,6 +191,33 @@ func (a *App) SetTitle(s string) {
 	}
 }
 
+// edgeHit is the resize region of a borderless window at x, y: a band
+// 6 logical pixels wide inside its edges, with 16-pixel corners.
+func (a *App) edgeHit(x, y int32) int {
+	e, c := a.px(6), a.px(16)
+	left, right, top, bottom := x < e, x >= a.w-e, y < e, y >= a.h-e
+	nearL, nearR, nearT, nearB := x < c, x >= a.w-c, y < c, y >= a.h-c
+	switch {
+	case top && nearL, left && nearT:
+		return HitResizeTopLeft
+	case top && nearR, right && nearT:
+		return HitResizeTopRight
+	case bottom && nearL, left && nearB:
+		return HitResizeBottomLeft
+	case bottom && nearR, right && nearB:
+		return HitResizeBottomRight
+	case top:
+		return HitResizeTop
+	case bottom:
+		return HitResizeBottom
+	case left:
+		return HitResizeLeft
+	case right:
+		return HitResizeRight
+	}
+	return HitNormal
+}
+
 // Maximized reports whether the window is maximized.
 func (a *App) Maximized() bool {
 	return a.drv != nil && a.drv.maximized()
@@ -258,8 +285,20 @@ func (a *App) Run() error {
 			}
 		},
 	}
-	if f := a.cfg.HitTest; f != nil {
-		opts.hitTest = func(x, y int32) int { return f(int32(float64(x)*a.ratio), int32(float64(y)*a.ratio)) }
+	if a.cfg.Borderless { // edges resize, as a framed window's do; HitTest decides the rest
+		f := a.cfg.HitTest
+		opts.hitTest = func(x, y int32) int {
+			x, y = int32(float64(x)*a.ratio), int32(float64(y)*a.ratio)
+			if a.drv == nil || !a.drv.maximized() {
+				if v := a.edgeHit(x, y); v != HitNormal {
+					return v
+				}
+			}
+			if f == nil {
+				return HitNormal
+			}
+			return f(x, y)
+		}
 	}
 	if err := b.open(opts); err != nil {
 		return err

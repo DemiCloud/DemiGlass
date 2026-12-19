@@ -387,7 +387,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 	if f.Text == "" {
 		a.text(a.ellipsize(f.Placeholder, inner, 13, false), x+a.px(12), ty, 13, false, a.theme.Faint)
 		if focused {
-			a.fill(x+a.px(12), ty, a.px(1.5), lh, a.theme.Accent)
+			a.fill(x+a.px(12), ty, a.px(1), lh, a.theme.Accent)
 		}
 	} else {
 		// Scrolled so the caret stays in view.
@@ -403,7 +403,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 		}
 		a.text(f.Text, tx, ty, 13, false, tcol)
 		if focused && !f.ReadOnly {
-			a.fill(tx+cx, ty, a.px(1.5), lh, a.theme.Accent)
+			a.fill(tx+cx, ty, a.px(1), lh, a.theme.Accent)
 		}
 	}
 	if f.Disabled {
@@ -451,6 +451,7 @@ type popup struct {
 	off     map[int]bool // items greyed out
 	checked map[int]bool // items with a check mark
 	owner   *MenuBar     // the menu bar it belongs to, if any
+	tab     Rect         // a menu bar menu's label, drawn joined to the popup
 	kb      int          // the item the keyboard is on + 1; 0 for none
 	lastM   [2]int32     // the mouse where it last chose an item
 	wantSub bool         // the keyboard asks to open the submenu of item kb
@@ -510,8 +511,21 @@ func (a *App) drawPopupLevel(p *popup) {
 	if y+h > a.h {
 		y = max(a.px(8), a.h-h-a.px(8))
 	}
-	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(8), a.theme.Line)
-	a.round(x, y, w, h, a.px(8), a.theme.Popup)
+	rad, b := a.px(4), max(a.px(1), 1)
+	for k := int32(1); k <= 3; k++ { // a soft shadow, a little below
+		s := a.px(float64(k))
+		a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, RGBA{0, 0, 0, 20})
+	}
+	tabbed := p.tab.W > 0 && x == p.x
+	a.round(x-b, y-b, w+2*b, h+2*b, rad, a.theme.Line)
+	if tabbed { // the corner under the tab is square
+		a.fill(x-b, y-b, rad, rad, a.theme.Line)
+	}
+	a.round(x, y, w, h, rad, a.theme.Popup)
+	if tabbed { // open into the tab: no border between them
+		a.fill(x, y, rad, rad, a.theme.Popup)
+		a.fill(p.tab.X+b, y-b, p.tab.W-2*b, b, a.theme.Popup)
+	}
 	// The whole popup takes clicks, so one between items doesn't close it.
 	a.onClick(x, y, w, h, func(bool) {})
 	lh := a.lineHeight(13, false)
@@ -536,7 +550,7 @@ func (a *App) drawPopupLevel(p *popup) {
 		open := func() {
 			if p.childOf != i {
 				c := p.sub(i)
-				c.x, c.y, c.childOf, c.parentX = x+w-a.px(4), iy-a.px(4), -1, x
+				c.x, c.y, c.childOf, c.parentX = x+w-a.px(2), iy-a.px(4), -1, x
 				p.child, p.childOf = c, i
 			}
 		}
@@ -550,7 +564,7 @@ func (a *App) drawPopupLevel(p *popup) {
 			p.lastM, p.kb = [2]int32{a.mx, a.my}, i+1 // the mouse moved: it picks the item
 		}
 		if hover || p.kb == i+1 || (hasSub && p.childOf == i) {
-			a.round(x+a.px(4), iy, w-a.px(8), ih, a.px(5), a.theme.CardSel)
+			a.round(x+a.px(4), iy, w-a.px(8), ih, a.px(3), a.theme.CardSel)
 		}
 		// Hovering an item opens its submenu, or closes another's.
 		if hover {

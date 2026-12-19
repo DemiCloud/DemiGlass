@@ -87,6 +87,7 @@ var (
 	pDragQueryFile   = shell32.NewProc("DragQueryFileW")
 	pDragFinish      = shell32.NewProc("DragFinish")
 	pDwmSetWinAttr   = dwmapi.NewProc("DwmSetWindowAttribute")
+	pDwmExtendFrame  = dwmapi.NewProc("DwmExtendFrameIntoClientArea")
 )
 
 // Window messages.
@@ -102,6 +103,7 @@ const (
 	wmExitSizeMove  = 0x0232
 	wmNCCalcSize    = 0x0083
 	wmNCHitTest     = 0x0084
+	wmNCActivate    = 0x0086
 	wmKeyDown       = 0x0100
 	wmKeyUp         = 0x0101
 	wmChar          = 0x0102
@@ -129,6 +131,7 @@ const (
 	wsPopup       = 0x80000000
 	wsOverlapped  = 0x00CF0000 // WS_OVERLAPPEDWINDOW
 	wsThickFrame  = 0x00040000
+	wsCaption     = 0x00C00000
 	wsSysMenu     = 0x00080000
 	wsMinimizeBox = 0x00020000
 	wsMaximizeBox = 0x00010000
@@ -335,7 +338,9 @@ func (b *win32Backend) open(o windowOpts) (err error) {
 	cw, ch := int32(float64(o.size.W)*scale), int32(float64(o.size.H)*scale)
 	style, ex := uintptr(wsOverlapped), uintptr(wsExAcceptFl)
 	if o.borderless {
-		style = wsPopup | wsThickFrame | wsSysMenu | wsMinimizeBox | wsMaximizeBox
+		// WS_CAPTION, though WM_NCCALCSIZE hides it, gives the OS's caption
+		// behaviour: double-click restore, snap, and the minimize animation.
+		style = wsPopup | wsCaption | wsThickFrame | wsSysMenu | wsMinimizeBox | wsMaximizeBox
 	}
 	ww, wh := cw, ch
 	if !o.borderless { // a borderless window's client area is all of it
@@ -366,6 +371,14 @@ func (b *win32Backend) open(o windowOpts) (err error) {
 	if o.dark { // the title bar follows the theme; older Windows ignores it
 		dark := uint32(1)
 		call(pDwmSetWinAttr, h, 20, uintptr(unsafe.Pointer(&dark)), 4) // DWMWA_USE_IMMERSIVE_DARK_MODE
+	}
+	if o.borderless {
+		// A 1-pixel glass margin, painted over, gets the DWM shadow; Windows 11
+		// rounds the corners. Older Windows ignores what it lacks.
+		margins := [4]int32{1, 1, 1, 1}
+		call(pDwmExtendFrame, h, uintptr(unsafe.Pointer(&margins)))
+		round := uint32(2)                                              // DWMWCP_ROUND
+		call(pDwmSetWinAttr, h, 33, uintptr(unsafe.Pointer(&round)), 4) // DWMWA_WINDOW_CORNER_PREFERENCE
 	}
 	call(pGetClientRect, h, uintptr(unsafe.Pointer(&b.rc)))
 	b.cw, b.ch = b.rc[2], b.rc[3]
@@ -727,6 +740,10 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 			r[0], r[1], r[2], r[3] = r[0]+fx, r[1]+fy, r[2]-fx, r[3]-fy
 		}
 		return 0
+	case wmNCActivate:
+		if b.opts.borderless { // -1: do not paint the hidden frame (the white border)
+			return def(hwnd, m, wp, ^uintptr(0))
+		}
 	case wmNCHitTest:
 		return b.hitTest(hwnd, m, wp, lp)
 	case wmMouseMove:
