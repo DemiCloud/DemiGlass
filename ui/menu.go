@@ -153,6 +153,9 @@ func (a *App) popupKey(sc int32, alt bool) {
 		a.popup.cal.key(a, sc)
 		return
 	}
+	if a.popup.onKey != nil && a.popup.onKey(sc) {
+		return
+	}
 	var par *popup
 	p := a.popup
 	for p.child != nil {

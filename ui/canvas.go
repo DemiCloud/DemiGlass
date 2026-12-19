@@ -123,9 +123,6 @@ func (c *Canvas) Scrollbar(x, y, h int32, first, visible, total int) {
 	c.a.scrollbar(x, y, h, first, visible, total)
 }
 
-// Tooltip shows s beside the pointer this frame.
-func (c *Canvas) Tooltip(s string) { c.a.tip = s }
-
 // OpenMenu opens a context menu at x, y.
 func (c *Canvas) OpenMenu(x, y int32, items []string, pick func(i int)) {
 	c.a.openMenu(x, y, items, pick)

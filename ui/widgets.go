@@ -202,6 +202,7 @@ func (a *App) button(label string, x, y int32, style int, fn func()) int32 {
 // field is an editable line of text.
 type Field struct {
 	Text        string
+	clicks      clickRun
 	cur         int // caret, a byte offset
 	Placeholder string
 	OnEnter     func()
@@ -489,7 +490,10 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 		if !shiftHeld {
 			f.anchor = pos{0, f.cur}
 		}
-		if double && f.Text != "" {
+		switch n := f.clicks.hit(a); {
+		case n >= 3 && f.Text != "":
+			f.anchor, f.cur, f.on = pos{0, 0}, len(f.Text), true
+		case (double || n == 2) && f.Text != "":
 			lo, hi := wordAt(f.Text, f.cur)
 			f.anchor, f.cur, f.on = pos{0, lo}, hi, lo != hi
 		}
@@ -544,7 +548,7 @@ func (a *App) dragSel() {
 		f.on = f.cur != f.anchor.col
 	}
 	if t := a.dragArea; t != nil {
-		t.row, t.col = t.at(a.mx, a.my)
+		t.row, t.col = t.at(a.mx, min(max(a.my, t.gy), t.gy+t.grows*t.glh-1))
 		t.on = pos{t.row, t.col} != t.anchor
 	}
 }
@@ -586,6 +590,7 @@ type popup struct {
 	moved   time.Time           // when the pointer last moved
 	holdAt  time.Time           // when a row switch was first put off for a heading pointer
 	mn      bool                // labels have "&" hotkey markers
+	onKey   func(sc int32) bool // sees each key first; true when it used it
 	cal     *calendar           // a DatePicker's calendar, drawn and keyed in place of the list
 }
 

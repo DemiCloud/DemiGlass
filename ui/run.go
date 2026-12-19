@@ -395,7 +395,11 @@ func (a *App) Run() error {
 	a.drain()
 
 	for !a.quit {
-		b.wait(100*time.Millisecond, a.event)
+		wait := 100 * time.Millisecond
+		if a.dragArea != nil {
+			wait = 20 * time.Millisecond // a drag past the box scrolls it
+		}
+		b.wait(wait, a.event)
 		a.drain()
 		if a.message != "" && !a.msgErr && a.now().Sub(a.msgAt) > 6*time.Second {
 			a.message, a.dirty = "", true
@@ -512,6 +516,7 @@ func (a *App) give(e Event) bool { return a.view().Event(e) }
 
 func (a *App) event(e Event) {
 	a.dirty = true
+	a.tipEvent(e)
 	switch e.Kind {
 	case eventQuit:
 		a.quit = true

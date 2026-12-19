@@ -2,12 +2,36 @@ package ui
 
 import (
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
 // TextArea is an editable multi-line text in the monospaced face: a
 // manifest, a batch file.
+// clickRun counts presses in quick succession at one spot.
+type clickRun struct {
+	at   time.Time
+	x, y int32
+	n    int
+}
+
+// hit records a press at the mouse and returns how many in a row it is.
+func (c *clickRun) hit(a *App) int {
+	now := a.now()
+	near := absW(a.mx-c.x) <= a.px(4) && absW(a.my-c.y) <= a.px(4)
+	if c.n > 0 && near && now.Sub(c.at) <= 400*time.Millisecond {
+		c.n++
+	} else {
+		c.n = 1
+	}
+	c.at, c.x, c.y = now, a.mx, a.my
+	return c.n
+}
+
 type TextArea struct {
+	clicks   clickRun
+	grows    int32     // lines visible, as last drawn
+	scrolled time.Time // when a drag last scrolled the view
 	lines    []string
 	row, col int // the caret: a line, and a byte offset in it
 	top      int // the first line shown
@@ -260,6 +284,23 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 	cw := a.monoWidth()
 	rows := max(1, int((h-2*pad)/lh))
 	cols := max(10, int((w-2*pad-a.px(36))/cw))
+	t.grows = int32(rows)
+	if a.dragArea == t {
+		// A drag held above or below the box keeps scrolling and selecting.
+		below, above := a.my > y+h-pad, a.my < y+pad
+		if now := a.now(); (below || above) && now.Sub(t.scrolled) >= 40*time.Millisecond {
+			if below && t.top+rows < len(t.lines) {
+				t.top++
+				t.row, t.col = t.at(a.mx, t.gy+int32(rows-1)*lh)
+			} else if above && t.top > 0 {
+				t.top--
+				t.row, t.col = t.at(a.mx, t.gy)
+			}
+			t.on = pos{t.row, t.col} != t.anchor
+			t.scrolled = now
+		}
+		a.dirty = a.dirty || below || above
+	}
 	// Follow the caret.
 	if t.row < t.top {
 		t.top = t.row
@@ -318,7 +359,10 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 		if !shiftHeld {
 			t.anchor = pos{t.row, t.col}
 		}
-		if double {
+		switch n := t.clicks.hit(a); {
+		case n >= 3:
+			t.anchor, t.col, t.on = pos{t.row, 0}, len(t.lines[t.row]), t.lines[t.row] != ""
+		case double || n == 2:
 			lo, hi := wordAt(t.lines[t.row], t.col)
 			t.anchor, t.col, t.on = pos{t.row, lo}, hi, lo != hi
 		}
