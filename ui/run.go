@@ -20,6 +20,12 @@ type Config struct {
 	SDL   string  // the SDL2 library; empty is the system's
 	Scale float64 // extra UI scale on top of the display's (Settings.Scale); 0 is 1
 
+	// Settings is the app's decoded [gui] table. It sets Theme (when Theme is
+	// nil; empty or "system" follows the OS, with the colour overrides applied
+	// to both dark and light) and Scale (when Scale is 0). Bad entries are
+	// logged and skipped.
+	Settings *Settings
+
 	// Root is one View owning the whole window: no pages, toolbar or
 	// status bar (Say and Status then show nothing). AddPage is not needed.
 	Root       View
@@ -118,10 +124,28 @@ func New(cfg Config) *App {
 	if cfg.Log == nil {
 		cfg.Log = envLog()
 	}
+	var warn []error
+	if s := cfg.Settings; s != nil {
+		if cfg.Scale == 0 && s.Scale > 0 {
+			cfg.Scale = s.Scale
+		}
+		if cfg.Theme == nil {
+			cfg.Theme, warn = settingsTheme(*s)
+		}
+	}
 	a := &App{cfg: cfg, theme: DefaultTheme(), dirty: true, ratio: 1}
-	if cfg.Theme != nil {
+	for _, w := range warn {
+		a.logf("settings", "%v", w)
+	}
+	switch {
+	case cfg.Theme != nil:
 		a.theme = *cfg.Theme
-	} else {
+	case cfg.Settings != nil:
+		cs := Settings{Colors: cfg.Settings.Colors}
+		dark, _ := cs.Resolve(DarkTheme())
+		light, _ := cs.Resolve(LightTheme())
+		a.FollowSystem(dark, light)
+	default:
 		a.FollowSystem(DarkTheme(), LightTheme()) // the default; SetTheme or Config.Theme overrides
 	}
 	return a
@@ -304,9 +328,14 @@ func (a *App) Run() error {
 	if ms.W <= 0 || ms.H <= 0 {
 		ms = Size{a.cfg.Size.W / 2, a.cfg.Size.H / 2}
 	}
+	size := a.cfg.Size
+	if k := a.cfg.Scale; k > 0 && k != 1 { // the extra scale grows the window too
+		size = Size{int32(float64(size.W)*k + .5), int32(float64(size.H)*k + .5)}
+		ms = Size{int32(float64(ms.W)*k + .5), int32(float64(ms.H)*k + .5)}
+	}
 	b := newBackend(a.cfg.SDL)
 	opts := windowOpts{
-		title: a.cfg.Title, size: a.cfg.Size, minSize: ms,
+		title: a.cfg.Title, size: size, minSize: ms,
 		borderless: a.cfg.Borderless, maximized: a.cfg.Maximized, icon: a.cfg.Icon,
 		dark: luminance(a.theme.Background) < 0.5,
 		frame: func() {

@@ -48,3 +48,17 @@ func TestColorKeysCoverTheme(t *testing.T) {
 		t.Errorf("ColorKeys has %d entries; update it when Theme gains a colour", n)
 	}
 }
+
+func TestConfigSettings(t *testing.T) {
+	a := New(Config{Settings: &Settings{Theme: "light", Scale: 1.5, Colors: map[string]string{"accent": "#112233"}}})
+	if a.Following() || a.Dark() || a.theme.Accent != (RGBA{0x11, 0x22, 0x33, 255}) || a.cfg.Scale != 1.5 {
+		t.Fatalf("light settings not applied: %+v", a.cfg)
+	}
+	a = New(Config{Settings: &Settings{Colors: map[string]string{"accent": "#112233"}}})
+	if !a.Following() || a.theme.Accent != (RGBA{0x11, 0x22, 0x33, 255}) {
+		t.Fatal("empty theme should follow the system with colours applied")
+	}
+	if a = New(Config{Settings: &Settings{Theme: "dark"}, Theme: &Theme{}}); a.Following() {
+		t.Fatal("explicit Config.Theme wins")
+	}
+}

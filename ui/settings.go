@@ -125,3 +125,18 @@ func (s Settings) Resolve(base Theme) (Theme, []error) {
 	}
 	return t, warn
 }
+
+// settingsTheme is the explicit theme Settings names, nil when it leaves the
+// choice to the OS (empty or "system", or a bad name).
+func settingsTheme(s Settings) (*Theme, []error) {
+	switch strings.ToLower(s.Theme) {
+	case "dark", "light":
+		t, w := s.Resolve(DefaultTheme())
+		return &t, w
+	case "", "system":
+		_, w := Settings{Colors: s.Colors}.Resolve(DefaultTheme())
+		return nil, w
+	}
+	_, w := s.Resolve(DefaultTheme())
+	return nil, w
+}
