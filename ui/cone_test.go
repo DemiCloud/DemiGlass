@@ -96,6 +96,7 @@ func TestConeFuzz(t *testing.T) {
 					frame(sx, ty)
 				}
 				a.popup.moved = time.Now().Add(-time.Second) // it rested on Theme
+				a.popup.holdAt = time.Now().Add(-time.Hour)  // left over from an earlier move
 				c := a.popup.child.drawR
 				tx, tyy := c.X+40, c.Y+4+30*ti+15
 				for s := int32(1); s <= steps; s++ {

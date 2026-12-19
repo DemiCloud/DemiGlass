@@ -659,7 +659,7 @@ func (a *App) drawPopupLevel(p *popup) {
 		hover := a.mx >= x && a.mx < x+w && a.my >= iy && a.my < iy+ih
 		if cur := [2]int32{a.mx, a.my}; cur != p.last {
 			if time.Since(p.moved) > aimStop { // a fresh move starts from where it rested
-				p.origin = p.last
+				p.origin, p.holdAt = p.last, time.Time{}
 			}
 			p.last, p.moved = cur, time.Now()
 		}
