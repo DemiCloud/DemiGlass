@@ -17,7 +17,6 @@ type Config struct {
 	Title string
 	Size  Size    // logical pixels; zero is 900x680
 	Theme *Theme  // nil is DefaultTheme
-	SDL   string  // the SDL2 library; empty is the system's
 	Scale float64 // extra UI scale on top of the display's (Settings.Scale); 0 is 1
 
 	// Settings is the app's decoded [gui] table. It sets Theme (when Theme is
@@ -333,7 +332,10 @@ func (a *App) Run() error {
 		size = Size{int32(float64(size.W)*k + .5), int32(float64(size.H)*k + .5)}
 		ms = Size{int32(float64(ms.W)*k + .5), int32(float64(ms.H)*k + .5)}
 	}
-	b := newBackend(a.cfg.SDL)
+	b := newBackend()
+	if b == nil {
+		return errors.New("ui: no window backend on this platform (Windows and Linux/X11 only)")
+	}
 	opts := windowOpts{
 		title: a.cfg.Title, size: size, minSize: ms,
 		borderless: a.cfg.Borderless, maximized: a.cfg.Maximized, icon: a.cfg.Icon,
