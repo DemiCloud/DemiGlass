@@ -4,7 +4,7 @@ Small cross-platform desktop GUI toolkit for Go. No cgo.
 
 Windows (Win32) and Linux (Wayland and X11) have native backends and build to a single static binary. macOS has no backend yet. See [Backend design](https://github.com/DemiCloud/DemiGlass/wiki/Backend-Design).
 
-On Linux the backend is chosen at start: Wayland if `WAYLAND_DISPLAY` is set, else X11. `DEMIGLASS_BACKEND=wayland` or `x11` forces one. Wayland has no fractional scaling, file drop or compose keys yet, and the clipboard is text only.
+On Linux the backend is chosen at start: Wayland if `WAYLAND_DISPLAY` is set, else X11. `DEMIGLASS_BACKEND=wayland` or `x11` forces one. Wayland has fractional scaling, file drop and the five basic dead accents, but no input method, horizontal wheel or raise, and the clipboard is text only.
 
 > **Unstable.** Pre-1.0: the API changes without notice and without backwards compatibility until v1.0.
 
