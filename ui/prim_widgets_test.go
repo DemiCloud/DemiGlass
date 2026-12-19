@@ -64,7 +64,7 @@ func TestCellSliderThumbAndSwitch(t *testing.T) {
 	s := widgetSim(func(c *Canvas, r Rect) { sl.Draw(c, 0, 0, 160) })
 	t.Logf("\n%s", s.Grid())
 	row := rowText(s, 0)
-	if !strings.Contains(row, "●") || !strings.Contains(row, "━") || !strings.Contains(row, "─") {
+	if !strings.Contains(row, "█") || !strings.Contains(row, "━") || !strings.Contains(row, "─") {
 		t.Errorf("slider row %q lacks thumb, fill or track", row)
 	}
 }

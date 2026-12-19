@@ -74,12 +74,12 @@ func TestShellSpinBothArrows(t *testing.T) {
 func TestShellSwitchOnOff(t *testing.T) {
 	s, sim := realShell(2)
 	r := rowOf(sim, "Notifications")
-	if r < 0 || !strings.Contains(sim.Line(r), "[ •]") {
+	if r < 0 || !strings.Contains(sim.Line(r), "[ █]") {
 		t.Fatalf("switch should read on: %q", sim.Line(r))
 	}
-	c := colOf(sim, r, "[ •]")
+	c := colOf(sim, r, "[ █]")
 	sim.Click(c+1, r)
-	if s.sw.On || !strings.Contains(sim.Line(r), "[• ]") {
+	if s.sw.On || !strings.Contains(sim.Line(r), "[█ ]") {
 		t.Errorf("after click: On=%v line %q", s.sw.On, sim.Line(r))
 	}
 	for i := 0; i < 40 && !sim.Reverse(c, r); i++ {
