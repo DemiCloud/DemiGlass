@@ -102,6 +102,9 @@ func (l *List) Draw(c *Canvas, r Rect) {
 			break
 		}
 		row := Rect{in.X, y, in.W, l.rowH}
+		if scroll {
+			row.W -= a.scrollOff() + a.scrollW() // leave the scrollbar clear
+		}
 		switch {
 		case i == l.Selected:
 			c.Fill(row, th.Selection)
