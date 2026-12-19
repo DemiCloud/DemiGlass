@@ -21,7 +21,8 @@ type shell struct {
 	ticks int
 	last  string
 	grid  bool
-	table bool // show the Table demo instead of the form
+	page  int // 0 form, 1 table, 2 tabs
+	tabs  ui.Tabs
 	tbl   ui.Table
 	find  ui.Field
 	rows  [][4]string
@@ -45,8 +46,9 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 			{Label: "&Quit", Do: s.app.Quit},
 		}},
 		{Label: "&View", Items: []ui.MenuItem{
-			{Label: "&Default", Radio: true, CheckedFn: func() bool { return !s.table }, Do: func() { s.table = false }},
-			{Label: "&Table", Radio: true, CheckedFn: func() bool { return s.table }, Do: func() { s.table = true }},
+			{Label: "&Default", Radio: true, CheckedFn: func() bool { return s.page == 0 }, Do: func() { s.page = 0 }},
+			{Label: "&Table", Radio: true, CheckedFn: func() bool { return s.page == 1 }, Do: func() { s.page = 1 }},
+			{Label: "T&abs", Radio: true, CheckedFn: func() bool { return s.page == 2 }, Do: func() { s.page = 2 }},
 			{Separator: true},
 			{Label: "&Grid", Checked: s.grid, Do: func() { s.grid = !s.grid }},
 			{Separator: true},
@@ -60,7 +62,14 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 	}
 	s.menu.Draw(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH), W: r.W, H: c.Px(28)})
 
-	if s.table {
+	if s.page == 2 {
+		s.tabs.Titles = []string{"Overview", "Details", "A much longer tab title", "Settings"}
+		body := s.tabs.Draw(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH+28), W: r.W, H: r.H - c.Px(barH+28)})
+		c.Text("Page: "+s.tabs.Titles[s.tabs.Selected], body.X+c.Px(16), body.Y+c.Px(16), 13, false, t.Text)
+		c.Status("Ctrl+Tab switches tabs")
+		return
+	}
+	if s.page == 1 {
 		s.drawTable(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH+28), W: r.W, H: r.H - c.Px(barH+28)})
 		c.Status(fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
 		return
@@ -129,7 +138,10 @@ func (s *shell) Event(e ui.Event) bool {
 	if s.menu.Event(e) {
 		return true
 	}
-	if s.table && s.tbl.Event(e) {
+	if s.page == 2 && s.tabs.Event(e) {
+		return true
+	}
+	if s.page == 1 && s.tbl.Event(e) {
 		return true
 	}
 	if e.Kind == ui.EventDropFile {
