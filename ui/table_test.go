@@ -342,3 +342,19 @@ func TestTableLarge(t *testing.T) {
 		t.Logf("50k rows: %v", d)
 	}
 }
+
+func TestTableEdgeHitbox(t *testing.T) {
+	s, _ := newTblSim(t)
+	for _, x := range []int32{96, 97, 99, 100, 101, 103} { // the Name/Size divider is at 100
+		s.Move(x, 13)
+		if s.App().cursor != CursorResizeH {
+			t.Fatalf("x=%d is not on the divider's hitbox", x)
+		}
+	}
+	for _, x := range []int32{90, 105} {
+		s.Move(x, 13)
+		if s.App().cursor != CursorArrow {
+			t.Fatalf("x=%d is on the hitbox", x)
+		}
+	}
+}
