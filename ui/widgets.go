@@ -450,6 +450,7 @@ type popup struct {
 	bar     int          // a menu bar menu's index + 1; 0 for any other popup
 	off     map[int]bool // items greyed out
 	checked map[int]bool // items with a check mark
+	radio   map[int]bool // checked items that show a dot instead
 	owner   *MenuBar     // the menu bar it belongs to, if any
 	tab     Rect         // a menu bar menu's label, drawn joined to the popup
 	kb      int          // the item the keyboard is on + 1; 0 for none
@@ -611,7 +612,9 @@ func (a *App) drawPopupLevel(p *popup) {
 		if i == p.current {
 			a.text("•", x+a.px(10), iy+(ih-lh)/2, 13, false, a.theme.Accent)
 		}
-		if p.checked[i] {
+		if p.checked[i] && p.radio[i] {
+			a.text("•", x+a.px(10), iy+(ih-lh)/2, 13, false, a.theme.Accent)
+		} else if p.checked[i] {
 			sdlColorMod(a.checkMark(), a.theme.Accent)
 			a.image(a.checkMark(), x+a.px(4), iy+(ih-a.px(20))/2, a.px(20))
 		}
