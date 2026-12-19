@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"io"
 	"runtime"
 	"sync"
 	"time"
@@ -25,9 +26,10 @@ type Config struct {
 	Borderless bool                 // no title bar or frame: draw your own and set HitTest
 	HitTest    func(x, y int32) int // a borderless window's regions at x, y in pixels, inside the resize edges the toolkit adds: HitDrag, HitResize*; nil is HitNormal
 	Icon       image.Image
-	MinSize    Size // logical pixels; zero is half of Size
-	Hidden     bool // stay hidden until App.Show
-	Maximized  bool // start maximized
+	MinSize    Size      // logical pixels; zero is half of Size
+	Hidden     bool      // stay hidden until App.Show
+	Log        io.Writer // diagnostics, one line per decision; nil is off (or the file named by $DEMIGLASS_LOG)
+	Maximized  bool      // start maximized
 }
 
 // Results for Config.HitTest.
@@ -112,6 +114,9 @@ const (
 func New(cfg Config) *App {
 	if cfg.Size.W <= 0 || cfg.Size.H <= 0 {
 		cfg.Size = Size{900, 680}
+	}
+	if cfg.Log == nil {
+		cfg.Log = envLog()
 	}
 	a := &App{cfg: cfg, theme: DefaultTheme(), dirty: true, ratio: 1}
 	if cfg.Theme != nil {
