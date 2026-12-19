@@ -22,6 +22,7 @@ type Combo struct {
 	app     *App
 	rect    Rect
 	focused bool
+	kbOn    bool // had the Tab focus last frame
 }
 
 // Select chooses item i; -1 clears the choice.
@@ -45,6 +46,15 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	th := a.theme
 	h := a.px(th.ControlH)
 	cb.rect = Rect{x, y, w, h}
+	if !cb.Disabled && len(cb.Items) > 0 {
+		on := a.stop(cb.rect, cb.open, nil)
+		if on {
+			cb.focused = true
+		} else if cb.kbOn {
+			cb.focused = false
+		}
+		cb.kbOn = on
+	}
 	open := a.popup != nil && a.popup.owner == nil && cb.isOpen()
 	border, tcol := th.Line, th.Text
 	switch {

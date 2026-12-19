@@ -105,3 +105,24 @@ func TestDialogOnlyOwnStops(t *testing.T) {
 		t.Fatalf("done %d pressed %d", done, v.pressed)
 	}
 }
+
+func TestTabReachesCombo(t *testing.T) {
+	cb := &Combo{Items: []string{"A", "B", "C"}, Selected: -1}
+	s := NewSim(Config{Root: &tabComboView{cb}}, 300, 200)
+	s.Frame()
+	s.Key(scTab)
+	s.Key(scDown)
+	if cb.Selected != 0 {
+		t.Fatalf("Down after Tab: selected %d", cb.Selected)
+	}
+	s.Key(scEscape)
+	s.Key(scDown)
+	if cb.Selected != 0 {
+		t.Fatalf("Down after Esc changed it: %d", cb.Selected)
+	}
+}
+
+type tabComboView struct{ cb *Combo }
+
+func (v *tabComboView) Draw(c *Canvas, r Rect) { v.cb.Draw(c, 20, 20, 120) }
+func (v *tabComboView) Event(e Event) bool     { return v.cb.Event(e) }
