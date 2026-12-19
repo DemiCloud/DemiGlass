@@ -521,7 +521,19 @@ func (p *popup) isChecked(i int) bool {
 }
 
 // coneHold is how long a pointer may rest in the cone before rows switch.
-const coneHold = 350 * time.Millisecond
+const coneHold = 600 * time.Millisecond
+
+// nearChild reports whether mx is within a few pixels of the open submenu's
+// edge: resting there is a pause just before reaching it, not a change of mind.
+func (p *popup) nearChild(mx int32) bool {
+	c := p.child.drawR
+	e := c.X
+	if c.X < p.drawR.X {
+		e = c.X + c.W
+	}
+	d := mx - e
+	return max(d, -d) < p.drawR.W/6
+}
 
 // heading reports whether the pointer at (mx, my) is inside the triangle from
 // where it left the item that opened p's submenu to that submenu's near edge:
@@ -661,7 +673,7 @@ func (a *App) drawPopupLevel(p *popup) {
 			if cur := [2]int32{a.mx, a.my}; p.moveAt.IsZero() || p.coneM != cur {
 				p.coneM, p.moveAt = cur, time.Now()
 			}
-			hover = time.Since(p.moveAt) > coneHold
+			hover = time.Since(p.moveAt) > coneHold && !p.nearChild(a.mx)
 		} else {
 			p.moveAt = time.Time{}
 		}
