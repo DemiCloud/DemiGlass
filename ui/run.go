@@ -136,6 +136,15 @@ func New(cfg Config) *App {
 	if s := cfg.Settings; s != nil && s.Rounded != nil && !*s.Rounded {
 		a.square = true
 	}
+	if s := cfg.Settings; s != nil {
+		var err error
+		if a.fontRegular, err = loadFont(s.Font); err != nil {
+			warn = append(warn, err)
+		}
+		if a.fontBold, err = loadFont(s.FontBold); err != nil {
+			warn = append(warn, err)
+		}
+	}
 	for _, w := range warn {
 		a.logf("settings", "%v", w)
 	}

@@ -1,6 +1,11 @@
 package ui
 
-import "testing"
+import (
+	"os"
+	"testing"
+
+	"golang.org/x/image/font/gofont/goregular"
+)
 
 func TestParseColor(t *testing.T) {
 	for in, want := range map[string]RGBA{
@@ -73,5 +78,21 @@ func TestSettingsRounded(t *testing.T) {
 		if s.App().square != c.want {
 			t.Errorf("Rounded %v: square %v, want %v", c.r, s.App().square, c.want)
 		}
+	}
+}
+
+func TestSettingsFont(t *testing.T) {
+	p := t.TempDir() + "/f.ttf"
+	if err := os.WriteFile(p, goregular.TTF, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := NewSim(Config{Root: &tabsOnly{&Tabs{}}, Settings: &Settings{Font: p}}, 100, 100).App()
+	if a.fontRegular == nil || a.fontBold != nil {
+		t.Fatalf("regular %v bold %v", a.fontRegular != nil, a.fontBold != nil)
+	}
+	a.face(13, true) // bold falls back to the regular file
+	b := NewSim(Config{Root: &tabsOnly{&Tabs{}}, Settings: &Settings{Font: p + ".missing"}}, 100, 100).App()
+	if b.fontRegular != nil {
+		t.Fatal("a missing file should leave the built-in")
 	}
 }

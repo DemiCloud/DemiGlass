@@ -8,15 +8,17 @@ import (
 	"time"
 
 	"golang.org/x/image/font"
+	"golang.org/x/image/font/opentype"
 )
 
 type page int
 
 // App is the window and its UI state. Create one with New.
 type App struct {
-	cfg    Config
-	theme  Theme
-	square bool // Settings.Rounded is false: corners are square
+	cfg                   Config
+	theme                 Theme
+	fontRegular, fontBold *opentype.Font // Settings.Font and FontBold; nil is the built-in
+	square                bool           // Settings.Rounded is false: corners are square
 
 	follow            bool // FollowSystem is on
 	sysDark, sysLight Theme
