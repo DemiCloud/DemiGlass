@@ -31,6 +31,8 @@ const (
 	tblResize
 	tblHeader
 	tblRows
+	tblVBar // dragging the vertical scrollbar
+	tblHBar // dragging the horizontal scrollbar
 )
 
 type colPos struct {
@@ -92,6 +94,7 @@ type Table struct {
 	dragCol    int // place in cols
 	dragX      int32
 	dragW      int32
+	grab       int32 // where in the scrollbar thumb a drag took hold
 	moved      bool
 	dropAt     int // place in cols the dragged header would take
 }
@@ -751,12 +754,73 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	c.Scrollbar(r.X+r.W-a.px(6), body.Y, body.H, t.top, t.pageRows(), len(t.order))
 	if t.total > r.W {
 		w := a.px(4)
-		tw := max(a.px(24), r.W*r.W/t.total)
-		tx := r.X + (r.W-tw)*t.scrollX/max(1, t.total-r.W)
+		tx, tw := t.hThumb()
 		c.Round(Rect{r.X, r.Y + r.H - w - a.px(2), r.W, w}, w/2, th.ScrollTrack)
 		c.Round(Rect{tx, r.Y + r.H - w - a.px(2), tw, w}, w/2, th.ScrollThumb)
 	}
 	c.PopClip()
+}
+
+// vThumb is the vertical scrollbar thumb's top and height in pixels.
+func (t *Table) vThumb() (y, h int32) {
+	by, bh := t.rect.Y+t.hdrH, t.rect.H-t.hdrH
+	vis, n := t.pageRows(), len(t.order)
+	h = max(t.app.px(24), bh*int32(vis)/int32(max(n, 1)))
+	return by + (bh-h)*int32(t.top)/int32(max(1, n-vis)), h
+}
+
+// hThumb is the horizontal scrollbar thumb's left and width in pixels.
+func (t *Table) hThumb() (x, w int32) {
+	r := t.rect
+	w = max(t.app.px(24), r.W*r.W/max(t.total, 1))
+	return r.X + (r.W-w)*t.scrollX/max(1, t.total-r.W), w
+}
+
+// barDown starts a scrollbar drag if e lands in the strip along the right
+// or bottom edge where a bar is showing: a press on the thumb grabs it, one
+// on the track centres the thumb there. The strip is wider than the drawn
+// bar so it can be hit.
+func (t *Table) barDown(e Event) bool {
+	r, strip := t.rect, t.app.px(12)
+	if len(t.order) > t.pageRows() && e.X >= r.X+r.W-strip {
+		t.mode = tblVBar
+		ty, th := t.vThumb()
+		t.grab = th / 2
+		if e.Y >= ty && e.Y < ty+th {
+			t.grab = e.Y - ty
+		}
+		t.barDrag(e)
+		return true
+	}
+	if t.total > r.W && e.Y >= r.Y+r.H-strip {
+		t.mode = tblHBar
+		tx, tw := t.hThumb()
+		t.grab = tw / 2
+		if e.X >= tx && e.X < tx+tw {
+			t.grab = e.X - tx
+		}
+		t.barDrag(e)
+		return true
+	}
+	return false
+}
+
+// barDrag scrolls so the thumb follows the pointer.
+func (t *Table) barDrag(e Event) {
+	if t.mode == tblVBar {
+		_, th := t.vThumb()
+		if span := t.rect.H - t.hdrH - th; span > 0 {
+			f := float64(e.Y-t.grab-(t.rect.Y+t.hdrH)) / float64(span)
+			t.top = int(f*float64(len(t.order)-t.pageRows()) + .5)
+		}
+	} else {
+		_, tw := t.hThumb()
+		if span := t.rect.W - tw; span > 0 {
+			f := float64(e.X-t.grab-t.rect.X) / float64(span)
+			t.scrollX = int32(f*float64(t.total-t.rect.W) + .5)
+		}
+	}
+	t.clamp()
 }
 
 // arrow draws the sort indicator centred on cx, cy: a point up for ascending.
@@ -842,6 +906,9 @@ func (t *Table) down(e Event) bool {
 	if e.Button != 1 {
 		return false
 	}
+	if !hdr && t.barDown(e) {
+		return true
+	}
 	if hdr {
 		k, edge := t.colAt(e.X)
 		if k < 0 {
@@ -913,6 +980,9 @@ func (t *Table) span(a, b int) {
 func (t *Table) move(e Event) bool {
 	a := t.app
 	switch t.mode {
+	case tblVBar, tblHBar:
+		t.barDrag(e)
+		return true
 	case tblResize:
 		w := max(t.dragW+e.X-t.dragX, a.px(24))
 		t.size(t.cols[t.dragCol].idx, int(float64(w)/a.scale+.5))
