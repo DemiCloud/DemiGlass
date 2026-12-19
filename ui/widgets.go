@@ -48,7 +48,18 @@ func (a *App) hovered(x, y, w, h int32) bool {
 	return a.layer >= a.top() && a.mx >= x && a.mx < x+w && a.my >= y && a.my < y+h && a.inClip(a.mx, a.my)
 }
 
+// stop registers a keyboard stop for r on the layer being drawn and reports
+// whether it has the keyboard focus.
+func (a *App) stop(r Rect, fn func(), f *Field) bool {
+	if a.layer < a.top() {
+		return false
+	}
+	a.stops = append(a.stops, tabStop{r, fn, f})
+	return a.kb == len(a.stops)
+}
+
 func (a *App) click(double bool) {
+	a.kb = 0
 	top := a.top()
 	for i := len(a.hits) - 1; i >= 0; i-- {
 		h := a.hits[i]
@@ -167,6 +178,11 @@ func (a *App) button(label string, x, y int32, style int, fn func()) int32 {
 	}
 	if style == btnDanger && fn != nil {
 		tc = RGBA{255, 255, 255, 255}
+	}
+	if fn != nil && a.stop(Rect{X: x, Y: y, W: w, H: h}, fn, nil) {
+		g := a.px(2)
+		a.round(x-g, y-g, w+2*g, h+2*g, a.px(6)+g, a.theme.Accent)
+		a.round(x, y, w, h, a.px(6), a.theme.Background)
 	}
 	if col.A != 0 {
 		a.round(x, y, w, h, a.px(6), col)
@@ -429,6 +445,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 	if f.Disabled {
 		return
 	}
+	a.stop(Rect{X: x, Y: y, W: w, H: h}, nil, f)
 	a.clipHit(x, y, w, h, func(bool) {
 		a.focus, a.focusArea = f, nil
 		f.on = false
@@ -1143,6 +1160,10 @@ func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 		}
 	case hover:
 		border = a.theme.Muted
+	}
+	if fn != nil && a.stop(Rect{X: x, Y: y, W: w, H: a.px(a.theme.ControlH)}, fn, nil) {
+		g := a.px(2)
+		a.round(x-g, by-g, s+2*g, s+2*g, a.px(5)+g, a.theme.Accent)
 	}
 	a.outline(x, by, s, s, a.px(5), a.px(1.5), border, fill)
 	if on {

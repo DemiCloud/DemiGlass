@@ -1,0 +1,107 @@
+package ui
+
+import "testing"
+
+type focusView struct {
+	f       *Field
+	on      bool
+	pressed int
+}
+
+func (v *focusView) Draw(c *Canvas, r Rect) {
+	c.Button("Go", r.X+10, r.Y+10, btnNormal, func() { v.pressed++ })
+	c.Checkbox(r.X+10, r.Y+60, v.on, "Check", func() { v.on = !v.on })
+	c.Field(v.f, r.X+10, r.Y+110, 200)
+}
+func (v *focusView) Event(e Event) bool { return false }
+
+func newFocusSim() (*Sim, *focusView) {
+	v := &focusView{f: &Field{}}
+	return NewSim(Config{Root: v}, 300, 200), v
+}
+
+func TestTabWalks(t *testing.T) {
+	s, v := newFocusSim()
+	if len(s.App().stops) != 3 {
+		t.Fatalf("stops %d", len(s.App().stops))
+	}
+	s.Key(scTab)
+	if s.App().kb != 1 {
+		t.Fatalf("kb %d", s.App().kb)
+	}
+	s.Key(scTab)
+	s.Key(scTab)
+	if s.App().kb != 3 || s.App().focus != v.f {
+		t.Fatalf("kb %d focus %v", s.App().kb, s.App().focus)
+	}
+	s.Key(scTab)
+	if s.App().kb != 1 || s.App().focus != nil {
+		t.Fatalf("no wrap: kb %d", s.App().kb)
+	}
+	s.Key(scTab, "shift")
+	if s.App().kb != 3 {
+		t.Fatalf("shift+tab kb %d", s.App().kb)
+	}
+	s.Key(scTab, "shift")
+	if s.App().kb != 2 {
+		t.Fatalf("shift+tab kb %d", s.App().kb)
+	}
+}
+
+func TestEnterPressesButton(t *testing.T) {
+	s, v := newFocusSim()
+	s.Key(scTab)
+	s.Key(scReturn)
+	if v.pressed != 1 {
+		t.Fatalf("pressed %d", v.pressed)
+	}
+}
+
+func TestSpaceTogglesCheckbox(t *testing.T) {
+	s, v := newFocusSim()
+	s.Key(scTab)
+	s.Key(scTab)
+	s.Key(scSpace)
+	if !v.on {
+		t.Fatal("not toggled")
+	}
+}
+
+func TestSpaceTypesInField(t *testing.T) {
+	s, v := newFocusSim()
+	s.Key(scTab, "shift")
+	s.Key(scSpace)
+	s.Type(" ")
+	if v.f.Text != " " || v.on || v.pressed != 0 {
+		t.Fatalf("text %q on %v", v.f.Text, v.on)
+	}
+}
+
+func TestClickClearsKb(t *testing.T) {
+	s, _ := newFocusSim()
+	s.Key(scTab)
+	s.Click(250, 180)
+	if s.App().kb != 0 {
+		t.Fatalf("kb %d", s.App().kb)
+	}
+	s.Key(scTab)
+	s.Key(scEscape)
+	if s.App().kb != 0 {
+		t.Fatalf("escape kb %d", s.App().kb)
+	}
+}
+
+func TestDialogOnlyOwnStops(t *testing.T) {
+	s, v := newFocusSim()
+	done := 0
+	d := &Dialog{Title: "T", Right: []DialogButton{{Label: "OK", Default: true, Do: func() { done++ }}, {Label: "No", Cancel: true}}}
+	d.Open(s.App())
+	s.Frame()
+	if n := len(s.App().stops); n != 2 {
+		t.Fatalf("stops %d", n)
+	}
+	s.Key(scReturn) // default still works with no keyboard focus
+	if done != 1 || v.pressed != 0 {
+		t.Fatalf("done %d pressed %d", done, v.pressed)
+	}
+}

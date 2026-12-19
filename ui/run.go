@@ -441,6 +441,57 @@ func (a *App) view() View {
 	return a.pages[a.page].view
 }
 
+// kbKey handles the focus-traversal keys: Tab and Shift+Tab move between
+// stops, Enter and Space press a focused button or checkbox, Esc drops the
+// keyboard focus. True if it consumed the key.
+func (a *App) kbKey(sc int32, ctrl, alt bool) bool {
+	if ctrl || alt || a.focusArea != nil {
+		return false
+	}
+	switch {
+	case sc == scTab && shiftHeld:
+		return a.tabMove(-1)
+	case sc == scTab:
+		return a.tabMove(1)
+	case a.kb > 0 && sc == scEscape:
+		a.kb = 0
+		return true
+	case a.kb > 0 && a.kb <= len(a.stops) && (sc == scReturn || sc == scKPEnter || sc == scSpace):
+		if s := a.stops[a.kb-1]; s.fld == nil {
+			s.fn()
+			return true
+		}
+	}
+	return false
+}
+
+// tabMove moves the keyboard focus d stops, wrapping; a Field stop gets
+// the text focus, any other blurs it.
+func (a *App) tabMove(d int) bool {
+	n := len(a.stops)
+	if n == 0 {
+		return false
+	}
+	i := a.kb - 1
+	if a.kb == 0 || a.kb > n {
+		i = -1
+		if d < 0 {
+			i = n
+		}
+		if a.focus != nil {
+			for j, s := range a.stops {
+				if s.fld == a.focus {
+					i = j
+				}
+			}
+		}
+	}
+	i = (i + d + n) % n
+	a.kb = i + 1
+	a.focus, a.focusArea = a.stops[i].fld, nil
+	return true
+}
+
 // give offers e to the current page; true if it handled it.
 func (a *App) give(e Event) bool { return a.view().Event(e) }
 
@@ -489,6 +540,7 @@ func (a *App) event(e Event) {
 			a.quit = true
 		case ctrl && sc == scC && a.tsel.active:
 			a.copyText(a.selected_())
+		case a.kbKey(sc, ctrl, e.Alt):
 		case a.give(ev):
 		case sc == scEscape && len(a.modals) > 0:
 			a.PopModal()
@@ -551,6 +603,7 @@ func (a *App) render() {
 	a.dirty = false
 	a.cursor = CursorArrow
 	a.hits = a.hits[:0]
+	a.stops = a.stops[:0]
 	a.selHits = a.selHits[:0]
 	a.areaUnderMouse = nil
 	clear(a.selText)

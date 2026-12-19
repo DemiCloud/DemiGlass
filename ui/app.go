@@ -50,6 +50,8 @@ type App struct {
 	clips          []Rect
 	focus          *Field
 	focusArea      *TextArea
+	stops          []tabStop // the controls Tab visits, in draw order
+	kb             int       // index+1 of the keyboard-focused stop, 0 none
 	areaUnderMouse *TextArea
 	menuAt         func()
 	rightClicking  bool
@@ -94,4 +96,12 @@ func (a *App) drawTooltip() {
 	a.round(x, y, tw, th, a.px(5), a.theme.Popup)
 	a.text(a.tip, x+a.px(8), y+a.px(5), 12, false, a.theme.Text)
 	a.tip = ""
+}
+
+// tabStop is a control the keyboard can reach: fn runs on Enter or Space
+// (buttons, checkboxes), fld is set for a Field.
+type tabStop struct {
+	r   Rect
+	fn  func()
+	fld *Field
 }
