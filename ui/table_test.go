@@ -1,0 +1,200 @@
+package ui
+
+import (
+	"reflect"
+	"testing"
+)
+
+type tblView struct{ t *Table }
+
+func (v tblView) Draw(c *Canvas, r Rect) { v.t.Draw(c, r) }
+func (v tblView) Event(e Event) bool     { return v.t.Event(e) }
+
+var tblData = [][]string{
+	{"carol", "1,200", "x"},
+	{"alice", "9", "y"},
+	{"Bob", "30", "z"},
+	{"dave", "n/a", "w"},
+}
+
+func newTblSim(t *testing.T) (*Sim, *Table) {
+	tb := &Table{
+		Columns: []Column{{Title: "Name", Width: 100}, {Title: "Size", Width: 100, Align: AlignRight}, {Title: "Tag", Width: 100}},
+		Len:     func() int { return len(tblData) },
+		Cell:    func(r, c int) string { return tblData[r][c] },
+	}
+	return NewSim(Config{Root: tblView{tb}}, 600, 300), tb
+}
+
+// rowY is the pixel centre of the shown row i at scale 1.
+func rowY(i int) int32 { return 26 + 24*int32(i) + 12 }
+
+func TestTableSort(t *testing.T) {
+	s, tb := newTblSim(t)
+	if tb.Shown() != 4 {
+		t.Fatal(tb.Shown())
+	}
+	s.Click(50, 13) // Name
+	if got := tb.order; !reflect.DeepEqual(got, []int{1, 2, 0, 3}) {
+		t.Fatalf("name asc %v", got)
+	}
+	s.Click(50, 13)
+	if got := tb.order; !reflect.DeepEqual(got, []int{3, 0, 2, 1}) {
+		t.Fatalf("name desc %v", got)
+	}
+	s.Click(150, 13) // Size: numbers as numbers, text last
+	if got := tb.order; !reflect.DeepEqual(got, []int{1, 2, 0, 3}) {
+		t.Fatalf("size asc %v", got)
+	}
+	tb.SortBy(-1, false)
+	if got := tb.order; !reflect.DeepEqual(got, []int{0, 1, 2, 3}) {
+		t.Fatalf("data order %v", got)
+	}
+}
+
+func TestTableFilter(t *testing.T) {
+	_, tb := newTblSim(t)
+	tb.SetFilter("  A")
+	if got := tb.order; !reflect.DeepEqual(got, []int{0, 1, 3}) { // carol, alice, dave
+		t.Fatalf("filter %v", got)
+	}
+	tb.SetFilter("zzz")
+	if tb.Shown() != 0 {
+		t.Fatal(tb.Shown())
+	}
+	tb.SetFilter("")
+	if tb.Shown() != 4 {
+		t.Fatal(tb.Shown())
+	}
+}
+
+func TestTableSelect(t *testing.T) {
+	s, tb := newTblSim(t)
+	s.Click(50, rowY(1))
+	if !reflect.DeepEqual(tb.Selected(), []int{1}) {
+		t.Fatal(tb.Selected())
+	}
+	ctrlHeld = true
+	s.Click(50, rowY(3))
+	ctrlHeld = false
+	if !reflect.DeepEqual(tb.Selected(), []int{1, 3}) {
+		t.Fatal(tb.Selected())
+	}
+	s.Click(50, rowY(0))
+	shiftHeld = true
+	s.Click(50, rowY(2))
+	shiftHeld = false
+	if !reflect.DeepEqual(tb.Selected(), []int{0, 1, 2}) {
+		t.Fatal(tb.Selected())
+	}
+	s.Click(50, rowY(0))
+	s.Key(scDown)
+	s.Key(scDown, "shift")
+	if !reflect.DeepEqual(tb.Selected(), []int{1, 2}) {
+		t.Fatalf("shift-down %v", tb.Selected())
+	}
+	s.Key(scEnd)
+	if !reflect.DeepEqual(tb.Selected(), []int{3}) || tb.Cursor() != 3 {
+		t.Fatal(tb.Selected())
+	}
+	s.Key(scA, "ctrl")
+	if len(tb.Selected()) != 4 {
+		t.Fatal(tb.Selected())
+	}
+	s.Key(scEscape)
+	if len(tb.Selected()) != 0 {
+		t.Fatal(tb.Selected())
+	}
+}
+
+func TestTableOpenAndText(t *testing.T) {
+	s, tb := newTblSim(t)
+	opened := -1
+	tb.OnOpen = func(r int) { opened = r }
+	s.Click(50, rowY(2))
+	s.Key(scReturn)
+	if opened != 2 {
+		t.Fatal(opened)
+	}
+	tb.Select(0, 3)
+	if got, want := tb.TSV(), "carol\t1,200\tx\ndave\tn/a\tw\n"; got != want {
+		t.Fatalf("%q", got)
+	}
+	if got, want := tb.CSV(), "carol,\"1,200\",x\ndave,n/a,w\n"; got != want {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestTableColumns(t *testing.T) {
+	s, tb := newTblSim(t)
+	// resize: drag the right edge of Name (x=100) by +50
+	s.Move(100, 13)
+	s.send(Event{Kind: EventMouseDown, X: 100, Y: 13, Button: 1, Clicks: 1})
+	s.send(Event{Kind: EventMouseMove, X: 150, Y: 13})
+	s.send(Event{Kind: EventMouseUp, X: 150, Y: 13, Button: 1})
+	if w := tb.Columns[0].Width; w != 150 {
+		t.Fatalf("width %d", w)
+	}
+	if c, _ := tb.SortState(); c != -1 {
+		t.Fatal("resize sorted")
+	}
+	// reorder: drag Tag (x 250..350) to the left of Name
+	s.Move(300, 13)
+	s.send(Event{Kind: EventMouseDown, X: 300, Y: 13, Button: 1, Clicks: 1})
+	s.send(Event{Kind: EventMouseMove, X: 200, Y: 13})
+	s.send(Event{Kind: EventMouseMove, X: 5, Y: 13})
+	s.send(Event{Kind: EventMouseUp, X: 5, Y: 13, Button: 1})
+	if got := tb.ColumnOrder(); !reflect.DeepEqual(got, []int{2, 0, 1}) {
+		t.Fatalf("order %v", got)
+	}
+	if c, _ := tb.SortState(); c != -1 {
+		t.Fatal("reorder sorted")
+	}
+	tb.SetColumnOrder([]int{0, 1, 2})
+	tb.SetColumnOrder([]int{0, 0, 2}) // invalid: ignored
+	if got := tb.ColumnOrder(); !reflect.DeepEqual(got, []int{0, 1, 2}) {
+		t.Fatalf("order %v", got)
+	}
+	// hide via the header menu
+	s.send(Event{Kind: EventMouseDown, X: 50, Y: 13, Button: 3})
+	if s.App().popup == nil {
+		t.Fatal("no column menu")
+	}
+	if err := s.ClickText("Size"); err != nil {
+		t.Fatal(err)
+	}
+	if !tb.Columns[1].Hidden {
+		t.Fatal("not hidden")
+	}
+	if got, want := tb.TSV(), ""; got != want {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestTableWheel(t *testing.T) {
+	n := 100
+	tb := &Table{
+		Columns: []Column{{Title: "N"}},
+		Len:     func() int { return n },
+		Cell:    func(r, c int) string { return "row" },
+	}
+	s := NewSim(Config{Root: tblView{tb}}, 400, 200)
+	s.send(Event{Kind: EventWheel, X: 50, Y: 100, Wheel: -1})
+	if tb.top != 3 {
+		t.Fatalf("top %d", tb.top)
+	}
+	s.send(Event{Kind: EventWheel, X: 50, Y: 100, Wheel: 5})
+	if tb.top != 0 {
+		t.Fatalf("top %d", tb.top)
+	}
+	s.Click(50, rowY(0))
+	s.Key(scEnd)
+	if tb.Cursor() != 99 || tb.top != 100-tb.pageRows() {
+		t.Fatalf("cursor %d top %d", tb.Cursor(), tb.top)
+	}
+	n = 10 // shrinking data is noticed on the next frame
+	s.Frame()
+	if tb.Shown() != 10 || tb.Cursor() != -1 {
+		t.Fatalf("shown %d cursor %d", tb.Shown(), tb.Cursor())
+	}
+}
