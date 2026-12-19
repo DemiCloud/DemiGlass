@@ -24,6 +24,10 @@ type shell struct {
 	page   int // 0 form, 1 table, 2 tabs
 	tabs   ui.Tabs
 	combo  ui.Combo
+	radio  ui.Radio
+	slider ui.Slider
+	prog   ui.Progress
+	list   ui.List
 	bar    ui.StatusBar
 	status string
 	tbl    ui.Table
@@ -58,6 +62,25 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 		}},
 	}
 	s.bar.Draw(c, ui.Rect{X: r.X, Y: r.Y + r.H - h, W: r.W, H: h})
+}
+
+// drawControls shows Radio, Slider, Progress and List on the Settings tab.
+func (s *shell) drawControls(c *ui.Canvas, r ui.Rect) {
+	if s.radio.Items == nil {
+		s.radio = ui.Radio{Items: []string{"Fast", "Balanced", "Thorough"}, Selected: 1}
+		s.slider = ui.Slider{Max: 100, Step: 5, Value: 40}
+		s.list = ui.List{Selected: -1}
+		for i := 1; i <= 40; i++ {
+			s.list.Items = append(s.list.Items, fmt.Sprintf("Item %d", i))
+		}
+	}
+	x, y := r.X+c.Px(16), r.Y+c.Px(16)
+	y += s.radio.Draw(c, x, y, c.Px(200)) + c.Px(16)
+	y += s.slider.Draw(c, x, y, c.Px(260)) + c.Px(16)
+	s.prog.Value, s.prog.Label = s.slider.Value/100, fmt.Sprintf("%.0f%%", s.slider.Value)
+	s.prog.Draw(c, x, y, c.Px(260))
+	s.list.Draw(c, ui.Rect{X: x + c.Px(300), Y: r.Y + c.Px(16), W: c.Px(200), H: c.Px(220)})
+	s.status = fmt.Sprintf("%s, level %.0f", s.radio.Items[s.radio.Selected], s.slider.Value)
 }
 
 func (s *shell) drawPage(c *ui.Canvas, r ui.Rect) {
@@ -97,6 +120,10 @@ func (s *shell) drawPage(c *ui.Canvas, r ui.Rect) {
 		if s.tabs.Selected == 1 {
 			s.drawTable(c, body)
 			s.status = (fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
+			return
+		}
+		if s.tabs.Selected == 3 {
+			s.drawControls(c, body)
 			return
 		}
 		c.Text("Page: "+s.tabs.Titles[s.tabs.Selected], body.X+c.Px(16), body.Y+c.Px(16), 13, false, t.Text)
@@ -178,6 +205,9 @@ func (s *shell) Event(e ui.Event) bool {
 		return true
 	}
 	if s.page == 2 && s.tabs.Event(e) {
+		return true
+	}
+	if s.page == 2 && s.tabs.Selected == 3 && (s.radio.Event(e) || s.slider.Event(e) || s.list.Event(e)) {
 		return true
 	}
 	if s.page == 2 && s.tabs.Selected == 1 && s.tbl.Event(e) {
