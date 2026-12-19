@@ -53,7 +53,7 @@ func (v dateView) Event(e Event) bool     { return v.dp.Event(e) }
 
 func newDateSim(v time.Time) (*Sim, *DatePicker, *[]time.Time) {
 	var got []time.Time
-	dp := &DatePicker{Value: v, Placeholder: "Pick a date", OnChange: func(t time.Time) { got = append(got, t) }}
+	dp := &DatePicker{Value: v, OnChange: func(t time.Time) { got = append(got, t) }}
 	return NewSim(Config{Root: dateView{dp}}, 300, 400), dp, &got
 }
 
@@ -62,7 +62,7 @@ func TestDatePickerPickWithMouse(t *testing.T) {
 	if !s.Has("2024-02-15") {
 		t.Fatal("value not shown")
 	}
-	s.Click(40, 20)
+	s.Click(dateArrowX, 20)
 	if !dp.isOpen() || !s.Has("February 2024") {
 		t.Fatalf("click did not open the calendar: %s", s.Dump())
 	}
@@ -80,7 +80,7 @@ func TestDatePickerPickWithMouse(t *testing.T) {
 
 func TestDatePickerMonthButtons(t *testing.T) {
 	s, dp, _ := newDateSim(day(2024, 2, 15))
-	s.Click(40, 20)
+	s.Click(dateArrowX, 20)
 	s.ClickText("›")
 	if !s.Has("March 2024") || !dp.isOpen() {
 		t.Fatalf("next month: %s", s.Dump())
@@ -102,7 +102,7 @@ func TestDatePickerKeys(t *testing.T) {
 	if dp.isOpen() {
 		t.Fatal("keys work before the box has focus")
 	}
-	s.Click(40, 20)
+	s.Click(dateArrowX, 20)
 	s.Key(scEscape)
 	if s.App().popup != nil || len(*got) != 0 {
 		t.Fatal("escape should close without picking")
@@ -133,17 +133,17 @@ func TestDatePickerKeys(t *testing.T) {
 		t.Fatalf("walk back: %v", dp.Value)
 	}
 	s.Key(scDelete)
-	if !dp.Value.IsZero() || !s.Has("Pick a date") || len(*got) != 3 || !(*got)[2].IsZero() {
+	if !dp.Value.IsZero() || !s.Has("YYYY-MM-DD") || len(*got) != 3 || !(*got)[2].IsZero() {
 		t.Fatalf("delete: %v %v", dp.Value, *got)
 	}
 }
 
 func TestDatePickerOpensOnTodayWithoutValue(t *testing.T) {
 	s, dp, _ := newDateSim(time.Time{})
-	if !s.Has("Pick a date") {
+	if !s.Has("YYYY-MM-DD") {
 		t.Fatal("placeholder not shown")
 	}
-	s.Click(40, 20)
+	s.Click(dateArrowX, 20)
 	if want := s.App().now().Format("January 2006"); !s.Has(want) {
 		t.Fatalf("calendar should show %q: %s", want, s.Dump())
 	}
@@ -156,7 +156,7 @@ func TestDatePickerOpensOnTodayWithoutValue(t *testing.T) {
 func TestDatePickerDisabled(t *testing.T) {
 	s, dp, _ := newDateSim(day(2024, 2, 15))
 	dp.Disabled = true
-	s.Click(40, 20)
+	s.Click(dateArrowX, 20)
 	if s.App().popup != nil {
 		t.Fatal("a disabled box opened")
 	}
@@ -166,7 +166,7 @@ func TestDatePickerLightTheme(t *testing.T) {
 	lt := LightTheme()
 	dp := &DatePicker{Value: day(2024, 2, 15)}
 	s := NewSim(Config{Root: dateView{dp}, Theme: &lt}, 300, 400)
-	s.Click(40, 20)
+	s.Click(dateArrowX, 20)
 	if !s.Has("February 2024") {
 		t.Fatal("calendar not shown in the light theme")
 	}

@@ -210,6 +210,8 @@ type Field struct {
 	ReadOnly    bool // can be selected and copied, not typed in
 	Disabled    bool // greyed out: no focus, no input
 	selection
+	hist history // undo and redo
+	tx   int32   // where the text starts, as last drawn
 }
 
 // pos is a caret position: a line and a byte offset in it. A field has
@@ -310,7 +312,33 @@ func (f *Field) insert(s string) {
 
 // key handles an editing key, reporting whether it was one.
 func (f *Field) key(sc int32, ctrl bool) bool {
-	if f.Disabled || f.ReadOnly && (sc == scBackspace || sc == scDelete || sc == scV && ctrl) {
+	if f.Disabled {
+		return false
+	}
+	if f.ReadOnly {
+		return f.keyRaw(sc, ctrl)
+	}
+	if u, r := undoKey(sc, ctrl); u || r {
+		f.undoRedo(r)
+		return true
+	}
+	kind := -1
+	switch {
+	case sc == scBackspace || sc == scDelete:
+		kind = editDelete
+	case ctrl && (sc == scX || sc == scV):
+		kind = editOther
+	}
+	if kind < 0 {
+		return f.keyRaw(sc, ctrl)
+	}
+	ok := false
+	f.edit(kind, "", func() { ok = f.keyRaw(sc, ctrl) })
+	return ok
+}
+
+func (f *Field) keyRaw(sc int32, ctrl bool) bool {
+	if f.ReadOnly && (sc == scBackspace || sc == scDelete || sc == scV && ctrl) {
 		return false
 	}
 	changed := false
@@ -420,6 +448,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 	inner := w - a.px(24)
 	a.pushClip(x+a.px(8), y, w-a.px(16), h)
 	defer a.popClip()
+	f.tx = x + a.px(12)
 	if f.Text == "" {
 		a.text(a.ellipsize(f.Placeholder, inner, 13, false), x+a.px(12), ty, 13, false, a.theme.Faint)
 		if focused {
@@ -433,6 +462,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 			shift = max(0, cx-inner)
 		}
 		tx := x + a.px(12) - shift
+		f.tx = tx
 		if lo, hi := f.span(); focused && lo != hi {
 			x0 := a.textWidth(f.Text[:lo], 13, false)
 			a.fill(tx+x0, ty, a.textWidth(f.Text[:hi], 13, false)-x0, lh, a.theme.Selection)
@@ -446,22 +476,77 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 		return
 	}
 	a.stop(Rect{X: x, Y: y, W: w, H: h}, nil, f)
-	a.clipHit(x, y, w, h, func(bool) {
+	a.clipHit(x, y, w, h, func(double bool) {
+		if a.rightClicking {
+			f.rightClickAt(a)
+			return
+		}
 		a.focus, a.focusArea = f, nil
-		f.on = false
-		// The caret goes where the click was.
-		rel := a.mx - (x + a.px(12))
-		if focused {
-			rel += max(0, a.textWidth(f.Text[:f.cur], 13, false)-inner)
+		// The caret goes where the click was; dragging selects, a double
+		// click takes the word.
+		f.begin(pos{0, f.cur})
+		f.cur = f.colAt(a, a.mx)
+		if !shiftHeld {
+			f.anchor = pos{0, f.cur}
 		}
-		f.cur = len(f.Text)
-		for i := range f.Text {
-			if a.textWidth(f.Text[:i], 13, false) >= rel {
-				f.cur = i
-				break
-			}
+		if double && f.Text != "" {
+			lo, hi := wordAt(f.Text, f.cur)
+			f.anchor, f.cur, f.on = pos{0, lo}, hi, lo != hi
 		}
+		a.dragFld = f
 	})
+}
+
+// colAt is the byte offset of the character boundary nearest x.
+func (f *Field) colAt(a *App, x int32) int {
+	rel := x - f.tx
+	best, bestD := len(f.Text), absW(a.textWidth(f.Text, 13, false)-rel)
+	for i := range f.Text {
+		if d := absW(a.textWidth(f.Text[:i], 13, false) - rel); d < bestD {
+			best, bestD = i, d
+		}
+	}
+	return best
+}
+
+func absW(v int32) int32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// wordAt is the byte range of the run of non-space characters around byte
+// offset i of s.
+func wordAt(s string, i int) (lo, hi int) {
+	lo, hi = i, i
+	for lo > 0 {
+		r, n := utf8.DecodeLastRuneInString(s[:lo])
+		if unicode.IsSpace(r) {
+			break
+		}
+		lo -= n
+	}
+	for hi < len(s) {
+		r, n := utf8.DecodeRuneInString(s[hi:])
+		if unicode.IsSpace(r) {
+			break
+		}
+		hi += n
+	}
+	return lo, hi
+}
+
+// dragSel extends a mouse selection in progress to the mouse.
+func (a *App) dragSel() {
+	if f := a.dragFld; f != nil {
+		f.cur = f.colAt(a, a.mx)
+		f.on = f.cur != f.anchor.col
+	}
+	if t := a.dragArea; t != nil {
+		t.row, t.col = t.at(a.mx, a.my)
+		t.on = pos{t.row, t.col} != t.anchor
+	}
 }
 
 func (a *App) blur() {
@@ -790,6 +875,8 @@ const (
 	scR         = 21
 	scV         = 25
 	scX         = 27
+	scY         = 28
+	scZ         = 29
 	sc1         = 30
 	sc2         = 31
 	sc3         = 32

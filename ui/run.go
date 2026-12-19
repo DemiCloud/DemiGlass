@@ -528,10 +528,10 @@ func (a *App) event(e Event) {
 		}
 		if f := a.focus; f != nil {
 			if !f.ReadOnly && !f.Disabled {
-				f.insert(s)
+				f.typed(s)
 			}
 		} else if t := a.focusArea; t != nil && !t.ReadOnly && !t.Disabled {
-			t.insert(s)
+			t.typed(s)
 		}
 	case EventDropFile:
 		a.give(Event{Kind: EventDropFile, Text: e.Text})
@@ -569,9 +569,11 @@ func (a *App) event(e Event) {
 	case EventMouseMove:
 		a.mx, a.my = int32(float64(e.X)*a.ratio), int32(float64(e.Y)*a.ratio)
 		a.selDrag()
+		a.dragSel()
 		a.give(Event{Kind: EventMouseMove, X: a.mx, Y: a.my})
 	case EventMouseUp:
 		a.tsel.drag = false
+		a.dragFld, a.dragArea = nil, nil
 		a.give(Event{Kind: EventMouseUp, X: a.mx, Y: a.my, Button: e.Button})
 	case EventMouseDown:
 		a.mx, a.my = int32(float64(e.X)*a.ratio), int32(float64(e.Y)*a.ratio)

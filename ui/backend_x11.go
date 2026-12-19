@@ -414,6 +414,8 @@ func (b *x11Backend) setCursor(c Cursor) {
 		glyph = 108 // XC_sb_h_double_arrow
 	case CursorResizeV:
 		glyph = 116 // XC_sb_v_double_arrow
+	case CursorHand:
+		glyph = 60 // XC_hand2
 	}
 	cur, ok := b.cursors[glyph]
 	if !ok {
