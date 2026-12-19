@@ -409,8 +409,11 @@ func (b *x11Backend) setTitle(s string) {
 // setCursor picks a glyph from the server's standard "cursor" font.
 func (b *x11Backend) setCursor(c Cursor) {
 	glyph := uint16(68) // XC_left_ptr
-	if c == CursorResizeH {
+	switch c {
+	case CursorResizeH:
 		glyph = 108 // XC_sb_h_double_arrow
+	case CursorResizeV:
+		glyph = 116 // XC_sb_v_double_arrow
 	}
 	cur, ok := b.cursors[glyph]
 	if !ok {
