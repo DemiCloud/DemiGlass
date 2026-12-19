@@ -1,0 +1,161 @@
+package ui
+
+// modalEntry is a modal View and the focus to give back when it closes.
+type modalEntry struct {
+	view      View
+	focus     *Field
+	focusArea *TextArea
+}
+
+// PushModal shows v over the window, full size, on a dimmed backdrop. Only
+// the top modal takes input; Esc closes it unless it handles Esc itself. If
+// v has a Closed() method, it is called when the modal closes. Call it from
+// the loop (an event, a click or a Post func).
+func (a *App) PushModal(v View) {
+	a.modals = append(a.modals, modalEntry{v, a.focus, a.focusArea})
+	a.focus, a.focusArea, a.popup = nil, nil, nil
+	a.dirty = true
+}
+
+// PopModal closes the top modal and gives the focus back.
+func (a *App) PopModal() {
+	n := len(a.modals)
+	if n == 0 {
+		return
+	}
+	m := a.modals[n-1]
+	a.modals = a.modals[:n-1]
+	a.focus, a.focusArea, a.popup = m.focus, m.focusArea, nil
+	if c, ok := m.view.(interface{ Closed() }); ok {
+		c.Closed()
+	}
+	a.dirty = true
+}
+
+// DialogButton is a button of a Dialog.
+type DialogButton struct {
+	Label   string
+	Do      func() // may be nil
+	Default bool   // Enter presses it; drawn in the accent colour
+	Cancel  bool   // Esc presses it
+	Keep    bool   // the dialog stays open after Do
+}
+
+// Dialog is a modal View: a title, a body and a row of buttons, those in
+// Left at the left edge and those in Right at the right.
+type Dialog struct {
+	Title       string
+	Body        View // may be nil
+	BodySize    Size // logical pixels; 360 x 120 if zero
+	Left, Right []DialogButton
+
+	a *App
+}
+
+// Open shows the dialog as a modal.
+func (d *Dialog) Open(a *App) {
+	d.a = a
+	a.PushModal(d)
+}
+
+// Close closes the dialog, if it is the top modal.
+func (d *Dialog) Close() {
+	if d.a != nil && len(d.a.modals) > 0 && d.a.modals[len(d.a.modals)-1].view == View(d) {
+		d.a.PopModal()
+	}
+}
+
+func (d *Dialog) press(b DialogButton) {
+	if b.Do != nil {
+		b.Do()
+	}
+	if !b.Keep {
+		d.Close()
+	}
+}
+
+func (d *Dialog) find(f func(DialogButton) bool) (DialogButton, bool) {
+	for _, g := range [][]DialogButton{d.Right, d.Left} {
+		for _, b := range g {
+			if f(b) {
+				return b, true
+			}
+		}
+	}
+	return DialogButton{}, false
+}
+
+// Draw implements View; r is the whole window.
+func (d *Dialog) Draw(c *Canvas, r Rect) {
+	a := c.a
+	bs := d.BodySize
+	if bs.W == 0 || bs.H == 0 {
+		bs = Size{360, 120}
+	}
+	pad, gap := a.px(16), a.px(8)
+	bh := a.px(a.theme.ControlH)
+	title := a.px(40)
+	bw := func(g []DialogButton) (w int32) {
+		for _, b := range g {
+			w += a.buttonW(b.Label) + gap
+		}
+		return
+	}
+	w := max(a.px(float64(bs.W))+2*pad, bw(d.Left)+bw(d.Right)+2*pad)
+	w = min(w, r.W-2*gap)
+	h := title + a.px(float64(bs.H)) + pad + bh + pad
+	h = min(h, r.H-2*gap)
+	p := Rect{r.X + (r.W-w)/2, r.Y + (r.H-h)/2, w, h}
+	a.round(p.X-a.px(1), p.Y-a.px(1), p.W+a.px(2), p.H+a.px(2), a.px(10), a.theme.Line)
+	a.round(p.X, p.Y, p.W, p.H, a.px(10), a.theme.Popup)
+	a.clipHit(p.X, p.Y, p.W, p.H, func(bool) {}) // a click on the panel is not on the backdrop
+	a.text(d.Title, p.X+pad, p.Y+(title-a.lineHeight(14, true))/2+a.px(2), 14, true, a.theme.Text)
+	if d.Body != nil {
+		br := Rect{p.X + pad, p.Y + title, p.W - 2*pad, p.H - title - bh - 2*pad}
+		c.PushClip(br)
+		d.Body.Draw(c, br)
+		c.PopClip()
+	}
+	y := p.Y + p.H - pad - bh
+	x := p.X + pad
+	for _, b := range d.Left {
+		x += a.button(b.Label, x, y, boolStyle(b.Default), func() { d.press(b) }) + gap
+	}
+	x = p.X + p.W - pad - bw(d.Right) + gap
+	for _, b := range d.Right {
+		x += a.button(b.Label, x, y, boolStyle(b.Default), func() { d.press(b) }) + gap
+	}
+}
+
+func boolStyle(def bool) int {
+	if def {
+		return btnAccent
+	}
+	return 0
+}
+
+// Event implements View: the body first, then Enter for the default button
+// and Esc for the cancel button (or just closing).
+func (d *Dialog) Event(e Event) bool {
+	if d.Body != nil && d.Body.Event(e) {
+		return true
+	}
+	if e.Kind != EventKey {
+		return false
+	}
+	switch e.Key {
+	case KeyReturn, scKPEnter:
+		if b, ok := d.find(func(b DialogButton) bool { return b.Default }); ok {
+			d.press(b)
+			return true
+		}
+	case KeyEscape:
+		b, ok := d.find(func(b DialogButton) bool { return b.Cancel })
+		if !ok {
+			b = DialogButton{}
+		}
+		d.press(b)
+		return true
+	}
+	return false
+}

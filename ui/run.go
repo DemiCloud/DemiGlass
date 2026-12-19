@@ -1,0 +1,489 @@
+package ui
+
+import (
+	"errors"
+	"image"
+	"image/color"
+	"runtime"
+	"sync"
+	"time"
+
+	"golang.org/x/image/font"
+)
+
+// Config describes the window.
+type Config struct {
+	Title string
+	Size  Size   // logical pixels; zero is 900x680
+	Theme *Theme // nil is DefaultTheme
+	SDL   string // the SDL2 library; empty is the system's
+
+	// Root is one View owning the whole window: no pages, toolbar or
+	// status bar (Say and Status then show nothing). AddPage is not needed.
+	Root       View
+	Borderless bool                 // no title bar or frame: draw your own and set HitTest
+	HitTest    func(x, y int32) int // a borderless window's regions at x, y in pixels: HitDrag, HitResize*; nil is HitNormal
+	Icon       image.Image
+	MinSize    Size // logical pixels; zero is half of Size
+	Hidden     bool // stay hidden until App.Show
+	Maximized  bool // start maximized
+}
+
+// Results for Config.HitTest.
+const (
+	HitNormal = iota
+	HitDrag   // moves the window
+	HitResizeTopLeft
+	HitResizeTop
+	HitResizeTopRight
+	HitResizeRight
+	HitResizeBottomRight
+	HitResizeBottom
+	HitResizeBottomLeft
+	HitResizeLeft
+)
+
+// Event is input handed to a View.
+type Event struct {
+	Kind        EventKind
+	X, Y        int32 // pointer, pixels
+	Button      uint8 // mouse button, 1 is left
+	Clicks      uint8
+	Key         int32 // SDL scancode, EventKey only
+	Ctrl, Shift bool
+	Alt, Repeat bool   // EventKey, EventKeyUp
+	Text        string // EventText; the file's path for EventDropFile
+	Wheel       int32  // EventWheel
+}
+
+// EventKind is what an Event is.
+type EventKind int
+
+const (
+	EventKey EventKind = iota
+	EventText
+	EventWheel
+	EventMouseDown
+	EventMouseUp
+	EventMouseMove
+	EventKeyUp
+	EventDropFile // a file dropped on the window: Text is its path
+)
+
+// Scancodes for Event.Key.
+const (
+	KeyReturn    = scReturn
+	KeyEscape    = scEscape
+	KeyBackspace = scBackspace
+	KeyTab       = scTab
+	KeyF5        = scF5
+	KeyF10       = scF10
+	KeyLAlt      = scLAlt
+	KeyRAlt      = scRAlt
+	KeyDelete    = scDelete
+	KeyHome      = scHome
+	KeyEnd       = scEnd
+	KeyPageUp    = scPageUp
+	KeyPageDown  = scPageDown
+	KeyRight     = scRight
+	KeyLeft      = scLeft
+	KeyDown      = scDown
+	KeyUp        = scUp
+)
+
+const (
+	toolbarH = 44
+	statusH  = 28
+)
+
+type pageEntry struct {
+	name string
+	view View
+}
+
+const (
+	scF10  = 67
+	scLAlt = 226
+	scRAlt = 230
+)
+
+// New returns an app; Run opens its window.
+func New(cfg Config) *App {
+	if cfg.Size.W <= 0 || cfg.Size.H <= 0 {
+		cfg.Size = Size{900, 680}
+	}
+	a := &App{cfg: cfg, theme: DefaultTheme(), dirty: true, ratio: 1}
+	if cfg.Theme != nil {
+		a.theme = *cfg.Theme
+	}
+	return a
+}
+
+// AddPage adds a tab showing v. Call it before Run.
+func (a *App) AddPage(name string, v View) { a.pages = append(a.pages, pageEntry{name, v}) }
+
+// SetTheme changes the theme; call it on the UI goroutine (see Post).
+func (a *App) SetTheme(t Theme) { a.theme, a.dirty = t, true }
+
+// Post runs fn on the UI goroutine and wakes the loop. Safe from any
+// goroutine.
+func (a *App) Post(fn func()) {
+	a.postMu.Lock()
+	a.posts = append(a.posts, fn)
+	a.postMu.Unlock()
+	if a.drv != nil {
+		a.drv.wake()
+	}
+}
+
+// Quit ends Run. Safe from any goroutine.
+func (a *App) Quit() { a.Post(func() { a.quit = true }) }
+
+// Invalidate asks for a new frame. Safe from any goroutine.
+func (a *App) Invalidate() { a.Post(func() {}) }
+
+// Every runs fn on the UI goroutine every d, until stop is called.
+// Safe from any goroutine; it draws a frame after each call.
+func (a *App) Every(d time.Duration, fn func()) (stop func()) {
+	t, done := time.NewTicker(d), make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-t.C:
+				a.Post(fn)
+			case <-done:
+				t.Stop()
+				return
+			}
+		}
+	}()
+	var once sync.Once
+	return func() { once.Do(func() { close(done) }) }
+}
+
+// Show shows a window started Hidden, and raises it. Safe from any goroutine.
+func (a *App) Show() {
+	a.Post(func() {
+		if a.drv != nil {
+			a.drv.show()
+			a.drv.raise()
+		}
+	})
+}
+
+// Raise brings the window to the front, restoring it if minimized. Safe
+// from any goroutine.
+func (a *App) Raise() {
+	a.Post(func() {
+		if a.drv != nil {
+			a.drv.raise()
+		}
+	})
+}
+
+// Window state; call these on the UI goroutine (see Post).
+
+// SetTitle sets the window's title.
+func (a *App) SetTitle(s string) {
+	a.cfg.Title = s
+	if a.drv != nil {
+		a.drv.setTitle(s)
+	}
+}
+
+// Maximized reports whether the window is maximized.
+func (a *App) Maximized() bool {
+	return a.drv != nil && a.drv.maximized()
+}
+
+// Maximize maximizes the window.
+func (a *App) Maximize() {
+	if a.drv != nil {
+		a.drv.maximize()
+	}
+}
+
+// Restore undoes Maximize or Minimize.
+func (a *App) Restore() {
+	if a.drv != nil {
+		a.drv.restore()
+	}
+}
+
+// Minimize minimizes the window.
+func (a *App) Minimize() {
+	if a.drv != nil {
+		a.drv.minimize()
+	}
+}
+
+// WindowHandle is the window's native handle (its HWND on Windows), or 0.
+func (a *App) WindowHandle() uintptr {
+	if a.drv == nil {
+		return 0
+	}
+	return a.drv.windowHandle()
+}
+
+// Scale is device pixels per logical pixel: the display's DPI on Windows,
+// the renderer's high-DPI ratio elsewhere.
+func (a *App) Scale() float64 { return a.scale }
+
+// Clipboard is the clipboard's text. Call it after Run has started.
+func (a *App) Clipboard() string { return getClipboard() }
+
+// SetClipboard puts s on the clipboard. Call it after Run has started.
+func (a *App) SetClipboard(s string) { clipboard(s) }
+
+// Run opens the window and blocks until it is closed.
+func (a *App) Run() error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if len(a.pages) == 0 && a.cfg.Root == nil {
+		return errors.New("ui: no pages")
+	}
+	ms := a.cfg.MinSize
+	if ms.W <= 0 || ms.H <= 0 {
+		ms = Size{a.cfg.Size.W / 2, a.cfg.Size.H / 2}
+	}
+	b := newBackend(a.cfg.SDL)
+	opts := windowOpts{
+		title: a.cfg.Title, size: a.cfg.Size, minSize: ms,
+		borderless: a.cfg.Borderless, maximized: a.cfg.Maximized, icon: a.cfg.Icon,
+		dark: luminance(a.theme.Background) < 0.5,
+		frame: func() {
+			if a.drv != nil && !a.quit {
+				a.measure()
+				a.draw()
+			}
+		},
+	}
+	if f := a.cfg.HitTest; f != nil {
+		opts.hitTest = func(x, y int32) int { return f(int32(float64(x)*a.ratio), int32(float64(y)*a.ratio)) }
+	}
+	if err := b.open(opts); err != nil {
+		return err
+	}
+	defer b.close()
+	a.drv, a.pnt, sys = b, b, b
+	a.dirty = true
+	a.faces = map[faceKey]font.Face{}
+	a.texts = map[textKey]*texture{}
+	a.icons = map[string]*texture{}
+	a.selText = map[string][]string{}
+	a.selSeps = map[string][]string{}
+	a.makeCircle()
+	a.measure()
+	a.draw()
+	if !a.cfg.Hidden {
+		b.show()
+	}
+	b.startTextInput()
+	a.drain()
+
+	for !a.quit {
+		b.wait(100*time.Millisecond, a.event)
+		a.drain()
+		if a.message != "" && !a.msgErr && time.Since(a.msgAt) > 6*time.Second {
+			a.message, a.dirty = "", true
+		}
+		if a.dirty {
+			a.draw()
+		}
+	}
+	return nil
+}
+
+// luminance is c's relative brightness, 0 to 1.
+func luminance(c RGBA) float64 {
+	return (0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)) / 255
+}
+
+// drain runs the posted functions.
+func (a *App) drain() {
+	a.postMu.Lock()
+	fns := a.posts
+	a.posts = nil
+	a.postMu.Unlock()
+	for _, fn := range fns {
+		fn()
+		a.dirty = true
+	}
+}
+
+func (a *App) measure() {
+	ww, _, pw, ph, dpi := a.drv.size()
+	a.w, a.h = pw, ph
+	ratio := 1.0
+	if ww > 0 {
+		ratio = float64(a.w) / float64(ww)
+	}
+	scale := ratio * dpi
+	a.ratio = ratio
+	if scale != a.scale {
+		a.scale = scale
+		a.clearCaches()
+	}
+}
+
+// view is the View input goes to: the top modal, else the root or page.
+func (a *App) view() View {
+	if n := len(a.modals); n > 0 {
+		return a.modals[n-1].view
+	}
+	if a.cfg.Root != nil {
+		return a.cfg.Root
+	}
+	return a.pages[a.page].view
+}
+
+// give offers e to the current page; true if it handled it.
+func (a *App) give(e Event) bool { return a.view().Event(e) }
+
+func (a *App) event(e Event) {
+	a.dirty = true
+	switch e.Kind {
+	case eventQuit:
+		a.quit = true
+	case eventResize:
+		a.measure()
+	case EventText:
+		s := e.Text
+		if a.give(Event{Kind: EventText, Text: s}) || a.popup != nil {
+			break
+		}
+		if f := a.focus; f != nil {
+			if !f.ReadOnly && !f.Disabled {
+				f.insert(s)
+			}
+		} else if t := a.focusArea; t != nil && !t.ReadOnly && !t.Disabled {
+			t.insert(s)
+		}
+	case EventDropFile:
+		a.give(Event{Kind: EventDropFile, Text: e.Text})
+	case EventKeyUp:
+		a.give(Event{Kind: EventKeyUp, Key: e.Key, Alt: e.Alt})
+	case EventKey:
+		sc, ctrl := e.Key, e.Ctrl
+		shiftHeld = e.Shift
+		ev := Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shiftHeld, Alt: e.Alt, Repeat: e.Repeat}
+		switch {
+		case a.popup != nil:
+			a.popupKey(sc)
+		case ctrl && sc == scQ:
+			a.quit = true
+		case ctrl && sc == scC && a.tsel.active:
+			a.copyText(a.selected_())
+		case a.give(ev):
+		case sc == scEscape && len(a.modals) > 0:
+			a.PopModal()
+		case a.focus != nil:
+			a.focus.key(sc, ctrl)
+		case a.focusArea != nil:
+			a.focusArea.key(sc, ctrl, 10)
+		}
+	case EventWheel:
+		a.give(Event{Kind: EventWheel, X: a.mx, Y: a.my, Wheel: e.Wheel})
+	case EventMouseMove:
+		a.mx, a.my = int32(float64(e.X)*a.ratio), int32(float64(e.Y)*a.ratio)
+		a.selDrag()
+		a.give(Event{Kind: EventMouseMove, X: a.mx, Y: a.my})
+	case EventMouseUp:
+		a.tsel.drag = false
+		a.give(Event{Kind: EventMouseUp, X: a.mx, Y: a.my, Button: e.Button})
+	case EventMouseDown:
+		a.mx, a.my = int32(float64(e.X)*a.ratio), int32(float64(e.Y)*a.ratio)
+		v := a.view() // a click may close a modal: it still gets the press
+		switch e.Button {
+		case 1:
+			if h := a.selAt(); h != nil && a.popup == nil {
+				a.selStart(h, e.Clicks)
+				break
+			}
+			if a.popup == nil {
+				a.tsel.active = false
+			}
+			a.click(e.Clicks >= 2)
+		case 3:
+			if h := a.selAt(); h != nil && a.popup == nil {
+				a.selMenu(h)
+				break
+			}
+			a.rightClick()
+		}
+		v.Event(Event{Kind: EventMouseDown, X: a.mx, Y: a.my, Button: e.Button, Clicks: e.Clicks})
+	}
+}
+
+func (a *App) draw() {
+	a.render()
+	a.pnt.present()
+	if a.frame%300 == 0 {
+		a.evict()
+	}
+}
+
+func (a *App) render() {
+	a.frame++
+	a.dirty = false
+	a.hits = a.hits[:0]
+	a.selHits = a.selHits[:0]
+	a.areaUnderMouse = nil
+	clear(a.selText)
+	clear(a.selSeps)
+	a.layer = layerPage
+	a.pnt.clear(color.NRGBA(a.theme.Background))
+
+	if a.cfg.Root != nil {
+		a.cfg.Root.Draw(&Canvas{a}, Rect{0, 0, a.w, a.h})
+	} else {
+		// Toolbar: the pages as tabs.
+		a.fill(0, 0, a.w, a.px(toolbarH), a.theme.Toolbar)
+		x := a.px(12)
+		for i, pg := range a.pages {
+			style := btnNormal
+			if int(a.page) == i {
+				style = btnOn
+			}
+			i := page(i)
+			x += a.button(pg.name, x, a.px(8), style, func() { a.page = i }) + a.px(6)
+		}
+
+		top := a.px(toolbarH)
+		h := a.h - top - a.px(statusH)
+		a.pushClip(0, top, a.w, h)
+		a.pages[a.page].view.Draw(&Canvas{a}, Rect{0, top, a.w, h})
+		a.popClip()
+
+		// Status bar: the message, else this frame's Status.
+		sy := a.h - a.px(statusH)
+		a.fill(0, sy, a.w, a.px(statusH), a.theme.Toolbar)
+		col, msg := a.theme.Muted, a.message
+		if a.msgErr {
+			col = a.theme.Error
+		}
+		if msg == "" {
+			msg = a.status
+		}
+		a.text(msg, a.px(12), sy+a.px(6), 13, false, col)
+	}
+	a.status = ""
+
+	// Modals over a dim backdrop; only the top one takes input.
+	dim := a.theme.Backdrop
+	if dim.A == 0 {
+		dim = RGBA{0, 0, 0, 140}
+	}
+	for i, m := range a.modals {
+		a.layer = layerPage
+		if i == len(a.modals)-1 {
+			a.layer = layerModal
+		}
+		a.fill(0, 0, a.w, a.h, dim)
+		m.view.Draw(&Canvas{a}, Rect{0, 0, a.w, a.h})
+	}
+	a.layer = layerPage
+
+	a.drawPopup()
+	a.drawTooltip()
+}

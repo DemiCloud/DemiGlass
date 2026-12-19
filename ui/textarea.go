@@ -3,37 +3,38 @@ package ui
 import (
 	"strings"
 	"unicode/utf8"
-
-	"github.com/DemiCloud/DemiGlass/sdl"
 )
 
-// textArea is an editable multi-line text in the monospaced face: a
+// TextArea is an editable multi-line text in the monospaced face: a
 // manifest, a batch file.
-type textArea struct {
+type TextArea struct {
 	lines    []string
 	row, col int // the caret: a line, and a byte offset in it
 	top      int // the first line shown
 	left     int // the first column shown (runes)
 	changed  bool
+	ReadOnly bool // can be selected, copied and scrolled, not typed in
+	Disabled bool // greyed out: no focus, no input
 	selection
 }
 
-func newTextArea(s string) *textArea {
-	t := &textArea{}
+// NewTextArea returns a multi-line editor holding s.
+func NewTextArea(s string) *TextArea {
+	t := &TextArea{}
 	t.set(s)
 	return t
 }
 
-func (t *textArea) set(s string) {
+func (t *TextArea) set(s string) {
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 	t.lines = strings.Split(strings.ReplaceAll(s, "\t", "    "), "\n")
 	t.row, t.col, t.top, t.left, t.changed, t.on = 0, 0, 0, 0, false, false
 }
 
-func (t *textArea) text() string { return strings.Join(t.lines, "\n") }
+func (t *TextArea) text() string { return strings.Join(t.lines, "\n") }
 
 // insert types s at the caret; newlines split the line.
-func (t *textArea) insert(s string) {
+func (t *TextArea) insert(s string) {
 	t.deleteSel()
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 	s = strings.ReplaceAll(s, "\t", "    ")
@@ -56,7 +57,7 @@ func (t *textArea) insert(s string) {
 }
 
 // selected is the selected text.
-func (t *textArea) selected() string {
+func (t *TextArea) selected() string {
 	lo, hi := t.bounds(pos{t.row, t.col})
 	if lo == hi {
 		return ""
@@ -70,7 +71,7 @@ func (t *textArea) selected() string {
 }
 
 // deleteSel removes the selection, reporting whether there was one.
-func (t *textArea) deleteSel() bool {
+func (t *TextArea) deleteSel() bool {
 	lo, hi := t.bounds(pos{t.row, t.col})
 	t.on = false
 	if lo == hi || hi.row >= len(t.lines) {
@@ -83,7 +84,20 @@ func (t *textArea) deleteSel() bool {
 }
 
 // key handles an editing or moving key; page is the lines shown.
-func (t *textArea) key(sc int32, ctrl bool, page int) bool {
+func (t *TextArea) key(sc int32, ctrl bool, page int) bool {
+	if t.Disabled {
+		return false
+	}
+	if t.ReadOnly {
+		switch sc {
+		case scReturn, scKPEnter, scTab, scBackspace, scDelete:
+			return false
+		case scV:
+			if ctrl {
+				return false
+			}
+		}
+	}
 	line := t.lines[t.row]
 	clampCol := func() { t.col = min(t.col, len(t.lines[t.row])) }
 	switch sc {
@@ -112,7 +126,7 @@ func (t *textArea) key(sc int32, ctrl bool, page int) bool {
 			return false
 		}
 		clipboard(t.selected())
-		if sc == scX {
+		if sc == scX && !t.ReadOnly {
 			t.deleteSel()
 			t.changed = true
 		}
@@ -197,7 +211,7 @@ func (t *textArea) key(sc int32, ctrl bool, page int) bool {
 		if !ctrl {
 			return false
 		}
-		t.insert(sdl.Clipboard())
+		t.insert(getClipboard())
 	default:
 		return false
 	}
@@ -206,10 +220,14 @@ func (t *textArea) key(sc int32, ctrl bool, page int) bool {
 
 // drawTextArea draws t in a box, keeping the caret in view, and places
 // the caret where a click lands.
-func (a *app) drawTextArea(t *textArea, x, y, w, h int32, focused bool) {
-	a.round(x, y, w, h, a.px(6), colBackground)
+func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
+	tcol := a.theme.Text
+	if t.Disabled {
+		focused, tcol = false, a.theme.Faint
+	}
+	a.round(x, y, w, h, a.px(6), a.theme.Background)
 	if focused {
-		a.outline(x, y, w, h, a.px(6), a.px(1), colAccent, colBackground)
+		a.outline(x, y, w, h, a.px(6), a.px(1), a.theme.Accent, a.theme.Background)
 	}
 	pad := a.px(10)
 	lh := a.lineHeight(12, false) + a.px(3)
@@ -237,7 +255,7 @@ func (a *app) drawTextArea(t *textArea, x, y, w, h int32, focused bool) {
 	ly := y + pad
 	for i := t.top; i < len(t.lines) && i < t.top+rows; i++ {
 		n := itoa(i + 1)
-		a.monoText(n, tx-a.px(10)-cw*int32(len(n)), ly, colFaint)
+		a.monoText(n, tx-a.px(10)-cw*int32(len(n)), ly, a.theme.Faint)
 		r := []rune(t.lines[i])
 		if lo, hi := t.bounds(pos{t.row, t.col}); focused && lo != hi && i >= lo.row && i <= hi.row {
 			c0, c1 := 0, len(r)+1 // the line break is selected too
@@ -247,18 +265,21 @@ func (a *app) drawTextArea(t *textArea, x, y, w, h int32, focused bool) {
 			if i == hi.row {
 				c1 = utf8.RuneCountInString(t.lines[i][:hi.col])
 			}
-			a.fill(tx+cw*int32(max(c0, t.left)-t.left), ly, cw*int32(max(0, c1-max(c0, t.left))), lh, colSel)
+			a.fill(tx+cw*int32(max(c0, t.left)-t.left), ly, cw*int32(max(0, c1-max(c0, t.left))), lh, a.theme.Sel)
 		}
 		if t.left < len(r) {
-			a.monoText(string(r[t.left:]), tx, ly, colText)
+			a.monoText(string(r[t.left:]), tx, ly, tcol)
 		}
-		if focused && i == t.row {
-			a.fill(tx+cw*int32(ccol-t.left), ly, a.px(1.5), lh-a.px(2), colAccent)
+		if focused && i == t.row && !t.ReadOnly {
+			a.fill(tx+cw*int32(ccol-t.left), ly, a.px(1.5), lh-a.px(2), a.theme.Accent)
 		}
 		ly += lh
 	}
 	a.popClip()
 	a.scrollbar(x+w-a.px(8), y+a.px(4), h-a.px(8), t.top, rows, len(t.lines))
+	if t.Disabled {
+		return
+	}
 	a.clipHit(x, y, w, h, func(bool) {
 		a.focusArea, a.focus = t, nil
 		t.on = false
