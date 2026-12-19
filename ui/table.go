@@ -80,6 +80,7 @@ type Table struct {
 	cols       []colPos
 	total      int32
 	focused    bool
+	kbOn       bool // had the Tab focus last frame
 	mode       int
 	dragCol    int // place in cols
 	dragX      int32
@@ -545,6 +546,13 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	}
 	t.layout()
 	t.clamp()
+	on := a.stop(r, nil, nil)
+	if on {
+		t.focused = true
+	} else if t.kbOn {
+		t.focused = false
+	}
+	t.kbOn = on
 	th := a.theme
 	c.Fill(r, th.Field)
 

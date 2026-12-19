@@ -457,7 +457,7 @@ func (a *App) kbKey(sc int32, ctrl, alt bool) bool {
 		a.kb = 0
 		return true
 	case a.kb > 0 && a.kb <= len(a.stops) && (sc == scReturn || sc == scKPEnter || sc == scSpace):
-		if s := a.stops[a.kb-1]; s.fld == nil {
+		if s := a.stops[a.kb-1]; s.fld == nil && s.fn != nil {
 			s.fn()
 			return true
 		}
