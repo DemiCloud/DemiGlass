@@ -137,7 +137,7 @@ func (a *App) button(label string, x, y int32, style int, fn func()) int32 {
 	case btnOn:
 		col = a.theme.ButtonOn
 	case btnAccent:
-		col = a.theme.AccentDark
+		col = a.theme.ButtonAccent
 	case btnGhost:
 		col = RGBA{}
 	}
@@ -147,7 +147,7 @@ func (a *App) button(label string, x, y int32, style int, fn func()) int32 {
 			col = a.theme.Button
 		}
 	} else if a.hovered(x, y, w, h) {
-		col = a.theme.CardSel
+		col = a.theme.Highlight
 		if style == btnAccent {
 			col = a.theme.Accent
 		}
@@ -399,7 +399,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 		tx := x + a.px(12) - shift
 		if lo, hi := f.span(); focused && lo != hi {
 			x0 := a.textWidth(f.Text[:lo], 13, false)
-			a.fill(tx+x0, ty, a.textWidth(f.Text[:hi], 13, false)-x0, lh, a.theme.Sel)
+			a.fill(tx+x0, ty, a.textWidth(f.Text[:hi], 13, false)-x0, lh, a.theme.Selection)
 		}
 		a.text(f.Text, tx, ty, 13, false, tcol)
 		if focused && !f.ReadOnly {
@@ -564,7 +564,7 @@ func (a *App) drawPopupLevel(p *popup) {
 			p.lastM, p.kb = [2]int32{a.mx, a.my}, i+1 // the mouse moved: it picks the item
 		}
 		if hover || p.kb == i+1 || (hasSub && p.childOf == i) {
-			a.round(x+a.px(4), iy, w-a.px(8), ih, a.px(3), a.theme.CardSel)
+			a.round(x+a.px(4), iy, w-a.px(8), ih, a.px(3), a.theme.Highlight)
 		}
 		// Hovering an item opens its submenu, or closes another's.
 		if hover {

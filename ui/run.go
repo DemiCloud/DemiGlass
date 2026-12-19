@@ -477,7 +477,7 @@ func (a *App) render() {
 		a.cfg.Root.Draw(&Canvas{a}, Rect{0, 0, a.w, a.h})
 	} else {
 		// Toolbar: the pages as tabs.
-		a.fill(0, 0, a.w, a.px(toolbarH), a.theme.Toolbar)
+		a.fill(0, 0, a.w, a.px(toolbarH), a.theme.Bar)
 		x := a.px(12)
 		for i, pg := range a.pages {
 			style := btnNormal
@@ -496,7 +496,7 @@ func (a *App) render() {
 
 		// Status bar: the message, else this frame's Status.
 		sy := a.h - a.px(statusH)
-		a.fill(0, sy, a.w, a.px(statusH), a.theme.Toolbar)
+		a.fill(0, sy, a.w, a.px(statusH), a.theme.Bar)
 		col, msg := a.theme.Muted, a.message
 		if a.msgErr {
 			col = a.theme.Error

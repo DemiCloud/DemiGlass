@@ -265,7 +265,7 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 			if i == hi.row {
 				c1 = utf8.RuneCountInString(t.lines[i][:hi.col])
 			}
-			a.fill(tx+cw*int32(max(c0, t.left)-t.left), ly, cw*int32(max(0, c1-max(c0, t.left))), lh, a.theme.Sel)
+			a.fill(tx+cw*int32(max(c0, t.left)-t.left), ly, cw*int32(max(0, c1-max(c0, t.left))), lh, a.theme.Selection)
 		}
 		if t.left < len(r) {
 			a.monoText(string(r[t.left:]), tx, ly, tcol)

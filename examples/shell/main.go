@@ -18,6 +18,7 @@ type shell struct {
 	ticks int
 	last  string
 	grid  bool
+	light bool
 	capX  int32 // where the caption buttons start
 }
 
@@ -27,7 +28,7 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 	t := c.Theme()
 	c.Fill(r, t.Background)
 	title := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: c.Px(barH)}
-	c.Fill(title, t.Toolbar)
+	c.Fill(title, t.Bar)
 	c.Text("Shell", r.X+c.Px(12), r.Y+c.Px(8), 13, true, t.Text)
 	s.capX = c.CaptionButtons(title)
 
@@ -39,6 +40,14 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 		}},
 		{Label: "View", Items: []ui.MenuItem{
 			{Label: "Grid", Checked: s.grid, Do: func() { s.grid = !s.grid }},
+			{Label: "Light theme", Checked: s.light, Do: func() {
+				s.light = !s.light
+				if s.light {
+					s.app.SetTheme(ui.LightTheme())
+				} else {
+					s.app.SetTheme(ui.DarkTheme())
+				}
+			}},
 			{Label: "More", Sub: []ui.MenuItem{{Label: "Nothing", Disabled: true}, {Label: "Hello"}}},
 		}},
 	}
