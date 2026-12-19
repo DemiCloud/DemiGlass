@@ -35,6 +35,7 @@ func themeColors(t *Theme) map[string]*RGBA {
 		"button":        &t.Button,
 		"button_on":     &t.ButtonOn,
 		"button_accent": &t.ButtonAccent,
+		"button_danger": &t.ButtonDanger,
 		"accent":        &t.Accent,
 		"selection":     &t.Selection,
 		"text":          &t.Text,

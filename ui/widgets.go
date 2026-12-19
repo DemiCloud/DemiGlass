@@ -115,7 +115,14 @@ const (
 	btnOn     // a selected tab or toggle
 	btnAccent // the main action
 	btnGhost  // no background until hovered
+	btnDanger // a destructive action
 )
+
+// lighten mixes c toward white by f.
+func lighten(c RGBA, f float64) RGBA {
+	m := func(v uint8) uint8 { return uint8(float64(v) + (255-float64(v))*f) }
+	return RGBA{m(c.R), m(c.G), m(c.B), c.A}
+}
 
 // buttonW is a button's width for label.
 func (a *App) buttonW(label string) int32 {
@@ -140,17 +147,25 @@ func (a *App) button(label string, x, y int32, style int, fn func()) int32 {
 		col = a.theme.ButtonAccent
 	case btnGhost:
 		col = RGBA{}
+	case btnDanger:
+		col = a.theme.ButtonDanger
 	}
 	if fn == nil {
 		tc = a.theme.Faint
-		if style == btnAccent {
+		if style == btnAccent || style == btnDanger {
 			col = a.theme.Button
 		}
 	} else if a.hovered(x, y, w, h) {
 		col = a.theme.Highlight
-		if style == btnAccent {
+		switch style {
+		case btnAccent:
 			col = a.theme.Accent
+		case btnDanger:
+			col = lighten(a.theme.ButtonDanger, 0.18)
 		}
+	}
+	if style == btnDanger && fn != nil {
+		tc = RGBA{255, 255, 255, 255}
 	}
 	if col.A != 0 {
 		a.round(x, y, w, h, a.px(6), col)

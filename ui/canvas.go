@@ -12,6 +12,7 @@ const (
 	ButtonOn     = btnOn     // a selected tab or toggle
 	ButtonAccent = btnAccent // the main action
 	ButtonGhost  = btnGhost  // no background until hovered
+	ButtonDanger = btnDanger // a destructive action: delete, discard
 )
 
 // View is a page's content.

@@ -13,6 +13,7 @@ type Theme struct {
 	Field                    RGBA // text field background
 	Button, ButtonOn         RGBA
 	ButtonAccent             RGBA // primary button
+	ButtonDanger             RGBA // destructive button
 	Accent                   RGBA
 	Selection                RGBA // selected text's background; usually translucent
 	Text, Muted, Faint, Line RGBA
@@ -41,6 +42,7 @@ func DarkTheme() Theme {
 		Button:       RGBA{48, 48, 52, 255},
 		ButtonOn:     RGBA{70, 72, 80, 255},
 		ButtonAccent: RGBA{44, 98, 170, 255},
+		ButtonDanger: RGBA{176, 52, 52, 255},
 		Accent:       RGBA{90, 160, 250, 255},
 		Selection:    RGBA{90, 160, 250, 90},
 		Text:         RGBA{240, 240, 242, 255},
@@ -71,6 +73,7 @@ func LightTheme() Theme {
 		Button:       RGBA{236, 236, 241, 255},
 		ButtonOn:     RGBA{214, 218, 230, 255},
 		ButtonAccent: RGBA{40, 110, 210, 255},
+		ButtonDanger: RGBA{196, 48, 48, 255},
 		Accent:       RGBA{30, 100, 200, 255},
 		Selection:    RGBA{30, 100, 200, 70},
 		Text:         RGBA{28, 28, 32, 255},
