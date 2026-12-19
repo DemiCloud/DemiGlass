@@ -135,8 +135,8 @@ func (p *popup) step(from, d int) int {
 }
 
 // popupKey handles a key while a menu is open: Up, Down, Left, Right,
-// Enter, Esc and F10.
-func (a *App) popupKey(sc int32) {
+// Enter, Esc and F10, and a letter, as a hotkey (with alt, one of the bar).
+func (a *App) popupKey(sc int32, alt bool) {
 	var par *popup
 	p := a.popup
 	for p.child != nil {
@@ -173,6 +173,12 @@ func (a *App) popupKey(sc int32) {
 	default:
 		r := scLetter(sc)
 		if r == 0 {
+			break
+		}
+		if alt { // Alt+letter is the bar's: switch to that menu, never pick an item
+			if top.owner != nil {
+				top.owner.Event(Event{Kind: EventKey, Key: sc, Alt: true})
+			}
 			break
 		}
 		i, only := p.mnemonicStep(p.kb, r)
