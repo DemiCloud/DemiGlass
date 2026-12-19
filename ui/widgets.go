@@ -606,12 +606,13 @@ func (a *App) drawPopupLevel(p *popup) {
 	}
 }
 
-// arrowRight fills a small right-pointing triangle whose tip is at x, centred on cy.
+// arrowRight strokes a small right-pointing chevron whose tip is at x, centred on cy.
 func (a *App) arrowRight(x, cy int32, c RGBA) {
-	tw, th := max(a.px(4), 3), max(a.px(9), 5)
-	for i := int32(0); i < tw; i++ {
-		h := th * (tw - i) / tw
-		a.fill(x-tw+i, cy-h/2, 1, h, c)
+	n, t := max(a.px(4), 3), max(a.px(1.5), 1)
+	for i := int32(0); i < n; i++ {
+		d := n - 1 - i // distance from the tip
+		a.fill(x-t-d, cy-d-t/2, t, t, c)
+		a.fill(x-t-d, cy+d-t/2, t, t, c)
 	}
 }
 
