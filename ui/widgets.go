@@ -455,6 +455,7 @@ type popup struct {
 	kb      int          // the item the keyboard is on + 1; 0 for none
 	lastM   [2]int32     // the mouse where it last chose an item
 	wantSub bool         // the keyboard asks to open the submenu of item kb
+	mn      bool         // labels have "&" hotkey markers
 }
 
 // openPopup opens a dropdown under a button at x, y.
@@ -487,6 +488,26 @@ func (a *App) drawPopup() {
 	a.onClick(0, 0, a.w, a.h, func(bool) { a.popup = nil }) // outside closes
 	a.drawPopupLevel(a.popup)
 	a.layer = layerPage
+}
+
+// itemText draws a popup item's label, with its hotkey underlined in a menu.
+func (a *App) itemText(p *popup, label string, x, y int32, c RGBA) {
+	if !p.mn {
+		a.text(label, x, y, 13, false, c)
+		return
+	}
+	text, _, at := mnemonic(label)
+	a.mnText(text, at, true, x, y, c)
+}
+
+// mnText draws text, underlining the byte at at (if >= 0) when under.
+func (a *App) mnText(text string, at int, under bool, x, y int32, c RGBA) {
+	a.text(text, x, y, 13, false, c)
+	if under && at >= 0 {
+		_, n := utf8.DecodeRuneInString(text[at:])
+		ux := x + a.textWidth(text[:at], 13, false)
+		a.fill(ux, y+a.lineHeight(13, false)-a.px(1), a.textWidth(text[at:at+n], 13, false), max(a.px(1), 1), c)
+	}
 }
 
 // drawPopupLevel draws one popup, then its open submenu over it.
