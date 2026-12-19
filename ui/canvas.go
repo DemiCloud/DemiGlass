@@ -138,6 +138,55 @@ func (c *Canvas) OpenPopup(x, y, w int32, items []string, current int, pick func
 // Say shows msg in the status bar; an error stays until replaced.
 func (c *Canvas) Say(msg string, isErr bool) { c.a.say(msg, isErr) }
 
+// CaptionButtons draws a borderless window's minimize, maximize (or
+// restore) and close buttons at the right of r, the title bar, and returns
+// the x where they start: HitTest should not answer HitDrag from there on.
+func (c *Canvas) CaptionButtons(r Rect) int32 {
+	a, t := c.a, &c.a.theme
+	bw, g, s := a.px(46), a.px(10), max(a.px(1), 1)
+	x0 := r.X + r.W - 3*bw
+	for i := range 3 {
+		b := Rect{x0 + int32(i)*bw, r.Y, bw, r.H}
+		if c.Hovered(b) {
+			if i == 2 {
+				c.Fill(b, RGBA{196, 43, 28, 255})
+			} else {
+				c.Fill(b, t.CardHover)
+			}
+		}
+		gx, gy := b.X+(bw-g)/2, b.Y+(r.H-g)/2
+		switch i {
+		case 0:
+			c.Fill(Rect{gx, gy + g/2, g, s}, t.Text)
+			c.OnClick(b, func(bool) { a.Minimize() })
+		case 1:
+			box := func(x, y, w int32) { // a square outline
+				c.Fill(Rect{x, y, w, s}, t.Text)
+				c.Fill(Rect{x, y + w - s, w, s}, t.Text)
+				c.Fill(Rect{x, y, s, w}, t.Text)
+				c.Fill(Rect{x + w - s, y, s, w}, t.Text)
+			}
+			if a.Maximized() { // restore: a square in front of another
+				d := a.px(2)
+				box(gx, gy+d, g-d)
+				c.Fill(Rect{gx + d, gy, g - d, s}, t.Text)
+				c.Fill(Rect{gx + g - s, gy, s, g - d}, t.Text)
+				c.OnClick(b, func(bool) { a.Restore() })
+			} else {
+				box(gx, gy, g)
+				c.OnClick(b, func(bool) { a.Maximize() })
+			}
+		case 2:
+			for k := int32(0); k < g; k++ { // an X, one step a pixel
+				c.Fill(Rect{gx + k, gy + k, s, s}, t.Text)
+				c.Fill(Rect{gx + g - 1 - k, gy + k, s, s}, t.Text)
+			}
+			c.OnClick(b, func(bool) { a.Quit() })
+		}
+	}
+	return x0
+}
+
 // OnClick registers fn for clicks in r.
 func (c *Canvas) OnClick(r Rect, fn func(double bool)) { c.a.clipHit(r.X, r.Y, r.W, r.H, fn) }
 

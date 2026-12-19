@@ -44,6 +44,33 @@ func TestWin32Present(t *testing.T) {
 	b.restore()
 }
 
+// A double-click on a borderless window's caption maximizes, and restores.
+func TestWin32BorderlessCaption(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	d := &win32Backend{}
+	b := newSoftBackend(d)
+	hit := func(x, y int32) int { return HitDrag }
+	if err := b.open(windowOpts{title: "caption", size: Size{300, 200}, minSize: Size{100, 50}, borderless: true, hitTest: hit}); err != nil {
+		t.Fatal(err)
+	}
+	defer b.close()
+	b.show()
+	b.wait(100*time.Millisecond, func(Event) {})
+	if d.cw == 0 || d.ch == 0 {
+		t.Fatalf("client %dx%d", d.cw, d.ch)
+	}
+	h := d.hwnd.Load()
+	call(pSendMessage, h, 0x00A3, htCaption, 0) // WM_NCLBUTTONDBLCLK
+	if !b.maximized() {
+		t.Fatal("double-click did not maximize")
+	}
+	call(pSendMessage, h, 0x00A3, htCaption, 0)
+	if b.maximized() {
+		t.Fatal("second double-click did not restore")
+	}
+}
+
 func TestScanToHID(t *testing.T) {
 	for sc, want := range map[uint16]uint8{0x10: 20, 0x1C: 40, 0x11C: 88, 0x148: 82, 0x153: 76, 0x01: 41, 0x3B: 58, 0x44: 67} {
 		if scanToHID[sc] != want {

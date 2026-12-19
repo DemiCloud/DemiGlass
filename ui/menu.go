@@ -147,8 +147,13 @@ func (b *MenuBar) Draw(c *Canvas, r Rect) {
 			b.show(i) // hover-switch: the bar's menu is open, so the pointer picks
 			cur = i
 		}
-		if i == cur || (cur < 0 && c.Hovered(lr)) {
-			a.round(lr.X+a.px(2), lr.Y+a.px(3), lr.W-a.px(4), lr.H-a.px(6), a.px(5), a.theme.CardSel)
+		switch {
+		case i == cur: // a tab the open menu hangs from; the popup covers its foot
+			t, rad, bw := b.tab(lr), a.px(4), max(a.px(1), 1)
+			a.round(t.X, t.Y, t.W, t.H+rad, rad, a.theme.Line)
+			a.round(t.X+bw, t.Y+bw, t.W-2*bw, t.H+rad, rad, a.theme.Popup)
+		case cur < 0 && c.Hovered(lr):
+			a.round(lr.X+a.px(2), lr.Y+a.px(3), lr.W-a.px(4), lr.H-a.px(6), a.px(3), a.theme.CardSel)
 		}
 		a.text(m.Label, lr.X+a.px(10), lr.Y+(lr.H-lh)/2, 13, false, a.theme.Text)
 		i := i
@@ -162,8 +167,15 @@ func (b *MenuBar) show(i int) {
 		return
 	}
 	lr := b.rects[i]
-	b.a.openItems(lr.X, lr.Y+lr.H, b.Menus[i].Items, b)
-	b.a.popup.bar = i + 1
+	t := b.tab(lr)
+	b.a.openItems(t.X+max(b.a.px(1), 1), lr.Y+lr.H, b.Menus[i].Items, b) // its border lines up with the tab's
+	b.a.popup.bar, b.a.popup.tab = i+1, t
+}
+
+// tab is the part of label rect lr drawn joined to its open menu.
+func (b *MenuBar) tab(lr Rect) Rect {
+	m := b.a.px(2)
+	return Rect{lr.X + m, lr.Y + b.a.px(3), lr.W - 2*m, lr.H - b.a.px(3)}
 }
 
 // step opens the menu d places after the one open.

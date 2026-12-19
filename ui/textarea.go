@@ -271,7 +271,7 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 			a.monoText(string(r[t.left:]), tx, ly, tcol)
 		}
 		if focused && i == t.row && !t.ReadOnly {
-			a.fill(tx+cw*int32(ccol-t.left), ly, a.px(1.5), lh-a.px(2), a.theme.Accent)
+			a.fill(tx+cw*int32(ccol-t.left), ly, a.px(1), lh-a.px(2), a.theme.Accent)
 		}
 		ly += lh
 	}

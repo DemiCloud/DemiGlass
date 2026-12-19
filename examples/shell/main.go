@@ -18,6 +18,7 @@ type shell struct {
 	ticks int
 	last  string
 	grid  bool
+	capX  int32 // where the caption buttons start
 }
 
 const barH = 32
@@ -28,8 +29,7 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 	title := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: c.Px(barH)}
 	c.Fill(title, t.Toolbar)
 	c.Text("Shell", r.X+c.Px(12), r.Y+c.Px(8), 13, true, t.Text)
-	x := r.X + r.W - c.Px(40)
-	c.Button("X", x, r.Y+c.Px(2), 0, s.app.Quit)
+	s.capX = c.CaptionButtons(title)
 
 	s.menu.Menus = []ui.Menu{
 		{Label: "File", Items: []ui.MenuItem{
@@ -83,7 +83,7 @@ func main() {
 		Borderless: true,
 		Hidden:     true,
 		HitTest: func(x, y int32) int {
-			if y < barH && x < 600 {
+			if y < int32(float64(barH)*s.app.Scale()) && x < s.capX {
 				return ui.HitDrag
 			}
 			return ui.HitNormal
