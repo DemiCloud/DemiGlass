@@ -455,6 +455,7 @@ type popup struct {
 	kb      int          // the item the keyboard is on + 1; 0 for none
 	lastM   [2]int32     // the mouse where it last chose an item
 	wantSub bool         // the keyboard asks to open the submenu of item kb
+	drawX   int32        // where it was last drawn
 	mn      bool         // labels have "&" hotkey markers
 }
 
@@ -541,6 +542,7 @@ func (a *App) drawPopupLevel(p *popup) {
 		s := a.px(float64(k))
 		a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
 	}
+	p.drawX = x
 	tabbed := p.tab.W > 0 && x == p.x
 	a.round(x-b, y-b, w+2*b, h+2*b, rad, a.theme.Line)
 	if tabbed { // the corner under the tab is square
@@ -628,6 +630,17 @@ func (a *App) drawPopupLevel(p *popup) {
 	}
 	if p.child != nil {
 		a.drawPopupLevel(p.child)
+		if p.child.drawX == x+w-a.px(2) && p.childOf >= 0 { // opened to the right: the highlight runs through the child's border
+			row := y + a.px(4)
+			for i := 0; i < p.childOf; i++ {
+				if p.items[i] == "-" {
+					row += a.px(9)
+				} else {
+					row += ih
+				}
+			}
+			a.fill(p.child.drawX-b, row, b, ih, a.theme.Highlight)
+		}
 	}
 }
 
