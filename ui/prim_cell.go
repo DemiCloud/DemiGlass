@@ -183,15 +183,13 @@ func (p *cellPainter) radioDot(r Rect, on bool, border, inside, dot color.NRGBA,
 func (p *cellPainter) slider(track Rect, cx int32, trackC, fillC, border, inside color.NRGBA, focus bool) {
 	row := midCell(track.Y+track.H/2, cellH)
 	c0, c1 := nearestCell(track.X, cellW), nearestCell(track.X+track.W, cellW)
-	tc := int(cx) / cellW
+	tc := min(int(cx)/cellW, max(c1, c0+1)-1) // at 100% the knob stays on the last cell
 	for x := c0; x < max(c1, c0+1); x++ {
 		switch {
 		case x == tc:
-			// a full block: a round glyph sits off-centre in its cell
-			p.put(x, row, '█', border)
+			p.put(x, row, '•', border) // the bullet sits nearer the line's height than ●
 			if k := p.at(x, row); k != nil && focus {
-				k.r, k.attr = '█', 0
-				k.fg = fillC
+				k.attr |= attrRev
 			}
 		case x < tc:
 			p.put(x, row, '━', fillC)
