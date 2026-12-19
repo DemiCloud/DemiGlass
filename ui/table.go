@@ -1,0 +1,884 @@
+package ui
+
+import (
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Align is how a column's text sits in its cell.
+type Align uint8
+
+const (
+	AlignLeft Align = iota
+	AlignRight
+	AlignCenter
+)
+
+// Column describes one table column. Its index in Table.Columns is what
+// Table.Cell is asked for, whatever order the user drags the columns into.
+type Column struct {
+	Title  string
+	Width  int // logical pixels; 0 is 120
+	Align  Align
+	Hidden bool // the user can show it again from the header's context menu
+	NoSort bool // clicking its header does nothing
+}
+
+const (
+	tblNone = iota
+	tblResize
+	tblHeader
+	tblRows
+)
+
+type colPos struct {
+	idx  int   // index in Columns
+	x, w int32 // pixels from the table's left edge, before horizontal scrolling
+}
+
+// Table is a virtual grid: the app owns the data and answers Len and Cell;
+// the table owns scrolling, sorting, filtering, selection, column widths,
+// order and visibility. Rows are named by their index in the app's data,
+// whatever order they are shown in.
+//
+// Call Draw from the View's Draw and Event from its Event. Call Refresh
+// whenever the data changes (a change of Len is noticed by itself).
+type Table struct {
+	Columns     []Column
+	Len         func() int                // number of rows
+	Cell        func(row, col int) string // the text of a cell
+	Less        func(col, a, b int) bool  // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
+	OnSelect    func()                    // the selection changed
+	OnOpen      func(row int)             // double click, or Enter on the cursor row
+	OnMenu      func(row int) []MenuItem  // right click on a row (-1 for empty space): the items to show
+	NoStripes   bool                      // plain rows
+	Placeholder string                    // shown when no rows are
+
+	filter   string
+	order    []int // shown rows: indexes into the app's data
+	pos      []int // row to its place in order; -1 if filtered out
+	n        int   // Len at the last Refresh
+	sortCol  int   // -1 is the data's own order
+	sortDesc bool
+	inited   bool
+	colOrder []int
+	sel      map[int]bool
+	cur, anc int // cursor and range anchor rows; -1 for none
+	top      int // first shown row (place in order)
+	scrollX  int32
+
+	app        *App
+	rect       Rect
+	hdrH, rowH int32
+	cols       []colPos
+	total      int32
+	focused    bool
+	mode       int
+	dragCol    int // place in cols
+	dragX      int32
+	dragW      int32
+	moved      bool
+	dropAt     int // place in cols the dragged header would take
+}
+
+func (t *Table) init() {
+	if t.inited {
+		return
+	}
+	t.inited, t.sortCol, t.cur, t.anc = true, -1, -1, -1
+	t.sel = map[int]bool{}
+}
+
+func colWidth(c Column) int {
+	if c.Width <= 0 {
+		return 120
+	}
+	return max(c.Width, 24)
+}
+
+// Refresh rebuilds what is shown from the app's data: filter, then sort.
+func (t *Table) Refresh() {
+	t.init()
+	n := 0
+	if t.Len != nil {
+		n = t.Len()
+	}
+	t.n = n
+	f := strings.ToLower(strings.TrimSpace(t.filter))
+	t.order = t.order[:0]
+	for r := 0; r < n; r++ {
+		if f == "" || t.match(r, f) {
+			t.order = append(t.order, r)
+		}
+	}
+	t.resort()
+	for r := range t.sel {
+		if r >= n {
+			delete(t.sel, r)
+		}
+	}
+	if t.cur >= n {
+		t.cur = -1
+	}
+	if t.anc >= n {
+		t.anc = -1
+	}
+	t.clamp()
+}
+
+func (t *Table) match(row int, f string) bool {
+	for i, c := range t.Columns {
+		if !c.Hidden && strings.Contains(strings.ToLower(t.Cell(row, i)), f) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *Table) resort() {
+	if t.sortCol >= 0 && t.sortCol < len(t.Columns) {
+		col, desc := t.sortCol, t.sortDesc
+		if t.Less != nil {
+			sort.SliceStable(t.order, func(i, j int) bool {
+				a, b := t.order[i], t.order[j]
+				if desc {
+					a, b = b, a
+				}
+				return t.Less(col, a, b)
+			})
+		} else {
+			keys := make(map[int]string, len(t.order))
+			for _, r := range t.order {
+				keys[r] = t.Cell(r, col)
+			}
+			sort.SliceStable(t.order, func(i, j int) bool {
+				a, b := t.order[i], t.order[j]
+				if desc {
+					a, b = b, a
+				}
+				return cmpCell(keys[a], keys[b]) < 0
+			})
+		}
+	}
+	if cap(t.pos) < t.n {
+		t.pos = make([]int, t.n)
+	}
+	t.pos = t.pos[:t.n]
+	for i := range t.pos {
+		t.pos[i] = -1
+	}
+	for i, r := range t.order {
+		t.pos[r] = i
+	}
+}
+
+// cmpCell orders two cell texts: numbers as numbers, anything else without
+// regard to case; numbers come before text.
+func cmpCell(a, b string) int {
+	fa, oka := cellNum(a)
+	fb, okb := cellNum(b)
+	switch {
+	case oka && okb:
+		switch {
+		case fa < fb:
+			return -1
+		case fa > fb:
+			return 1
+		}
+		return 0
+	case oka:
+		return -1
+	case okb:
+		return 1
+	}
+	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+}
+
+func cellNum(s string) (float64, bool) {
+	s = strings.TrimSpace(strings.ReplaceAll(s, ",", ""))
+	s = strings.TrimSuffix(s, "%")
+	f, err := strconv.ParseFloat(s, 64)
+	return f, err == nil
+}
+
+// SetFilter shows only the rows with s (any case) in a visible column; empty
+// shows all.
+func (t *Table) SetFilter(s string) {
+	t.init()
+	if s != t.filter {
+		t.filter = s
+		t.top = 0
+		t.Refresh()
+	}
+}
+
+// Filter is the text set by SetFilter.
+func (t *Table) Filter() string { return t.filter }
+
+// Shown is the number of rows passing the filter.
+func (t *Table) Shown() int { return len(t.order) }
+
+// SortBy sorts by column col, descending or not; col -1 restores the data's
+// own order.
+func (t *Table) SortBy(col int, desc bool) {
+	t.init()
+	if col < 0 || col >= len(t.Columns) {
+		col = -1
+	}
+	t.sortCol, t.sortDesc = col, desc
+	t.Refresh()
+}
+
+// SortState is the sorted column (-1 for none) and its direction.
+func (t *Table) SortState() (col int, desc bool) {
+	t.init()
+	return t.sortCol, t.sortDesc
+}
+
+// ColumnOrder is the columns' indexes as shown, left to right, hidden ones
+// included. Save it with the widths and Hidden flags to restore the layout.
+func (t *Table) ColumnOrder() []int {
+	t.fixOrder()
+	return append([]int(nil), t.colOrder...)
+}
+
+// SetColumnOrder restores an order from ColumnOrder; one that does not name
+// every column once is ignored.
+func (t *Table) SetColumnOrder(o []int) {
+	seen := make([]bool, len(t.Columns))
+	if len(o) != len(t.Columns) {
+		return
+	}
+	for _, i := range o {
+		if i < 0 || i >= len(seen) || seen[i] {
+			return
+		}
+		seen[i] = true
+	}
+	t.colOrder = append([]int(nil), o...)
+}
+
+func (t *Table) fixOrder() {
+	if len(t.colOrder) == len(t.Columns) {
+		return
+	}
+	t.colOrder = t.colOrder[:0]
+	for i := range t.Columns {
+		t.colOrder = append(t.colOrder, i)
+	}
+}
+
+// Selected is the selected rows, in the order shown.
+func (t *Table) Selected() []int {
+	var out []int
+	for _, r := range t.order {
+		if t.sel[r] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// Cursor is the row with the keyboard cursor, or -1.
+func (t *Table) Cursor() int { t.init(); return t.cur }
+
+// Select makes rows the selection.
+func (t *Table) Select(rows ...int) {
+	t.init()
+	t.sel = map[int]bool{}
+	for _, r := range rows {
+		if r >= 0 && r < t.n {
+			t.sel[r] = true
+		}
+	}
+	if len(rows) > 0 {
+		t.cur, t.anc = rows[len(rows)-1], rows[0]
+	}
+	t.changed()
+}
+
+// SelectAll selects every shown row.
+func (t *Table) SelectAll() {
+	t.init()
+	t.sel = make(map[int]bool, len(t.order))
+	for _, r := range t.order {
+		t.sel[r] = true
+	}
+	t.changed()
+}
+
+// ScrollTo brings row into view if it is shown.
+func (t *Table) ScrollTo(row int) {
+	if row >= 0 && row < len(t.pos) && t.pos[row] >= 0 {
+		t.reveal(t.pos[row])
+	}
+}
+
+func (t *Table) changed() {
+	if t.OnSelect != nil {
+		t.OnSelect()
+	}
+	if t.app != nil {
+		t.app.dirty = true
+	}
+}
+
+// TSV is the selected rows (the cursor row if none), shown columns only, as
+// tab separated lines.
+func (t *Table) TSV() string { return t.text("\t", false) }
+
+// CSV is the same with commas, quoted where needed.
+func (t *Table) CSV() string { return t.text(",", true) }
+
+func (t *Table) text(sep string, quote bool) string {
+	rows := t.Selected()
+	if len(rows) == 0 && t.cur >= 0 && t.cur < len(t.pos) && t.pos[t.cur] >= 0 {
+		rows = []int{t.cur}
+	}
+	t.fixOrder()
+	var b strings.Builder
+	for _, r := range rows {
+		first := true
+		for _, i := range t.colOrder {
+			if t.Columns[i].Hidden {
+				continue
+			}
+			if !first {
+				b.WriteString(sep)
+			}
+			first = false
+			s := t.Cell(r, i)
+			if quote {
+				if strings.ContainsAny(s, ",\"\r\n") {
+					s = `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+				}
+			} else {
+				s = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ").Replace(s)
+			}
+			b.WriteString(s)
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// --- geometry ---
+
+func (t *Table) layout() {
+	a := t.app
+	t.fixOrder()
+	t.cols = t.cols[:0]
+	var x int32
+	for _, i := range t.colOrder {
+		c := t.Columns[i]
+		if c.Hidden {
+			continue
+		}
+		w := a.px(float64(colWidth(c)))
+		t.cols = append(t.cols, colPos{i, x, w})
+		x += w
+	}
+	t.total = x
+}
+
+func (t *Table) pageRows() int {
+	if t.rowH <= 0 {
+		return 1
+	}
+	return max(1, int((t.rect.H-t.hdrH)/t.rowH))
+}
+
+func (t *Table) clamp() {
+	t.top = max(0, min(t.top, len(t.order)-t.pageRows()))
+	t.scrollX = max(0, min(t.scrollX, t.total-t.rect.W))
+}
+
+func (t *Table) reveal(di int) {
+	if di < t.top {
+		t.top = di
+	} else if p := t.pageRows(); di >= t.top+p {
+		t.top = di - p + 1
+	}
+	t.clamp()
+}
+
+func (t *Table) inRect(x, y int32) bool {
+	r := t.rect
+	return x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H
+}
+
+// rowAt is the place in order of the row at pixel y, or -1.
+func (t *Table) rowAt(y int32) int {
+	by := t.rect.Y + t.hdrH
+	if y < by {
+		return -1
+	}
+	di := t.top + int((y-by)/t.rowH)
+	if di >= len(t.order) {
+		return -1
+	}
+	return di
+}
+
+// colAt is the place in cols of the column at pixel x, and whether x is on
+// its right edge (the resize handle).
+func (t *Table) colAt(x int32) (i int, edge bool) {
+	rx := x - t.rect.X + t.scrollX
+	h := t.app.px(4)
+	for k, c := range t.cols {
+		if rx >= c.x+c.w-h && rx < c.x+c.w+h {
+			return k, true
+		}
+		if rx >= c.x && rx < c.x+c.w {
+			return k, false
+		}
+	}
+	return -1, false
+}
+
+// --- drawing ---
+
+// Draw draws the table in r and records where things are for Event.
+func (t *Table) Draw(c *Canvas, r Rect) {
+	t.init()
+	a := c.a
+	t.app, t.rect = a, r
+	t.hdrH, t.rowH = a.px(26), a.px(24)
+	if t.Len != nil && t.Len() != t.n {
+		t.Refresh()
+	}
+	t.layout()
+	t.clamp()
+	th := a.theme
+	c.Fill(r, th.Field)
+
+	// header
+	c.PushClip(Rect{r.X, r.Y, r.W, t.hdrH})
+	c.Fill(Rect{r.X, r.Y, r.W, t.hdrH}, th.Bar)
+	for k, cp := range t.cols {
+		x := r.X + cp.x - t.scrollX
+		hr := Rect{x, r.Y, cp.w, t.hdrH}
+		if t.mode == tblNone && c.Hovered(hr) && !t.Columns[cp.idx].NoSort {
+			c.Fill(hr, th.SurfaceHover)
+		}
+		if t.mode == tblHeader && t.moved && k == t.dragCol {
+			c.Fill(hr, th.Highlight)
+		}
+		pad := a.px(8)
+		room := cp.w - 2*pad
+		sorted := t.sortCol == cp.idx
+		if sorted {
+			room -= a.px(12)
+		}
+		s := c.Ellipsize(t.Columns[cp.idx].Title, room, 13, true)
+		tx := x + pad
+		switch t.Columns[cp.idx].Align {
+		case AlignRight:
+			tx = x + cp.w - pad - c.TextWidth(s, 13, true)
+			if sorted {
+				tx -= a.px(12)
+			}
+		case AlignCenter:
+			tx = x + (cp.w-c.TextWidth(s, 13, true))/2
+		}
+		c.Text(s, tx, r.Y+(t.hdrH-c.LineHeight(13, true))/2, 13, true, th.Muted)
+		if sorted {
+			t.arrow(c, x+cp.w-a.px(14), r.Y+t.hdrH/2, th.Muted)
+		}
+		c.Fill(Rect{x + cp.w - 1, r.Y + a.px(4), 1, t.hdrH - a.px(8)}, th.Line)
+	}
+	if t.mode == tblHeader && t.moved {
+		var x int32
+		if t.dropAt < len(t.cols) {
+			x = t.cols[t.dropAt].x
+		} else if n := len(t.cols); n > 0 {
+			x = t.cols[n-1].x + t.cols[n-1].w
+		}
+		c.Fill(Rect{r.X + x - t.scrollX - 1, r.Y, 2, t.hdrH}, th.Accent)
+	}
+	c.PopClip()
+	c.Fill(Rect{r.X, r.Y + t.hdrH - 1, r.W, 1}, th.Line)
+
+	// rows
+	body := Rect{r.X, r.Y + t.hdrH, r.W, r.H - t.hdrH}
+	c.PushClip(body)
+	if len(t.order) == 0 && t.Placeholder != "" {
+		w := c.TextWidth(t.Placeholder, 13, false)
+		c.Text(t.Placeholder, body.X+(body.W-w)/2, body.Y+a.px(24), 13, false, th.Faint)
+	}
+	ty := (t.rowH - c.LineHeight(13, false)) / 2
+	for di := t.top; di < len(t.order); di++ {
+		y := body.Y + int32(di-t.top)*t.rowH
+		if y >= body.Y+body.H {
+			break
+		}
+		row := t.order[di]
+		rr := Rect{r.X, y, r.W, t.rowH}
+		switch {
+		case t.sel[row]:
+			c.Fill(rr, th.Selection)
+		case c.Hovered(rr) && t.mode == tblNone:
+			c.Fill(rr, th.SurfaceHover)
+		case di%2 == 1 && !t.NoStripes:
+			c.Fill(rr, th.Surface)
+		}
+		for _, cp := range t.cols {
+			x := r.X + cp.x - t.scrollX
+			if x+cp.w < r.X || x > r.X+r.W {
+				continue
+			}
+			pad := a.px(8)
+			s := c.Ellipsize(t.Cell(row, cp.idx), cp.w-2*pad, 13, false)
+			tx := x + pad
+			switch t.Columns[cp.idx].Align {
+			case AlignRight:
+				tx = x + cp.w - pad - c.TextWidth(s, 13, false)
+			case AlignCenter:
+				tx = x + (cp.w-c.TextWidth(s, 13, false))/2
+			}
+			c.Text(s, tx, y+ty, 13, false, th.Text)
+		}
+		if t.focused && row == t.cur {
+			c.Fill(Rect{r.X, y, r.W, 1}, th.Accent)
+			c.Fill(Rect{r.X, y + t.rowH - 1, r.W, 1}, th.Accent)
+		}
+	}
+	c.Scrollbar(r.X+r.W-a.px(6), body.Y, body.H, t.top, t.pageRows(), len(t.order))
+	if t.total > r.W {
+		w := a.px(4)
+		tw := max(a.px(24), r.W*r.W/t.total)
+		tx := r.X + (r.W-tw)*t.scrollX/max(1, t.total-r.W)
+		c.Round(Rect{r.X, r.Y + r.H - w - a.px(2), r.W, w}, w/2, th.ScrollTrack)
+		c.Round(Rect{tx, r.Y + r.H - w - a.px(2), tw, w}, w/2, th.ScrollThumb)
+	}
+	c.PopClip()
+}
+
+// arrow draws the sort indicator centred on cx, cy: a point up for ascending.
+func (t *Table) arrow(c *Canvas, cx, cy int32, col RGBA) {
+	s := t.app.px(4)
+	for k := int32(0); k <= s; k++ {
+		w := 2*k + 1
+		if t.sortDesc {
+			w = 2*(s-k) + 1
+		}
+		c.Fill(Rect{cx - w/2, cy - s/2 + k, w, 1}, col)
+	}
+}
+
+// --- input ---
+
+// Event handles keys, wheel and mouse for the table; true if it used the
+// event. Call it from the View's Event.
+func (t *Table) Event(e Event) bool {
+	t.init()
+	if t.app == nil || t.rowH == 0 {
+		return false
+	}
+	switch e.Kind {
+	case EventMouseDown:
+		return t.down(e)
+	case EventMouseMove:
+		return t.move(e)
+	case EventMouseUp:
+		return t.up(e)
+	case EventWheel:
+		if !t.inRect(e.X, e.Y) || t.app.popup != nil {
+			return false
+		}
+		if shiftHeld {
+			t.scrollX -= e.Wheel * t.app.px(40)
+		} else {
+			t.top -= int(e.Wheel) * 3
+		}
+		t.clamp()
+		return true
+	case EventKey:
+		if t.focused {
+			return t.key(e)
+		}
+	}
+	return false
+}
+
+func (t *Table) down(e Event) bool {
+	a := t.app
+	if a.popup != nil {
+		return false
+	}
+	if !t.inRect(e.X, e.Y) {
+		t.focused = false
+		return false
+	}
+	t.focused = true
+	hdr := e.Y < t.rect.Y+t.hdrH
+	if e.Button == 3 {
+		if hdr {
+			t.columnMenu(e.X, e.Y)
+			return true
+		}
+		di := t.rowAt(e.Y)
+		row := -1
+		if di >= 0 {
+			row = t.order[di]
+			if !t.sel[row] {
+				t.sel = map[int]bool{row: true}
+				t.cur, t.anc = row, row
+				t.changed()
+			}
+		}
+		if t.OnMenu != nil {
+			if items := t.OnMenu(row); len(items) > 0 {
+				a.openItems(e.X, e.Y, items, nil)
+			}
+		}
+		return true
+	}
+	if e.Button != 1 {
+		return false
+	}
+	if hdr {
+		k, edge := t.colAt(e.X)
+		if k < 0 {
+			return true
+		}
+		t.dragCol, t.dragX, t.moved = k, e.X, false
+		if edge {
+			t.mode, t.dragW = tblResize, t.cols[k].w
+		} else {
+			t.mode, t.dropAt = tblHeader, k
+		}
+		return true
+	}
+	di := t.rowAt(e.Y)
+	if di < 0 {
+		if !ctrlHeld && len(t.sel) > 0 {
+			t.sel = map[int]bool{}
+			t.changed()
+		}
+		return true
+	}
+	t.mode = tblRows
+	t.click(di)
+	if e.Clicks >= 2 && t.OnOpen != nil {
+		t.OnOpen(t.order[di])
+	}
+	return true
+}
+
+// click applies a press on the row shown at di: Ctrl toggles, Shift
+// extends from the anchor, plain selects just it.
+func (t *Table) click(di int) {
+	row := t.order[di]
+	switch {
+	case shiftHeld && t.anc >= 0 && t.pos[t.anc] >= 0:
+		if !ctrlHeld {
+			t.sel = map[int]bool{}
+		}
+		t.span(t.pos[t.anc], di)
+		t.cur = row
+	case ctrlHeld:
+		if t.sel[row] {
+			delete(t.sel, row)
+		} else {
+			t.sel[row] = true
+		}
+		t.cur, t.anc = row, row
+	default:
+		t.sel = map[int]bool{row: true}
+		t.cur, t.anc = row, row
+	}
+	t.changed()
+}
+
+// span selects the shown rows between places a and b.
+func (t *Table) span(a, b int) {
+	if a > b {
+		a, b = b, a
+	}
+	for i := a; i <= b; i++ {
+		t.sel[t.order[i]] = true
+	}
+}
+
+func (t *Table) move(e Event) bool {
+	a := t.app
+	switch t.mode {
+	case tblResize:
+		w := max(t.dragW+e.X-t.dragX, a.px(24))
+		t.Columns[t.cols[t.dragCol].idx].Width = int(float64(w)/a.scale + .5)
+		t.layout()
+		t.clamp()
+		return true
+	case tblHeader:
+		if e.X-t.dragX > a.px(4) || t.dragX-e.X > a.px(4) {
+			t.moved = true
+		}
+		if t.moved { // the gap whose edge is nearest
+			rx := e.X - t.rect.X + t.scrollX
+			t.dropAt = len(t.cols)
+			for k, c := range t.cols {
+				if rx < c.x+c.w/2 {
+					t.dropAt = k
+					break
+				}
+			}
+		}
+		return true
+	case tblRows:
+		if e.Y < t.rect.Y+t.hdrH {
+			t.top--
+		} else if e.Y >= t.rect.Y+t.rect.H {
+			t.top++
+		}
+		t.clamp()
+		y := min(max(e.Y, t.rect.Y+t.hdrH), t.rect.Y+t.rect.H-1)
+		di := t.rowAt(y)
+		if di < 0 {
+			di = len(t.order) - 1
+		}
+		if di >= 0 && t.anc >= 0 && t.pos[t.anc] >= 0 && t.order[di] != t.cur {
+			if !ctrlHeld {
+				t.sel = map[int]bool{}
+			}
+			t.span(t.pos[t.anc], di)
+			t.cur = t.order[di]
+			t.changed()
+		}
+		return true
+	}
+	return false
+}
+
+func (t *Table) up(e Event) bool {
+	mode := t.mode
+	t.mode = tblNone
+	if e.Button != 1 || mode == tblNone {
+		return false
+	}
+	if mode == tblHeader {
+		if !t.moved {
+			t.sortClick(t.cols[t.dragCol].idx)
+		} else {
+			t.moveColumn(t.cols[t.dragCol].idx, t.dropAt)
+		}
+	}
+	return true
+}
+
+func (t *Table) sortClick(col int) {
+	if t.Columns[col].NoSort {
+		return
+	}
+	t.SortBy(col, t.sortCol == col && !t.sortDesc)
+}
+
+// moveColumn puts column idx in front of the shown column at place at (the
+// end if at is past the last).
+func (t *Table) moveColumn(idx, at int) {
+	before := -1
+	if at < len(t.cols) {
+		before = t.cols[at].idx
+	}
+	if before == idx {
+		return
+	}
+	var out []int
+	for _, i := range t.colOrder {
+		if i == idx {
+			continue
+		}
+		if i == before {
+			out = append(out, idx)
+		}
+		out = append(out, i)
+	}
+	if before < 0 {
+		out = append(out, idx)
+	}
+	t.colOrder = out
+	t.layout()
+}
+
+func (t *Table) columnMenu(x, y int32) {
+	var items []MenuItem
+	for i := range t.Columns {
+		i := i
+		items = append(items, MenuItem{Label: t.Columns[i].Title, Checked: !t.Columns[i].Hidden, Do: func() {
+			shown := 0
+			for _, c := range t.Columns {
+				if !c.Hidden {
+					shown++
+				}
+			}
+			if t.Columns[i].Hidden || shown > 1 { // never hide the last one
+				t.Columns[i].Hidden = !t.Columns[i].Hidden
+				t.Refresh()
+			}
+		}})
+	}
+	t.app.openItems(x, y, items, nil)
+}
+
+func (t *Table) key(e Event) bool {
+	if t.app.popup != nil {
+		return false
+	}
+	to := -2 // the place to move the cursor to
+	cur := -1
+	if t.cur >= 0 && t.cur < len(t.pos) {
+		cur = t.pos[t.cur]
+	}
+	last := len(t.order) - 1
+	switch e.Key {
+	case scDown:
+		to = min(cur+1, last)
+	case scUp:
+		to = max(cur-1, 0)
+	case scPageDown:
+		to = min(max(cur, 0)+t.pageRows(), last)
+	case scPageUp:
+		to = max(cur-t.pageRows(), 0)
+	case scHome:
+		to = 0
+	case scEnd:
+		to = last
+	case scA:
+		if e.Ctrl {
+			t.SelectAll()
+			return true
+		}
+	case scC:
+		if e.Ctrl {
+			t.app.SetClipboard(t.TSV())
+			return true
+		}
+	case scReturn, scKPEnter:
+		if t.cur >= 0 && t.OnOpen != nil {
+			t.OnOpen(t.cur)
+			return true
+		}
+	case scEscape:
+		if len(t.sel) > 0 {
+			t.sel = map[int]bool{}
+			t.changed()
+			return true
+		}
+	}
+	if to == -2 || last < 0 {
+		return to != -2
+	}
+	row := t.order[to]
+	if e.Shift && t.anc >= 0 && t.pos[t.anc] >= 0 {
+		t.sel = map[int]bool{}
+		t.span(t.pos[t.anc], to)
+	} else {
+		t.sel = map[int]bool{row: true}
+		t.anc = row
+	}
+	t.cur = row
+	t.reveal(to)
+	t.changed()
+	return true
+}

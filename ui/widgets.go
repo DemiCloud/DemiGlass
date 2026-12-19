@@ -213,6 +213,10 @@ type selection struct {
 // shiftHeld is whether Shift was down for the key being handled.
 var shiftHeld bool
 
+// ctrlHeld is the same for Ctrl; mouse events carry no modifiers, so the
+// Table reads it.
+var ctrlHeld bool
+
 // begin is called before the caret at cur moves: Shift keeps or starts
 // a selection there, anything else drops it.
 func (s *selection) begin(cur pos) {

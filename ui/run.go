@@ -468,10 +468,17 @@ func (a *App) event(e Event) {
 	case EventDropFile:
 		a.give(Event{Kind: EventDropFile, Text: e.Text})
 	case EventKeyUp:
+		switch e.Key {
+		case 224, 228:
+			ctrlHeld = false
+		case 225, 229:
+			shiftHeld = false
+		}
 		a.give(Event{Kind: EventKeyUp, Key: e.Key, Alt: e.Alt})
 	case EventKey:
 		sc, ctrl := e.Key, e.Ctrl
-		shiftHeld = e.Shift
+		shiftHeld = e.Shift || sc == 225 || sc == 229
+		ctrlHeld = ctrl || sc == 224 || sc == 228
 		ev := Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shiftHeld, Alt: e.Alt, Repeat: e.Repeat}
 		switch {
 		case a.popup != nil:
@@ -500,6 +507,7 @@ func (a *App) event(e Event) {
 	case EventMouseDown:
 		a.mx, a.my = int32(float64(e.X)*a.ratio), int32(float64(e.Y)*a.ratio)
 		v := a.view() // a click may close a modal: it still gets the press
+		popped := a.popup != nil
 		switch e.Button {
 		case 1:
 			if h := a.selAt(); h != nil && a.popup == nil {
@@ -516,6 +524,9 @@ func (a *App) event(e Event) {
 				break
 			}
 			a.rightClick()
+		}
+		if popped { // a press that used or dismissed a menu is not the page's
+			break
 		}
 		v.Event(Event{Kind: EventMouseDown, X: a.mx, Y: a.my, Button: e.Button, Clicks: e.Clicks})
 	}
