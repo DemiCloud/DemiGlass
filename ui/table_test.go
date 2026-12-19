@@ -61,6 +61,32 @@ func TestTableSort(t *testing.T) {
 	}
 }
 
+// TestTableScrollbarDrag: a press on the scrollbar scrolls instead of
+// selecting a row, and dragging the thumb follows the pointer.
+func TestTableScrollbarDrag(t *testing.T) {
+	tb := &Table{
+		Columns: []Column{{Title: "A", Width: 100}},
+		Len:     func() int { return 500 },
+		Cell:    func(r, c int) string { return strconv.Itoa(r) },
+	}
+	s := NewSim(Config{Root: tblView{tb}}, 600, 300)
+	x := int32(600 - 4)
+	s.send(Event{Kind: EventMouseDown, Button: 1, X: x, Y: 290})
+	if len(tb.sel) != 0 {
+		t.Fatalf("selected %v", tb.sel)
+	}
+	if tb.top == 0 {
+		t.Fatal("press on the track did not scroll")
+	}
+	s.send(Event{Kind: EventMouseMove, X: x, Y: 100})
+	mid := tb.top
+	s.send(Event{Kind: EventMouseMove, X: x, Y: 5})
+	s.send(Event{Kind: EventMouseUp, Button: 1, X: x, Y: 5})
+	if tb.top != 0 || mid <= 0 || len(tb.sel) != 0 {
+		t.Fatalf("top %d mid %d sel %v", tb.top, mid, tb.sel)
+	}
+}
+
 func TestTableFilter(t *testing.T) {
 	_, tb := newTblSim(t)
 	tb.SetFilter("  A")
