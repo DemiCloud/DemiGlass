@@ -7,30 +7,34 @@ import (
 	"testing"
 )
 
-// pxLiteralAllowance is the number of px(<number>) literals each file may
+// pxLiteralAllowance is the number of px(<number>), deco(<number>),
+// either(<number>, ...) and hair() literals each file may
 // still contain. The counts only go down: new layout sizes belong in Metrics
 // (see metrics.go), and a migrated file lowers its entry here.
 var pxLiteralAllowance = map[string]int{
-	"app.go": 15, "canvas.go": 4, "datepicker.go": 3,
-	"draw.go": 4, "expander.go": 2, "group.go": 9, "link.go": 1,
-	"modal.go": 10, "progress.go": 1,
-	"run.go": 2, "scrollview.go": 5, "selectable.go": 2,
-	"spin.go": 5, "splitter.go": 6, "statusbar.go": 3, "switch.go": 0,
-	"table.go": 12, "tabs.go": 4, "textarea.go": 2, "toast.go": 11,
-	"tree.go": 2, "widgets.go": 20,
+	"app.go": 15, "canvas.go": 4, "combo.go": 10, "datepicker.go": 18,
+	"draw.go": 4, "expander.go": 3, "group.go": 9, "link.go": 1, "menu.go": 10,
+	"modal.go": 10, "progress.go": 1, "radio.go": 1,
+	"run.go": 2, "scrollview.go": 5, "selectable.go": 2, "slider.go": 1,
+	"spin.go": 7, "splitter.go": 6, "statusbar.go": 3, "switch.go": 2,
+	"table.go": 12, "tabs.go": 5, "textarea.go": 15, "toast.go": 11,
+	"tree.go": 6, "widgets.go": 43,
 	// draw_prim.go holds the pixel fallbacks moved out of the widgets above
 	// (the pixel look, kept byte-identical); it must not grow.
 	"draw_prim.go": 18,
 }
 
 func TestNoNewPxLiterals(t *testing.T) {
-	re := regexp.MustCompile(`px\(\d+`)
+	re := regexp.MustCompile(`\b(?:px|deco|either)\(\d+|\bhair\(\)`)
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range files {
 		if filepath.Ext(f) != ".go" || len(f) > 8 && f[len(f)-8:] == "_test.go" {
+			continue
+		}
+		if f == "metrics.go" { // defines the helpers
 			continue
 		}
 		src, err := os.ReadFile(f)
