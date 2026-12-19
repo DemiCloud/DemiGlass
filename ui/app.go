@@ -47,6 +47,7 @@ type App struct {
 	tip         string
 	checkTex    *texture
 	circle      *texture
+	small       map[int32]*texture // exact-size circles by radius
 
 	page           page
 	layer          int
