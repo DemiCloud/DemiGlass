@@ -523,6 +523,9 @@ func (a *App) drawPopupLevel(p *popup) {
 	w := p.w
 	for _, it := range p.items {
 		label, keys, _ := strings.Cut(it, "\t")
+		if p.mn {
+			label, _, _ = mnemonic(label)
+		}
 		w = max(w, a.textWidth(label, 13, false)+a.textWidth(keys, 12, false)+a.px(72))
 	}
 	h := ih*int32(len(p.items)-sep) + int32(sep)*a.px(9) + a.px(8)
@@ -565,7 +568,7 @@ func (a *App) drawPopupLevel(p *popup) {
 		}
 		if p.off[i] {
 			label, keys, _ := strings.Cut(it, "\t")
-			a.text(label, x+a.px(28), iy+(ih-lh)/2, 13, false, a.theme.Faint)
+			a.itemText(p, label, x+a.px(28), iy+(ih-lh)/2, a.theme.Faint)
 			if keys != "" {
 				a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, a.theme.Faint)
 			}
@@ -613,7 +616,7 @@ func (a *App) drawPopupLevel(p *popup) {
 			a.image(a.checkMark(), x+a.px(4), iy+(ih-a.px(20))/2, a.px(20))
 		}
 		label, keys, _ := strings.Cut(it, "\t")
-		a.text(label, x+a.px(28), iy+(ih-lh)/2, 13, false, a.theme.Text)
+		a.itemText(p, label, x+a.px(28), iy+(ih-lh)/2, a.theme.Text)
 		if keys != "" {
 			a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, a.theme.Faint)
 		}
