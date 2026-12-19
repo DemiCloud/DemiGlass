@@ -565,6 +565,9 @@ func (a *App) drawPopupLevel(p *popup) {
 		}
 		if hover || p.kb == i+1 || (hasSub && p.childOf == i) {
 			a.round(x+a.px(4), iy, w-a.px(8), ih, a.px(3), a.theme.Highlight)
+			if hasSub && p.childOf == i { // open: run the highlight into the submenu
+				a.fill(x+w-a.px(8), iy, a.px(8)-b, ih, a.theme.Highlight)
+			}
 		}
 		// Hovering an item opens its submenu, or closes another's.
 		if hover {
@@ -588,6 +591,8 @@ func (a *App) drawPopupLevel(p *popup) {
 			a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, a.theme.Faint)
 		}
 		if hasSub {
+			al := a.lineHeight(8, false)
+			a.textRight("▶", x+w-a.px(14), iy+(ih-al)/2, 8, false, a.theme.Muted)
 			a.onClick(x, iy, w, ih, func(bool) { open() })
 		} else {
 			a.onClick(x, iy, w, ih, func(bool) {
