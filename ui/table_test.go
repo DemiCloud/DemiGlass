@@ -358,3 +358,29 @@ func TestTableEdgeHitbox(t *testing.T) {
 		}
 	}
 }
+
+func TestTableLastColumnResizes(t *testing.T) {
+	s, tb := newTblSim(t) // 600 wide: the last column stretches from 200 to 600
+	if c := tb.cols[2]; c.w != 400 {
+		t.Fatalf("not stretched: %d", c.w)
+	}
+	s.Move(599, 13)
+	s.send(Event{Kind: EventMouseDown, X: 599, Y: 13, Button: 1, Clicks: 1})
+	s.send(Event{Kind: EventMouseMove, X: 499, Y: 13})
+	s.send(Event{Kind: EventMouseUp, X: 499, Y: 13, Button: 1})
+	if w := tb.Columns[2].Width; w != 300 {
+		t.Fatalf("width %d", w)
+	}
+	if c := tb.cols[2]; c.w != 300 {
+		t.Fatalf("still stretched: %d", c.w)
+	}
+}
+
+func TestTableLastEdgeIsEasyToHit(t *testing.T) {
+	s, tb := newTblSim(t)
+	w := tb.cols[2].x + tb.cols[2].w
+	s.Move(w-9, 13)
+	if s.App().cursor != CursorResizeH {
+		t.Fatal("the table's right edge is too thin to grab")
+	}
+}

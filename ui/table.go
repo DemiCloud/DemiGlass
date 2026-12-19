@@ -57,6 +57,7 @@ type Table struct {
 	Placeholder string                    // shown when no rows are
 	Key         func(row int) string      // optional: a row's identity, so the selection and cursor follow a row when the data changes
 
+	fixed    map[int]bool // columns the user sized: the last one then no longer stretches
 	filter   string
 	order    []int // shown rows: indexes into the app's data
 	pos      []int // row to its place in order; -1 if filtered out
@@ -471,7 +472,7 @@ func (t *Table) layout() {
 		t.cols = append(t.cols, colPos{i, x, w})
 		x += w
 	}
-	if n := len(t.cols); n > 0 && x < t.rect.W { // the last column takes the spare room
+	if n := len(t.cols); n > 0 && x < t.rect.W && !t.fixed[t.cols[n-1].idx] { // the last column takes the spare room until the user sizes it
 		t.cols[n-1].w += t.rect.W - x
 		x = t.rect.W
 	}
@@ -523,7 +524,11 @@ func (t *Table) colAt(x int32) (i int, edge bool) {
 	rx := x - t.rect.X + t.scrollX
 	h := t.app.px(4)
 	for k, c := range t.cols {
-		if rx >= c.x+c.w-h && rx < c.x+c.w+h {
+		in := h
+		if k == len(t.cols)-1 { // the last edge is the table's border: give it room inside
+			in = t.app.px(14)
+		}
+		if rx >= c.x+c.w-in && rx < c.x+c.w+h {
 			return k, true
 		}
 		if rx >= c.x && rx < c.x+c.w {
@@ -825,7 +830,7 @@ func (t *Table) move(e Event) bool {
 	switch t.mode {
 	case tblResize:
 		w := max(t.dragW+e.X-t.dragX, a.px(24))
-		t.Columns[t.cols[t.dragCol].idx].Width = int(float64(w)/a.scale + .5)
+		t.size(t.cols[t.dragCol].idx, int(float64(w)/a.scale+.5))
 		t.layout()
 		t.clamp()
 		return true
@@ -898,7 +903,7 @@ func (t *Table) autosize(col int) {
 		w = max(w, c.TextWidth(t.Cell(r, col), 13, false))
 	}
 	lw := int(float64(w+2*pad)/t.app.scale + .5)
-	t.Columns[col].Width = min(max(lw, 24), 600)
+	t.size(col, min(max(lw, 24), 600))
 	t.layout()
 	t.clamp()
 }
@@ -1024,4 +1029,13 @@ func (t *Table) key(e Event) bool {
 	t.reveal(to)
 	t.changed()
 	return true
+}
+
+// size sets a column's width by the user's hand; from then on it keeps it.
+func (t *Table) size(col, w int) {
+	if t.fixed == nil {
+		t.fixed = map[int]bool{}
+	}
+	t.fixed[col] = true
+	t.Columns[col].Width = w
 }

@@ -11,6 +11,9 @@ import (
 )
 
 func TestX11Present(t *testing.T) {
+	if os.Getenv("DEMIGLASS_TEST_WINDOWS") == "" { // it shows a real window and takes focus
+		t.Skip("set DEMIGLASS_TEST_WINDOWS=1 to open a real window")
+	}
 	if os.Getenv("DISPLAY") == "" {
 		t.Skip("no X display")
 	}

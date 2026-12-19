@@ -1,0 +1,1307 @@
+//go:build linux
+
+package ui
+
+// The native Wayland driver: a window, input and the text clipboard over the
+// Wayland protocol, spoken by hand on the compositor's unix socket (standard
+// library and golang.org/x/sys/unix only: no cgo and no libwayland). Frames
+// are drawn by the software painter and shared as wl_shm buffers.
+//
+// Coordinates: window units are device pixels, as with the X11 backend. The
+// compositor works in logical pixels; the driver sets an integer buffer scale
+// from the output the window is on and reports it as the DPI scale, so
+// size gives logical size times scale for both the window and the frame.
+//
+// Limits: no fractional scaling, no input method (key presses make text
+// straight from the keymap, with no dead keys or compose), no file drop, no
+// horizontal wheel, no raise (Wayland offers a client no way to take focus),
+// and no minimized-state query. Without the xdg-decoration protocol (GNOME's
+// compositor has none) a framed window gets no title bar. The clipboard is
+// text only, and is lost when the window closes.
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
+)
+
+// Requests and events of the interfaces the driver uses, by opcode.
+const (
+	wlDisplaySync        = 0
+	wlDisplayGetRegistry = 1
+
+	wlSurfaceAttach   = 1
+	wlSurfaceDamage   = 2
+	wlSurfaceCommit   = 6
+	wlSurfaceSetScale = 8
+
+	wlShmCreatePool       = 0
+	wlPoolCreateBuffer    = 0
+	wlPoolDestroy         = 1
+	wlBufferDestroy       = 0
+	wlShmFormatARGB8888   = 0
+	wlShmFormatXRGB8888   = 1
+	wlSeatGetPointer      = 0
+	wlSeatGetKeyboard     = 1
+	wlPointerSetCursor    = 0
+	wlPointerRelease      = 1
+	wlKeyboardRelease     = 0
+	wlDDMCreateSource     = 0
+	wlDDMGetDevice        = 1
+	wlSourceOffer         = 0
+	wlSourceDestroy       = 1
+	wlDeviceSetSelection  = 1
+	wlOfferReceive        = 1
+	wlOfferDestroy        = 2
+	xdgWMGetSurface       = 2
+	xdgWMPong             = 3
+	xdgSurfaceGetToplevel = 1
+	xdgSurfaceGeometry    = 3
+	xdgSurfaceAck         = 4
+	xdgTopSetTitle        = 2
+	xdgTopSetAppID        = 3
+	xdgTopMove            = 5
+	xdgTopResize          = 6
+	xdgTopSetMinSize      = 8
+	xdgTopSetMaximized    = 9
+	xdgTopUnsetMaximized  = 10
+	xdgTopSetMinimized    = 13
+	xdgDecoSetMode        = 1
+	xdgDecoClientSide     = 1
+	xdgDecoServerSide     = 2
+	shapeManagerGet       = 1
+	shapeSet              = 1
+
+	xdgStateMaximized = 1
+	wlBtnLeft         = 0x110
+)
+
+// Names of the cursor-shape protocol's shapes the toolkit's cursors map to.
+var wlCursorShapes = [...]uint32{CursorArrow: 1, CursorResizeH: 26, CursorResizeV: 27, CursorHand: 4}
+
+// wlResizeEdges maps HitResizeTopLeft to HitResizeLeft to xdg_toplevel edges.
+var wlResizeEdges = [...]uint32{5, 1, 9, 8, 10, 2, 6, 4}
+
+// wlBuffer is a shared-memory buffer and its mapping.
+type wlBuffer struct {
+	id          uint32
+	w, h        int
+	data        []byte
+	busy, stale bool // the compositor holds it; destroy it on release
+}
+
+type wlOutput struct {
+	id, name uint32
+	scale    int32
+	entered  bool // the window is on it
+}
+
+type wlOffer struct {
+	id    uint32
+	mimes []string
+}
+
+// clickCounter counts presses of one button close in time and place.
+type clickCounter struct {
+	btn     uint8
+	at      time.Time
+	x, y, n int32
+}
+
+func (c *clickCounter) count(btn uint8, x, y int32, t time.Time) uint8 {
+	near := abs32(x-c.x) <= 4 && abs32(y-c.y) <= 4
+	if btn == c.btn && near && t.Sub(c.at) <= 400*time.Millisecond {
+		c.n = min(c.n+1, 255)
+	} else {
+		c.n = 1
+	}
+	c.btn, c.at, c.x, c.y = btn, t, x, y
+	return uint8(c.n)
+}
+
+// waylandBackend is one top-level window.
+type waylandBackend struct {
+	conn *wlConn
+	// dial connects to the compositor; nil is wlDial. Tests set it.
+	dial func() (*wlConn, error)
+	opts windowOpts
+
+	mu   sync.Mutex // guards efd and live against wake from another goroutine
+	efd  int        // eventfd: wake writes it
+	live bool
+
+	// Globals and the objects made from them (0 for none).
+	registry, compositor, shm, wm, seat, ddm, decoMgr, shapeMgr uint32
+	compVer                                                     uint32
+	outputs                                                     []*wlOutput
+
+	surface, xsurf, top, pointer, keyboard, dataDev, shapeDev uint32
+
+	lw, lh       int32 // the window's logical size
+	scale        int32 // applied buffer scale
+	setScale     int32 // the scale the surface was last given
+	normW, normH int32 // the size before maximizing
+	edge         int   // HitResize* under the pointer, else 0
+	pendW        int32 // from xdg_toplevel.configure, applied by xdg_surface.configure
+	pendH        int32
+	pendMax      bool
+	max          bool
+	configured   bool
+	shown        bool
+	resized      bool
+
+	bufs []*wlBuffer
+
+	out     []Event
+	quit    bool   // eventQuit was queued
+	serial  uint32 // latest input serial, for the clipboard
+	ptrIn   bool
+	ptrSer  uint32 // serial of the pointer's enter, for set_cursor
+	btnSer  uint32
+	px, py  int32 // pointer, device pixels
+	axisAcc float64
+	clicks  clickCounter
+
+	cursor    Cursor
+	curSurf   uint32
+	curBufs   map[Cursor]*wlBuffer
+	curBufMul int32 // the scale curBufs were drawn at
+	syms      map[uint32][]uint32
+	mods      uint32
+	group     uint32
+	repKey    uint32 // the key being repeated, or 0
+	repNext   time.Time
+	rate      int32
+	delay     time.Duration
+	clipText  string
+	clipOwn   bool
+	source    uint32
+	offers    map[uint32]*wlOffer
+	sel       *wlOffer
+}
+
+func (b *waylandBackend) open(o windowOpts) (err error) {
+	defer func() {
+		if err != nil {
+			b.close()
+		}
+	}()
+	b.opts = o
+	b.lw, b.lh, b.scale, b.setScale = o.size.W, o.size.H, 1, 1
+	b.rate, b.delay = 25, 600*time.Millisecond // until wl_keyboard.repeat_info
+	b.offers = map[uint32]*wlOffer{}
+	b.syms = usLayout
+	dial := b.dial
+	if dial == nil {
+		dial = wlDial
+	}
+	if b.conn, err = dial(); err != nil {
+		return err
+	}
+	c := b.conn
+	efd, err := unix.Eventfd(0, unix.EFD_CLOEXEC|unix.EFD_NONBLOCK)
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	b.efd = efd
+	b.mu.Unlock()
+
+	c.objs[1] = b.displayEvent
+	b.registry = c.newID(b.registryEvent)
+	c.send(1, wlDisplayGetRegistry, b.registry)
+	if err := b.roundtrip(); err != nil {
+		return err
+	}
+	if b.compositor == 0 || b.shm == 0 || b.wm == 0 {
+		return errors.New("ui: the Wayland compositor lacks wl_compositor, wl_shm or xdg_wm_base")
+	}
+
+	b.surface = c.newID(b.surfaceEvent)
+	c.send(b.compositor, 0, b.surface)
+	b.xsurf = c.newID(b.xdgSurfaceEvent)
+	c.send(b.wm, xdgWMGetSurface, b.xsurf, b.surface)
+	b.top = c.newID(b.toplevelEvent)
+	c.send(b.xsurf, xdgSurfaceGetToplevel, b.top)
+	b.setTitle(o.title)
+	c.send(b.top, xdgTopSetAppID, filepath.Base(os.Args[0]))
+	c.send(b.top, xdgTopSetMinSize, o.minSize.W, o.minSize.H)
+	if b.decoMgr != 0 {
+		deco := c.newID(nil)
+		c.send(b.decoMgr, 1, deco, b.top)
+		mode := uint32(xdgDecoServerSide)
+		if o.borderless {
+			mode = xdgDecoClientSide
+		}
+		c.send(deco, xdgDecoSetMode, mode)
+	}
+	if b.seat != 0 && b.ddm != 0 {
+		b.dataDev = c.newID(b.dataDeviceEvent)
+		c.send(b.ddm, wlDDMGetDevice, b.dataDev, b.seat)
+	}
+	if o.maximized {
+		c.send(b.top, xdgTopSetMaximized)
+	}
+	c.send(b.surface, wlSurfaceCommit) // the first commit asks for the first configure
+	if err := b.roundtrip(); err != nil {
+		return err
+	}
+	for deadline := time.Now().Add(3 * time.Second); !b.configured; {
+		if time.Now().After(deadline) {
+			return errors.New("ui: the Wayland compositor sent no configure")
+		}
+		if err := b.pump(time.Until(deadline)); err != nil {
+			return err
+		}
+	}
+	if err := b.roundtrip(); err != nil { // the keymap follows get_keyboard
+		return err
+	}
+	b.updateScale()
+	b.resized = false
+	b.mu.Lock()
+	b.live = true
+	b.mu.Unlock()
+	return nil
+}
+
+// pump flushes requests, then waits up to timeout for the compositor and
+// dispatches what arrived.
+func (b *waylandBackend) pump(timeout time.Duration) error {
+	b.conn.flush()
+	fds := []unix.PollFd{{Fd: int32(b.conn.fd), Events: unix.POLLIN}}
+	if b.conn.err == nil {
+		if _, err := unix.Poll(fds, pollMillis(timeout)); err == nil && fds[0].Revents != 0 {
+			b.conn.fill()
+		}
+	}
+	b.conn.dispatch()
+	return b.conn.err
+}
+
+// pollMillis is d in whole milliseconds, rounded up, for unix.Poll.
+func pollMillis(d time.Duration) int {
+	if d <= 0 {
+		return 0
+	}
+	return int((d + time.Millisecond - 1) / time.Millisecond)
+}
+
+// roundtrip returns once the compositor has handled every request so far.
+func (b *waylandBackend) roundtrip() error {
+	done := false
+	cb := b.conn.newID(func(uint16, *wlDecoder) { done = true })
+	b.conn.send(1, wlDisplaySync, cb)
+	deadline := time.Now().Add(3 * time.Second)
+	for !done {
+		if time.Now().After(deadline) {
+			return errors.New("ui: the Wayland compositor is not responding")
+		}
+		if err := b.pump(time.Until(deadline)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *waylandBackend) close() {
+	b.mu.Lock()
+	b.live = false
+	if b.efd > 0 {
+		unix.Close(b.efd)
+		b.efd = 0
+	}
+	b.mu.Unlock()
+	for _, bf := range b.bufs {
+		unix.Munmap(bf.data)
+	}
+	for _, bf := range b.curBufs {
+		unix.Munmap(bf.data)
+	}
+	b.bufs, b.curBufs = nil, nil
+	if b.conn != nil {
+		b.conn.close()
+		b.conn = nil
+	}
+	b.shown, b.clipOwn = false, false
+}
+
+func (b *waylandBackend) size() (winW, winH, pixW, pixH int32, dpi float64) {
+	w, h := b.lw*b.scale, b.lh*b.scale
+	return w, h, w, h, float64(b.scale)
+}
+
+func (b *waylandBackend) wake() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.live {
+		unix.Write(b.efd, []byte{1, 0, 0, 0, 0, 0, 0, 0})
+	}
+}
+
+func (b *waylandBackend) startTextInput() {} // key presses always make text
+
+func (b *waylandBackend) setTitle(s string) {
+	if b.conn == nil || b.top == 0 {
+		return
+	}
+	s = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "")
+	b.conn.send(b.top, xdgTopSetTitle, s)
+	b.conn.flush()
+}
+
+func (b *waylandBackend) show() {
+	b.shown = true
+	b.out = append(b.out, Event{Kind: eventOther}) // the first frame maps the window
+}
+
+// raise does nothing: a Wayland client cannot take focus or restack itself.
+func (b *waylandBackend) raise() {}
+
+func (b *waylandBackend) maximize() { b.toplevelRequest(xdgTopSetMaximized) }
+func (b *waylandBackend) restore()  { b.toplevelRequest(xdgTopUnsetMaximized) }
+func (b *waylandBackend) minimize() { b.toplevelRequest(xdgTopSetMinimized) }
+
+func (b *waylandBackend) toplevelRequest(op uint16) {
+	if b.conn != nil && b.top != 0 {
+		b.conn.send(b.top, op)
+		b.conn.flush()
+	}
+}
+
+func (b *waylandBackend) maximized() bool { return b.max }
+
+func (b *waylandBackend) windowHandle() uintptr { return 0 }
+
+// Registry and the globals.
+
+func (b *waylandBackend) displayEvent(op uint16, d *wlDecoder) {
+	switch op {
+	case 0: // error
+		obj, code, msg := d.u32(), d.u32(), d.str()
+		b.fail(fmt.Errorf("ui: Wayland protocol error on object %d (code %d): %s", obj, code, msg))
+	case 1: // delete_id
+		delete(b.conn.objs, d.u32())
+	}
+}
+
+// fail records the first connection error and reports it.
+func (b *waylandBackend) fail(err error) {
+	if b.conn.err == nil {
+		b.conn.err = err
+		fmt.Fprintln(os.Stderr, err)
+	}
+}
+
+func (b *waylandBackend) registryEvent(op uint16, d *wlDecoder) {
+	switch op {
+	case 0: // global
+		name, iface, ver := d.u32(), d.str(), d.u32()
+		b.bind(name, iface, ver)
+	case 1: // global_remove
+		name := d.u32()
+		for i, o := range b.outputs {
+			if o.name == name {
+				b.outputs = append(b.outputs[:i], b.outputs[i+1:]...)
+				break
+			}
+		}
+	}
+}
+
+func (b *waylandBackend) bind(name uint32, iface string, ver uint32) {
+	bindAs := func(maxVer uint32, h wlHandler) uint32 {
+		id := b.conn.newID(h)
+		b.conn.send(b.registry, 0, name, wlNewID{iface, min(ver, maxVer), id})
+		return id
+	}
+	switch {
+	case iface == "wl_compositor" && b.compositor == 0:
+		b.compVer = min(ver, 4)
+		b.compositor = bindAs(4, nil)
+	case iface == "wl_shm" && b.shm == 0:
+		b.shm = bindAs(1, nil)
+	case iface == "xdg_wm_base" && b.wm == 0:
+		b.wm = bindAs(2, b.wmEvent)
+	case iface == "wl_seat" && b.seat == 0:
+		b.seat = bindAs(5, b.seatEvent)
+	case iface == "wl_data_device_manager" && b.ddm == 0:
+		b.ddm = bindAs(3, nil)
+	case iface == "zxdg_decoration_manager_v1" && b.decoMgr == 0:
+		b.decoMgr = bindAs(1, nil)
+	case iface == "wp_cursor_shape_manager_v1" && b.shapeMgr == 0:
+		b.shapeMgr = bindAs(1, nil)
+	case iface == "wl_output":
+		o := &wlOutput{name: name, scale: 1}
+		o.id = bindAs(3, func(op uint16, d *wlDecoder) { b.outputEvent(o, op, d) })
+		b.outputs = append(b.outputs, o)
+	}
+}
+
+func (b *waylandBackend) outputEvent(o *wlOutput, op uint16, d *wlDecoder) {
+	if op == 3 { // scale
+		o.scale = max(d.i32(), 1)
+		b.updateScale()
+	}
+}
+
+// updateScale takes the largest scale of the outputs the window is on, or of
+// the first output before it is on any.
+func (b *waylandBackend) updateScale() {
+	s, any := int32(0), false
+	for _, o := range b.outputs {
+		if o.entered {
+			s, any = max(s, o.scale), true
+		}
+	}
+	if !any && len(b.outputs) > 0 {
+		s = b.outputs[0].scale
+	}
+	if b.compVer < 3 || s < 1 {
+		s = 1
+	}
+	if s != b.scale {
+		b.scale = s
+		b.resized = true
+	}
+}
+
+func (b *waylandBackend) wmEvent(op uint16, d *wlDecoder) {
+	if op == 0 { // ping
+		b.conn.send(b.wm, xdgWMPong, d.u32())
+	}
+}
+
+func (b *waylandBackend) surfaceEvent(op uint16, d *wlDecoder) {
+	if op > 1 { // enter, leave
+		return
+	}
+	id := d.object()
+	for _, o := range b.outputs {
+		if o.id == id {
+			o.entered = op == 0
+		}
+	}
+	b.updateScale()
+}
+
+func (b *waylandBackend) xdgSurfaceEvent(op uint16, d *wlDecoder) {
+	if op != 0 { // configure
+		return
+	}
+	b.conn.send(b.xsurf, xdgSurfaceAck, d.u32())
+	if b.pendMax && !b.max { // going maximized: remember the size to come back to
+		b.normW, b.normH = b.lw, b.lh
+	}
+	w, h := b.pendW, b.pendH
+	if (w <= 0 || h <= 0) && !b.pendMax && b.normW > 0 { // 0x0 leaves the size to us: the one before maximizing
+		w, h = b.normW, b.normH
+	}
+	if w > 0 && h > 0 && (w != b.lw || h != b.lh) {
+		b.lw, b.lh = w, h
+		b.resized = true
+	}
+	if !b.pendMax {
+		b.normW, b.normH = 0, 0
+	}
+	b.max = b.pendMax
+	b.conn.send(b.xsurf, xdgSurfaceGeometry, int32(0), int32(0), b.lw, b.lh) // takes effect at the next commit
+	b.configured = true
+	b.out = append(b.out, Event{Kind: eventOther})
+}
+
+func (b *waylandBackend) toplevelEvent(op uint16, d *wlDecoder) {
+	switch op {
+	case 0: // configure
+		b.pendW, b.pendH = d.i32(), d.i32()
+		b.pendMax = false
+		states := d.array()
+		for i := 0; i+4 <= len(states); i += 4 {
+			if uint32(states[i])|uint32(states[i+1])<<8|uint32(states[i+2])<<16|uint32(states[i+3])<<24 == xdgStateMaximized {
+				b.pendMax = true
+			}
+		}
+	case 1: // close
+		b.out = append(b.out, Event{Kind: eventQuit})
+	}
+}
+
+// Seat: pointer and keyboard.
+
+func (b *waylandBackend) seatEvent(op uint16, d *wlDecoder) {
+	if op != 0 { // capabilities
+		return
+	}
+	caps := d.u32()
+	c := b.conn
+	switch {
+	case caps&1 != 0 && b.pointer == 0:
+		b.pointer = c.newID(b.pointerEvent)
+		c.send(b.seat, wlSeatGetPointer, b.pointer)
+		if b.shapeMgr != 0 {
+			b.shapeDev = c.newID(nil)
+			c.send(b.shapeMgr, shapeManagerGet, b.shapeDev, b.pointer)
+		}
+	case caps&1 == 0 && b.pointer != 0:
+		c.send(b.pointer, wlPointerRelease)
+		b.pointer, b.shapeDev, b.ptrIn = 0, 0, false
+	}
+	switch {
+	case caps&2 != 0 && b.keyboard == 0:
+		b.keyboard = c.newID(b.keyboardEvent)
+		c.send(b.seat, wlSeatGetKeyboard, b.keyboard)
+	case caps&2 == 0 && b.keyboard != 0:
+		c.send(b.keyboard, wlKeyboardRelease)
+		b.keyboard, b.repKey = 0, 0
+	}
+}
+
+// evdevButton is the ui button number of a Linux button code, or 0.
+func evdevButton(code uint32) uint8 {
+	switch code {
+	case wlBtnLeft:
+		return 1
+	case wlBtnLeft + 1: // right
+		return 3
+	case wlBtnLeft + 2: // middle
+		return 2
+	case wlBtnLeft + 3: // side: back
+		return 4
+	case wlBtnLeft + 4: // extra: forward
+		return 5
+	}
+	return 0
+}
+
+func (b *waylandBackend) pointerEvent(op uint16, d *wlDecoder) {
+	switch op {
+	case 0: // enter
+		b.ptrSer, b.serial = d.u32(), b.ptrSer
+		d.object()
+		b.ptrIn = true
+		b.movePointer(d.fixed(), d.fixed())
+		b.applyCursor()
+	case 1: // leave
+		b.ptrIn = false
+	case 2: // motion
+		d.u32()
+		b.movePointer(d.fixed(), d.fixed())
+	case 3: // button
+		serial, _, code, state := d.u32(), d.u32(), d.u32(), d.u32()
+		b.serial, b.btnSer = serial, serial
+		if btn := evdevButton(code); btn != 0 {
+			b.button(btn, state == 1)
+		}
+	case 4: // axis
+		d.u32()
+		if axis, v := d.u32(), d.fixed().float(); axis == 0 { // vertical; a notch is 10
+			b.axisAcc += v
+			for ; b.axisAcc >= 10; b.axisAcc -= 10 {
+				b.out = append(b.out, Event{Kind: EventWheel, Wheel: -1})
+			}
+			for ; b.axisAcc <= -10; b.axisAcc += 10 {
+				b.out = append(b.out, Event{Kind: EventWheel, Wheel: 1})
+			}
+		}
+	case 7: // axis_stop
+		d.u32()
+		if d.u32() == 0 {
+			b.axisAcc = 0
+		}
+	}
+}
+
+func (b *waylandBackend) movePointer(x, y wlFixed) {
+	s := float64(b.scale)
+	b.px, b.py = int32(math.Round(x.float()*s)), int32(math.Round(y.float()*s))
+	if edge := b.edgeAt(b.px, b.py); edge != b.edge {
+		b.edge = edge
+		b.applyCursor()
+	}
+	e := Event{Kind: EventMouseMove, X: b.px, Y: b.py}
+	if n := len(b.out); n > 0 && b.out[n-1].Kind == EventMouseMove {
+		b.out[n-1] = e
+		return
+	}
+	b.out = append(b.out, e)
+}
+
+func (b *waylandBackend) button(btn uint8, down bool) {
+	if !down {
+		b.out = append(b.out, Event{Kind: EventMouseUp, X: b.px, Y: b.py, Button: btn})
+		return
+	}
+	clicks := b.clicks.count(btn, b.px, b.py, time.Now())
+	if btn == 1 && b.edge != HitNormal && b.windowHit(b.edge, clicks) {
+		return
+	}
+	if btn == 1 && b.opts.hitTest != nil {
+		if v := b.opts.hitTest(b.px, b.py); v != HitNormal && b.windowHit(v, clicks) {
+			return
+		}
+	}
+	b.out = append(b.out, Event{Kind: EventMouseDown, X: b.px, Y: b.py, Button: btn, Clicks: clicks})
+}
+
+// edgeAt is the resize edge at a point: a thin band inside the window, for
+// compositors whose frame gives none (GNOME draws no frame at all, and WSLg's
+// offers no edges). Borderless windows get theirs from HitTest.
+func (b *waylandBackend) edgeAt(x, y int32) int {
+	if b.opts.borderless || b.max {
+		return HitNormal
+	}
+	w, h, m := b.lw*b.scale, b.lh*b.scale, 4*b.scale
+	l, r, t, bt := x < m, x >= w-m, y < m, y >= h-m
+	switch {
+	case t && l:
+		return HitResizeTopLeft
+	case t && r:
+		return HitResizeTopRight
+	case bt && l:
+		return HitResizeBottomLeft
+	case bt && r:
+		return HitResizeBottomRight
+	case t:
+		return HitResizeTop
+	case bt:
+		return HitResizeBottom
+	case l:
+		return HitResizeLeft
+	case r:
+		return HitResizeRight
+	}
+	return HitNormal
+}
+
+// windowHit lets the compositor move or size the window for a press on a
+// HitTest region; it reports whether the press was taken.
+func (b *waylandBackend) windowHit(v int, clicks uint8) bool {
+	if v < HitDrag || v > HitResizeLeft {
+		return false
+	}
+	if v >= HitResizeTopLeft && b.max {
+		return false
+	}
+	switch {
+	case v == HitDrag && clicks == 2: // double-click on the caption
+		if b.max {
+			b.restore()
+		} else {
+			b.maximize()
+		}
+	case v == HitDrag:
+		b.conn.send(b.top, xdgTopMove, b.seat, b.btnSer)
+	default:
+		b.conn.send(b.top, xdgTopResize, b.seat, b.btnSer, wlResizeEdges[v-HitResizeTopLeft])
+	}
+	return true
+}
+
+func (b *waylandBackend) keyboardEvent(op uint16, d *wlDecoder) {
+	switch op {
+	case 0: // keymap
+		format, fd, size := d.u32(), d.fd(), d.u32()
+		if fd < 0 {
+			return
+		}
+		defer unix.Close(fd)
+		if format == 1 && size > 0 && size < 16<<20 {
+			if m, err := unix.Mmap(fd, 0, int(size), unix.PROT_READ, unix.MAP_PRIVATE); err == nil {
+				if rows := parseXKBKeymap(strings.TrimRight(string(m), "\x00")); rows != nil {
+					b.syms = rows
+				}
+				unix.Munmap(m)
+			}
+		}
+	case 1: // enter
+		b.serial = d.u32()
+	case 2: // leave
+		b.serial = d.u32()
+		b.repKey, b.mods, b.group = 0, 0, 0
+	case 3: // key
+		serial, _, code, state := d.u32(), d.u32(), d.u32(), d.u32()
+		b.serial = serial
+		b.key(code, state != 0, false)
+	case 4: // modifiers
+		d.u32()
+		dep, lat, lock, group := d.u32(), d.u32(), d.u32(), d.u32()
+		b.mods, b.group = dep|lat|lock, group
+	case 5: // repeat_info
+		b.rate, b.delay = d.i32(), time.Duration(d.i32())*time.Millisecond
+	}
+}
+
+// key turns an evdev key code's press or release into events.
+func (b *waylandBackend) key(code uint32, down, repeat bool) {
+	sc := int32(0)
+	if code < uint32(len(evdevToHID)) {
+		sc = int32(evdevToHID[code])
+	}
+	if sc == 0 {
+		return
+	}
+	state := uint16(b.mods&0xFF) | uint16(b.group&3)<<13
+	ctrl, shift, alt := state&xControl != 0, state&xShift != 0, state&xMod1 != 0
+	switch sc { // the modifier's own state follows the key
+	case 224, 228:
+		ctrl = down
+	case 225, 229:
+		shift = down
+	case 226, 230:
+		alt = down
+	}
+	if !down {
+		if b.repKey == code {
+			b.repKey = 0
+		}
+		b.out = append(b.out, Event{Kind: EventKeyUp, Key: sc, Alt: alt})
+		return
+	}
+	b.out = append(b.out, Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shift, Alt: alt, Repeat: repeat})
+	if !repeat && (sc < 224 || sc > 231) && sc != 57 && sc != 83 && sc != 71 { // modifiers and locks do not repeat
+		b.repKey, b.repNext = code, time.Now().Add(b.delay)
+	}
+	if state&(xControl|xMod1|xMod4) != 0 {
+		return
+	}
+	if r := keyRune(b.syms[code], state); r >= 0x20 && r != 0x7f {
+		b.out = append(b.out, Event{Kind: EventText, Text: string(r)})
+	}
+}
+
+// repeatKeys emits the repeats of a held key that are due.
+func (b *waylandBackend) repeatKeys(now time.Time) {
+	if b.repKey == 0 || b.rate <= 0 {
+		return
+	}
+	period := time.Second / time.Duration(b.rate)
+	for n := 0; n < 8 && b.repKey != 0 && !now.Before(b.repNext); n++ {
+		b.key(b.repKey, true, true)
+		b.repNext = b.repNext.Add(period)
+	}
+	if !now.Before(b.repNext) { // far behind: do not catch up
+		b.repNext = now.Add(period)
+	}
+}
+
+// Event loop.
+
+// poll waits up to d for the compositor or a wake, and dispatches what comes;
+// it reports whether the compositor sent anything.
+func (b *waylandBackend) poll(d time.Duration) bool {
+	b.conn.flush()
+	if b.conn.err != nil {
+		return false
+	}
+	fds := []unix.PollFd{{Fd: int32(b.conn.fd), Events: unix.POLLIN}, {Fd: int32(b.efd), Events: unix.POLLIN}}
+	if n, err := unix.Poll(fds, pollMillis(d)); err != nil || n == 0 {
+		return false
+	}
+	if fds[1].Revents != 0 {
+		var buf [8]byte
+		unix.Read(b.efd, buf[:])
+		b.out = append(b.out, Event{Kind: eventOther})
+	}
+	got := false
+	if fds[0].Revents != 0 {
+		got = b.conn.fill()
+		b.conn.dispatch()
+	}
+	return got
+}
+
+func (b *waylandBackend) wait(timeout time.Duration, handle func(Event)) {
+	if b.conn == nil {
+		return
+	}
+	b.conn.dispatch()
+	if len(b.out) == 0 && !b.resized && timeout > 0 {
+		if b.repKey != 0 && b.rate > 0 {
+			timeout = min(timeout, max(time.Until(b.repNext), 0))
+		}
+		b.poll(timeout)
+	}
+	for i := 0; i < 64 && b.poll(0); i++ {
+	}
+	b.repeatKeys(time.Now())
+	if b.resized {
+		b.resized = false
+		b.out = append(b.out, Event{Kind: eventResize})
+	}
+	if b.conn.err != nil && !b.quit {
+		b.quit = true
+		b.out = append(b.out, Event{Kind: eventQuit})
+	}
+	out := b.out
+	b.out = nil
+	for _, e := range out {
+		handle(e)
+	}
+}
+
+// Frames.
+
+// presentRGBA converts the frame to the compositor's pixel format in a shared
+// buffer and commits it; it does not wait for a frame callback.
+func (b *waylandBackend) presentRGBA(buf []byte, w, h, stride int) {
+	if b.conn == nil || !b.shown || w <= 0 || h <= 0 || len(buf) < (h-1)*stride+w*4 {
+		return
+	}
+	s := int(b.scale)
+	if w%s != 0 || h%s != 0 { // a frame the scale cannot divide is a protocol error
+		return
+	}
+	bf := b.buffer(w, h)
+	if bf == nil {
+		return
+	}
+	convertXRGB(bf.data, buf, w, h, stride)
+	c := b.conn
+	if b.setScale != b.scale {
+		c.send(b.surface, wlSurfaceSetScale, b.scale)
+		b.setScale = b.scale
+	}
+	c.send(b.surface, wlSurfaceAttach, bf.id, int32(0), int32(0))
+	c.send(b.surface, wlSurfaceDamage, int32(0), int32(0), int32(w/s), int32(h/s))
+	c.send(b.surface, wlSurfaceCommit)
+	bf.busy = true
+	c.flush()
+}
+
+// convertXRGB converts straight R, G, B, A bytes to little-endian XRGB8888.
+func convertXRGB(dst, src []byte, w, h, stride int) {
+	fast := stride%4 == 0 && uintptr(unsafe.Pointer(&src[0]))%4 == 0 && uintptr(unsafe.Pointer(&dst[0]))%4 == 0
+	for y := 0; y < h; y++ {
+		if fast {
+			s := unsafe.Slice((*uint32)(unsafe.Pointer(&src[y*stride])), w)
+			d := unsafe.Slice((*uint32)(unsafe.Pointer(&dst[y*w*4])), w)
+			for x, v := range s { // little-endian: R,G,B,A bytes are A<<24|B<<16|G<<8|R
+				d[x] = 0xFF000000 | v&0xFF00 | v>>16&0xFF | v&0xFF<<16
+			}
+			continue
+		}
+		s, d := src[y*stride:y*stride+w*4], dst[y*w*4:(y+1)*w*4]
+		for i := 0; i < len(d); i += 4 {
+			d[i], d[i+1], d[i+2], d[i+3] = s[i+2], s[i+1], s[i], 0xFF
+		}
+	}
+}
+
+// buffer returns an idle w x h buffer, making one if the others are held by
+// the compositor (up to a few), or waiting briefly for a release.
+func (b *waylandBackend) buffer(w, h int) *wlBuffer {
+	kept := b.bufs[:0]
+	for _, bf := range b.bufs { // a size change retires the old buffers
+		switch {
+		case bf.w == w && bf.h == h:
+			kept = append(kept, bf)
+		case bf.busy:
+			bf.stale = true
+			kept = append(kept, bf)
+		default:
+			b.destroyBuffer(bf)
+		}
+	}
+	b.bufs = kept
+	for try := 0; ; try++ {
+		for _, bf := range b.bufs {
+			if bf.w == w && bf.h == h && !bf.busy {
+				return bf
+			}
+		}
+		if len(b.bufs) < 4 {
+			bf, err := b.newBuffer(w, h, wlShmFormatXRGB8888)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "ui: Wayland buffer:", err)
+				return nil
+			}
+			b.bufs = append(b.bufs, bf)
+			return bf
+		}
+		if try == 5 {
+			return nil
+		}
+		b.poll(10 * time.Millisecond)
+	}
+}
+
+// newBuffer makes a shared-memory buffer of the given format.
+func (b *waylandBackend) newBuffer(w, h int, format uint32) (*wlBuffer, error) {
+	size := w * h * 4
+	fd, err := unix.MemfdCreate("demiglass-shm", unix.MFD_CLOEXEC)
+	if err != nil {
+		return nil, err
+	}
+	defer unix.Close(fd)
+	if err := unix.Ftruncate(fd, int64(size)); err != nil {
+		return nil, err
+	}
+	data, err := unix.Mmap(fd, 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	if err != nil {
+		return nil, err
+	}
+	bf := &wlBuffer{w: w, h: h, data: data}
+	c := b.conn
+	pool := c.newID(nil)
+	c.send(b.shm, wlShmCreatePool, pool, wlFD(fd), int32(size))
+	bf.id = c.newID(func(op uint16, d *wlDecoder) {
+		if op != 0 { // release
+			return
+		}
+		bf.busy = false
+		if bf.stale {
+			b.destroyBuffer(bf)
+			for i, o := range b.bufs {
+				if o == bf {
+					b.bufs = append(b.bufs[:i], b.bufs[i+1:]...)
+					break
+				}
+			}
+		}
+	})
+	c.send(pool, wlPoolCreateBuffer, bf.id, int32(0), int32(w), int32(h), int32(w*4), format)
+	c.send(pool, wlPoolDestroy)
+	return bf, c.err
+}
+
+func (b *waylandBackend) destroyBuffer(bf *wlBuffer) {
+	unix.Munmap(bf.data)
+	bf.data = nil
+	if b.conn != nil {
+		b.conn.send(bf.id, wlBufferDestroy)
+	}
+}
+
+// Cursor.
+
+func (b *waylandBackend) setCursor(c Cursor) {
+	if b.conn == nil {
+		return
+	}
+	b.cursor = c
+	b.applyCursor()
+	b.conn.flush()
+}
+
+// applyCursor shows the cursor over the window: a shape from the compositor
+// if it offers them, else a small bitmap on a surface of the driver's own.
+func (b *waylandBackend) applyCursor() {
+	if b.pointer == 0 || !b.ptrIn {
+		return
+	}
+	c := b.conn
+	if b.shapeDev != 0 && b.edge == HitNormal { // edges use the bitmaps: not every compositor draws the edge shapes
+		c.send(b.shapeDev, shapeSet, b.ptrSer, wlCursorShapes[b.cursor])
+		return
+	}
+	if b.curBufMul != b.scale { // drawn for another scale: draw again
+		for _, bf := range b.curBufs {
+			b.destroyBuffer(bf)
+		}
+		b.curBufs, b.curBufMul = nil, b.scale
+	}
+	cur := b.cursor
+	switch b.edge { // no diagonal art: corners show the horizontal arrows
+	case HitNormal:
+	case HitResizeTop, HitResizeBottom:
+		cur = CursorResizeV
+	default:
+		cur = CursorResizeH
+	}
+	bf, ok := b.curBufs[cur]
+	art := cursorArt(cur)
+	if !ok {
+		var err error
+		if bf, err = b.cursorBuffer(art, int(b.scale)); err != nil {
+			return
+		}
+		if b.curBufs == nil {
+			b.curBufs = map[Cursor]*wlBuffer{}
+		}
+		b.curBufs[cur] = bf
+	}
+	if b.curSurf == 0 {
+		b.curSurf = c.newID(nil)
+		c.send(b.compositor, 0, b.curSurf)
+	}
+	if b.compVer >= 3 {
+		c.send(b.curSurf, wlSurfaceSetScale, b.scale)
+	}
+	c.send(b.curSurf, wlSurfaceAttach, bf.id, int32(0), int32(0))
+	c.send(b.curSurf, wlSurfaceDamage, int32(0), int32(0), int32(art.w), int32(art.h))
+	c.send(b.curSurf, wlSurfaceCommit)
+	c.send(b.pointer, wlPointerSetCursor, b.ptrSer, b.curSurf, int32(art.hx), int32(art.hy))
+}
+
+// cursorBuffer draws the art, each of its pixels scale x scale device pixels.
+func (b *waylandBackend) cursorBuffer(art cursorBitmap, scale int) (*wlBuffer, error) {
+	bf, err := b.newBuffer(art.w*scale, art.h*scale, wlShmFormatARGB8888)
+	if err != nil {
+		return nil, err
+	}
+	for y := 0; y < bf.h; y++ {
+		for x := 0; x < bf.w; x++ {
+			var px uint32 // premultiplied ARGB
+			switch art.at(x/scale, y/scale) {
+			case '#':
+				px = 0xFF000000
+			case 'o':
+				px = 0xFFFFFFFF
+			}
+			i := (y*bf.w + x) * 4
+			bf.data[i], bf.data[i+1], bf.data[i+2], bf.data[i+3] = byte(px), byte(px>>8), byte(px>>16), byte(px>>24)
+		}
+	}
+	return bf, nil
+}
+
+// cursorBitmap is a cursor drawn as text: '#' black, 'o' white, else clear.
+type cursorBitmap struct {
+	rows   []string
+	w, h   int
+	hx, hy int // the hot spot
+}
+
+func (c cursorBitmap) at(x, y int) byte {
+	if y < len(c.rows) && x < len(c.rows[y]) {
+		return c.rows[y][x]
+	}
+	return ' '
+}
+
+func newCursorBitmap(hx, hy int, rows ...string) cursorBitmap {
+	c := cursorBitmap{rows: rows, h: len(rows), hx: hx, hy: hy}
+	for _, r := range rows {
+		c.w = max(c.w, len(r))
+	}
+	return c
+}
+
+func (c cursorBitmap) transposed() cursorBitmap {
+	rows := make([]string, c.w)
+	for x := range rows {
+		r := make([]byte, c.h)
+		for y := range r {
+			r[y] = c.at(x, y)
+		}
+		rows[x] = string(r)
+	}
+	return newCursorBitmap(c.hy, c.hx, rows...)
+}
+
+var (
+	arrowArt = newCursorBitmap(0, 0,
+		"#           ",
+		"##          ",
+		"#o#         ",
+		"#oo#        ",
+		"#ooo#       ",
+		"#oooo#      ",
+		"#ooooo#     ",
+		"#oooooo#    ",
+		"#ooooooo#   ",
+		"#oooooooo#  ",
+		"#ooooooooo# ",
+		"#oooooo#####",
+		"#oo#oo#     ",
+		"#o# #oo#    ",
+		"##  #oo#    ",
+		"#    #oo#   ",
+		"     #oo#   ",
+		"      ##    ")
+	handArt = newCursorBitmap(4, 0,
+		"    ##        ",
+		"   #oo#       ",
+		"   #oo#       ",
+		"   #oo#       ",
+		"   #oo###     ",
+		"   #oo#oo##   ",
+		" ###oo#oo#o#  ",
+		"#oo#oooooo#o# ",
+		"#ooooooooooo# ",
+		" #oooooooooo# ",
+		"  #ooooooooo# ",
+		"  #ooooooooo# ",
+		"   #oooooooo# ",
+		"   #oooooooo# ",
+		"    #oooooo#  ",
+		"    #oooooo#  ",
+		"    ########  ")
+	resizeHArt = newCursorBitmap(8, 4,
+		"    #       #    ",
+		"   ##       ##   ",
+		"  #o#       #o#  ",
+		" #oo#########oo# ",
+		"#ooooooooooooooo#",
+		" #oo#########oo# ",
+		"  #o#       #o#  ",
+		"   ##       ##   ",
+		"    #       #    ")
+	resizeVArt = resizeHArt.transposed()
+)
+
+func cursorArt(c Cursor) cursorBitmap {
+	switch c {
+	case CursorResizeH:
+		return resizeHArt
+	case CursorResizeV:
+		return resizeVArt
+	case CursorHand:
+		return handArt
+	}
+	return arrowArt
+}
+
+// Clipboard.
+
+var wlTextMimes = []string{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"}
+
+func (b *waylandBackend) setClipboard(s string) {
+	if b.conn == nil {
+		return
+	}
+	b.clipText, b.clipOwn = s, true
+	if b.ddm == 0 || b.dataDev == 0 {
+		return // no data device: the text stays inside the window
+	}
+	c := b.conn
+	if b.source != 0 {
+		c.send(b.source, wlSourceDestroy)
+		b.source = 0
+	}
+	src := c.newID(nil)
+	c.objs[src] = func(op uint16, d *wlDecoder) { b.sourceEvent(src, op, d) }
+	c.send(b.ddm, wlDDMCreateSource, src)
+	for _, m := range wlTextMimes {
+		c.send(src, wlSourceOffer, m)
+	}
+	c.send(b.dataDev, wlDeviceSetSelection, src, b.serial)
+	b.source = src
+	c.flush()
+}
+
+func (b *waylandBackend) sourceEvent(id uint32, op uint16, d *wlDecoder) {
+	switch op {
+	case 1: // send
+		d.str()
+		fd := d.fd()
+		if fd < 0 {
+			return
+		}
+		data := []byte(b.clipText)
+		go func() { // the reader may be slow: do not stall the window
+			f := os.NewFile(uintptr(fd), "clipboard")
+			f.Write(data)
+			f.Close()
+		}()
+	case 2: // cancelled: someone else took the selection
+		b.conn.send(id, wlSourceDestroy)
+		delete(b.conn.objs, id)
+		if b.source == id {
+			b.source, b.clipOwn, b.clipText = 0, false, ""
+		}
+	}
+}
+
+func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
+	switch op {
+	case 0: // data_offer
+		o := &wlOffer{id: d.newObject()}
+		b.offers[o.id] = o
+		b.conn.objs[o.id] = func(op uint16, d *wlDecoder) {
+			if op == 0 {
+				o.mimes = append(o.mimes, d.str())
+			}
+		}
+	case 1: // enter: a drag, which the driver does not take
+		d.u32()
+		d.object()
+		d.fixed()
+		d.fixed()
+		b.dropOffer(d.object())
+	case 5: // selection
+		id := d.object()
+		if b.sel != nil && b.sel.id != id {
+			b.dropOffer(b.sel.id)
+		}
+		b.sel = b.offers[id]
+	}
+}
+
+func (b *waylandBackend) dropOffer(id uint32) {
+	if o := b.offers[id]; o != nil {
+		b.conn.send(id, wlOfferDestroy)
+		delete(b.offers, id)
+		delete(b.conn.objs, id)
+		if b.sel == o {
+			b.sel = nil
+		}
+	}
+}
+
+func (b *waylandBackend) clipboard() string {
+	if b.conn == nil {
+		return ""
+	}
+	if b.clipOwn {
+		return b.clipText
+	}
+	if b.sel == nil {
+		return ""
+	}
+	mime := ""
+	for _, want := range wlTextMimes[:3] {
+		for _, m := range b.sel.mimes {
+			if m == want && mime == "" {
+				mime = m
+			}
+		}
+	}
+	if mime == "" {
+		return ""
+	}
+	var p [2]int
+	if unix.Pipe2(p[:], unix.O_CLOEXEC) != nil {
+		return ""
+	}
+	defer unix.Close(p[0])
+	b.conn.send(b.sel.id, wlOfferReceive, mime, wlFD(p[1]))
+	unix.Close(p[1]) // the owner has its own copy now
+	deadline := time.Now().Add(time.Second)
+	var data []byte
+	buf := make([]byte, 32<<10)
+	for len(data) < 64<<20 {
+		fds := []unix.PollFd{{Fd: int32(p[0]), Events: unix.POLLIN}}
+		if n, err := unix.Poll(fds, pollMillis(time.Until(deadline))); err == unix.EINTR {
+			continue
+		} else if err != nil || n == 0 {
+			return "" // the owner is stuck
+		}
+		n, err := unix.Read(p[0], buf)
+		if n > 0 {
+			data = append(data, buf[:n]...)
+		}
+		if n == 0 || (err != nil && err != unix.EINTR) {
+			break
+		}
+	}
+	return strings.ToValidUTF8(string(data), "\uFFFD")
+}
+
+// wlProbe reports whether a Wayland compositor is there to talk to.
+func wlProbe() bool {
+	c, err := wlDial()
+	if err != nil {
+		return false
+	}
+	c.close()
+	return true
+}

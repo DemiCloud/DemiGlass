@@ -268,7 +268,13 @@ func (s *shell) drawTable(c *ui.Canvas, r ui.Rect) {
 	c.Fill(ui.Rect{X: r.X, Y: r.Y + c.Px(36) - 1, W: r.W, H: 1}, c.Theme().Line)
 	c.Field(&s.find, r.X+c.Px(8), r.Y+c.Px(2), c.Px(240))
 	s.tbl.SetFilter(s.find.Text)
-	s.tbl.Draw(c, ui.Rect{X: r.X, Y: r.Y + c.Px(36), W: r.W, H: r.H - c.Px(36)})
+	m := c.Px(8) // inset, so the last column's edge is not the window's
+	t := ui.Rect{X: r.X + m, Y: r.Y + c.Px(36), W: r.W - 2*m, H: r.H - c.Px(36) - m}
+	s.tbl.Draw(c, t)
+	ln := c.Theme().Line
+	c.Fill(ui.Rect{X: t.X - 1, Y: t.Y, W: 1, H: t.H + 1}, ln)
+	c.Fill(ui.Rect{X: t.X + t.W, Y: t.Y, W: 1, H: t.H + 1}, ln)
+	c.Fill(ui.Rect{X: t.X - 1, Y: t.Y + t.H, W: t.W + 2, H: 1}, ln)
 }
 
 func (s *shell) about() {
