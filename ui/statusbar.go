@@ -48,7 +48,7 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 	if flex > 0 {
 		share = max(r.W-fixed, 0) / int32(flex)
 	}
-	pad := a.px(12)
+	pad := a.either(12, cellW)
 	x := r.X
 	for i, sec := range s.Sections {
 		w := share
