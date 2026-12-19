@@ -14,9 +14,10 @@ import (
 // Config describes the window.
 type Config struct {
 	Title string
-	Size  Size   // logical pixels; zero is 900x680
-	Theme *Theme // nil is DefaultTheme
-	SDL   string // the SDL2 library; empty is the system's
+	Size  Size    // logical pixels; zero is 900x680
+	Theme *Theme  // nil is DefaultTheme
+	SDL   string  // the SDL2 library; empty is the system's
+	Scale float64 // extra UI scale on top of the display's (Settings.Scale); 0 is 1
 
 	// Root is one View owning the whole window: no pages, toolbar or
 	// status bar (Say and Status then show nothing). AddPage is not needed.
@@ -358,6 +359,9 @@ func (a *App) measure() {
 		ratio = float64(a.w) / float64(ww)
 	}
 	scale := ratio * dpi
+	if a.cfg.Scale > 0 {
+		scale *= a.cfg.Scale
+	}
 	a.ratio = ratio
 	if scale != a.scale {
 		a.scale = scale
