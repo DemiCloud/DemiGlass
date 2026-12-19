@@ -131,7 +131,7 @@ func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
 	a := c.a
 	s.app = a
 	th := a.theme
-	h := a.px(th.ControlH)
+	h := a.uy(a.metrics().ControlH)
 	s.rect = Rect{x, y, w, h}
 	if !s.Disabled {
 		on := a.stop(s.rect, nil, nil)

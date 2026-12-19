@@ -286,7 +286,7 @@ func (dp *DatePicker) Draw(c *Canvas, x, y, w int32) int32 {
 	a := c.a
 	dp.app = a
 	th := a.theme
-	h := a.px(th.ControlH)
+	h := a.uy(a.metrics().ControlH)
 	dp.rect = Rect{x, y, w, h}
 	if !dp.Disabled {
 		on := a.stop(dp.rect, dp.open, nil)

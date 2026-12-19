@@ -23,7 +23,7 @@ type Theme struct {
 	Shadow                   RGBA // one layer of a popup's soft shadow (three are stacked); zero alpha is black at 8%
 	Backdrop                 RGBA // dims what a modal covers; zero alpha is black at 55%
 	ScrollTrack, ScrollThumb RGBA
-	ControlH                 float64 // height of buttons, fields and checkbox rows, logical pixels
+	Metrics                  Metrics // sizes; zero fields take the backend defaults
 }
 
 // DefaultTheme is the dark palette with one accent.
@@ -57,7 +57,6 @@ func DarkTheme() Theme {
 		ScrollThumb:  RGBA{255, 255, 255, 90},
 		Shadow:       RGBA{0, 0, 0, 24},
 		Backdrop:     RGBA{0, 0, 0, 140},
-		ControlH:     32,
 	}
 }
 
@@ -89,6 +88,5 @@ func LightTheme() Theme {
 		ScrollThumb:  RGBA{0, 0, 0, 80},
 		Shadow:       RGBA{0, 0, 0, 12},
 		Backdrop:     RGBA{0, 0, 0, 90},
-		ControlH:     32,
 	}
 }

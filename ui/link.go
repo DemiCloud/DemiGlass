@@ -21,7 +21,7 @@ func (l *Link) Draw(c *Canvas, x, y int32) int32 {
 	a := c.a
 	l.app = a
 	th := a.theme
-	h := a.px(th.ControlH)
+	h := a.uy(a.metrics().ControlH)
 	w := c.TextWidth(l.Text, 13, false)
 	l.rect = Rect{x, y, w, h}
 	if !l.Disabled {

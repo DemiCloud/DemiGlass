@@ -98,7 +98,7 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	a := c.a
 	cb.app = a
 	th := a.theme
-	h := a.px(th.ControlH)
+	h := a.uy(a.metrics().ControlH)
 	cb.rect = Rect{x, y, w, h}
 	if !cb.Disabled && (cb.Editable || len(cb.Items) > 0) {
 		on := a.stop(cb.rect, cb.open, nil)

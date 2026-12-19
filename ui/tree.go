@@ -147,7 +147,7 @@ func (t *Tree) Draw(c *Canvas, r Rect) {
 	a := c.a
 	t.app, t.rect = a, r
 	th := a.theme
-	t.rowH = a.px(th.ControlH)
+	t.rowH = a.uy(a.metrics().ControlH)
 	t.rebuild()
 	t.clamp()
 	if len(t.rows) > 0 {

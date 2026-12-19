@@ -38,7 +38,7 @@ func (r *Radio) Draw(c *Canvas, x, y, w int32) int32 {
 	a := c.a
 	r.app = a
 	th := a.theme
-	r.rowH = a.px(th.ControlH)
+	r.rowH = a.uy(a.metrics().ControlH)
 	h := r.rowH * int32(len(r.Items))
 	r.rect = Rect{x, y, w, h}
 	if !r.Disabled && len(r.Items) > 0 {

@@ -69,7 +69,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	a := c.a
 	l.app, l.rect = a, r
 	th := a.theme
-	l.rowH = a.px(th.ControlH)
+	l.rowH = a.uy(a.metrics().ControlH)
 	if !(l.Selected < len(l.Items)) {
 		l.Selected = len(l.Items) - 1
 	}

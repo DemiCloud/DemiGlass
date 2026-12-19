@@ -36,7 +36,7 @@ func (s *Switch) Draw(c *Canvas, x, y int32) int32 {
 	a := c.a
 	s.app = a
 	th := a.theme
-	h := a.px(th.ControlH)
+	h := a.uy(a.metrics().ControlH)
 	tw, th2 := a.px(36), a.px(20)
 	w := tw
 	if s.Label != "" {
