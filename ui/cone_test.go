@@ -2,31 +2,37 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"golang.org/x/image/font"
 )
 
-func TestHeading(t *testing.T) {
+func TestAim(t *testing.T) {
 	// A parent at x 0..200; its submenu to the right, y 0..90, from x 198.
-	p := &popup{drawR: Rect{0, 0, 200, 90}, anchor: [2]int32{100, 15}}
-	p.child = &popup{drawR: Rect{198, 0, 150, 90}}
-	if !p.heading(150, 45) {
-		t.Error("diagonal move toward the submenu should be held")
+	mk := func(parent, child Rect, prev, cur [2]int32) *popup {
+		return &popup{drawR: parent, child: &popup{drawR: child}, trail: [3][2]int32{prev, prev, cur}, moved: time.Now()}
 	}
-	if p.heading(100, 300) {
-		t.Error("a move far down and away should not be held")
+	p := mk(Rect{0, 0, 200, 90}, Rect{198, 0, 150, 90}, [2]int32{100, 15}, [2]int32{130, 35})
+	if !p.aim() {
+		t.Error("diagonal move toward the submenu should be aimed")
 	}
-	if p.heading(20, 60) {
-		t.Error("a move back left should not be held")
+	if mk(p.drawR, p.child.drawR, [2]int32{100, 15}, [2]int32{100, 45}).aim() {
+		t.Error("straight down is not aimed")
+	}
+	if mk(p.drawR, p.child.drawR, [2]int32{130, 35}, [2]int32{100, 15}).aim() {
+		t.Error("moving back left is not aimed")
+	}
+	p.moved = time.Now().Add(-time.Second)
+	if p.aim() {
+		t.Error("a stopped pointer is not aimed")
 	}
 	// Submenu opened leftward (near the right screen edge).
-	q := &popup{drawR: Rect{400, 0, 200, 90}, anchor: [2]int32{500, 15}}
-	q.child = &popup{drawR: Rect{252, 0, 150, 90}}
-	if !q.heading(450, 45) {
-		t.Error("leftward: diagonal move toward the submenu should be held")
+	q := mk(Rect{400, 0, 200, 90}, Rect{252, 0, 150, 90}, [2]int32{500, 15}, [2]int32{470, 35})
+	if !q.aim() {
+		t.Error("leftward: diagonal move toward the submenu should be aimed")
 	}
-	if q.heading(580, 60) {
-		t.Error("leftward: a move away from the submenu should not be held")
+	if mk(q.drawR, q.child.drawR, [2]int32{470, 35}, [2]int32{500, 15}).aim() {
+		t.Error("leftward: a move away is not aimed")
 	}
 }
 
@@ -53,8 +59,9 @@ func TestConeDiagonal(t *testing.T) {
 		t.Fatal("Theme did not open")
 	}
 	frame(r.X+62, ty)
+	a.popup.moved = time.Now().Add(-time.Second)
 	c := a.popup.child.drawR
-	t.Logf("child %+v anchor %v", c, a.popup.anchor)
+	t.Logf("child %+v", c)
 	// Move diagonally to the child's Light row.
 	tx, tyy := c.X+40, c.Y+c.H-a.px(20)
 	for s := 1; s <= 20; s++ {
@@ -88,6 +95,7 @@ func TestConeFuzz(t *testing.T) {
 				for k := 0; k < 3; k++ {
 					frame(sx, ty)
 				}
+				a.popup.moved = time.Now().Add(-time.Second) // it rested on Theme
 				c := a.popup.child.drawR
 				tx, tyy := c.X+40, c.Y+4+30*ti+15
 				for s := int32(1); s <= steps; s++ {

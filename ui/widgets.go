@@ -474,9 +474,9 @@ type popup struct {
 	lastM   [2]int32            // the mouse where it last chose an item
 	wantSub bool                // the keyboard asks to open the submenu of item kb
 	drawR   Rect                // where it was last drawn
-	anchor  [2]int32            // the pointer when last on the item that opened child: a move toward the submenu starts here
-	coneM   [2]int32            // the pointer when last seen in the cone
-	moveAt  time.Time           // when it last moved there
+	trail   [3][2]int32         // the last pointer positions, oldest first: which way it is heading
+	moved   time.Time           // when the pointer last moved
+	holdAt  time.Time           // when a row switch was first put off for a heading pointer
 	mn      bool                // labels have "&" hotkey markers
 }
 
@@ -520,45 +520,36 @@ func (p *popup) isChecked(i int) bool {
 	return p.checked[i]
 }
 
-// coneHold is how long a pointer may rest in the cone before rows switch.
-const coneHold = 600 * time.Millisecond
+// Aiming at a submenu, as in macOS and jQuery menu-aim: while the pointer is
+// moving toward the open submenu (its path, carried on, meets the near edge), rows it crosses on the way don't take over. Stopping, or any other
+// direction, switches at once; so does waiting past aimMax.
+const (
+	aimStop = 120 * time.Millisecond // not moving this long: it has chosen
+	aimMax  = 800 * time.Millisecond // longest a row switch is put off
+)
 
-// nearChild reports whether mx is within a few pixels of the open submenu's
-// edge: resting there is a pause just before reaching it, not a change of mind.
-func (p *popup) nearChild(mx int32) bool {
+// aim reports whether the pointer is on its way to p's open submenu.
+func (p *popup) aim() bool {
 	c := p.child.drawR
-	e := c.X
-	if c.X < p.drawR.X {
-		e = c.X + c.W
-	}
-	d := mx - e
-	return max(d, -d) < p.drawR.W/6
-}
-
-// heading reports whether the pointer at (mx, my) is inside the triangle from
-// where it left the item that opened p's submenu to that submenu's near edge:
-// a diagonal move toward the submenu, not a switch to another item.
-func (p *popup) heading(mx, my int32) bool {
-	c := p.child.drawR
-	if c.W == 0 || p.anchor == [2]int32{} {
+	prev, cur := p.trail[0], p.trail[2]
+	if c.W == 0 || prev == [2]int32{} || prev == cur || time.Since(p.moved) > aimStop {
 		return false
 	}
-	// The cone ends at the parent's own edge, not the submenu's: the two
-	// overlap a little, and a pointer in that sliver is still on its way.
-	ex := p.drawR.X + p.drawR.W
+	// The near edge is the parent's own edge: the two overlap a little.
+	ex, dir := p.drawR.X+p.drawR.W, int32(1)
 	if c.X < p.drawR.X { // opened leftward
-		ex = p.drawR.X
+		ex, dir = p.drawR.X, -1
 	}
-	ax, ay := p.anchor[0], p.anchor[1]
-	cross := func(x1, y1, x2, y2, x3, y3 int32) int64 {
-		return int64(x2-x1)*int64(y3-y1) - int64(y2-y1)*int64(x3-x1)
+	step := (cur[0] - prev[0]) * dir
+	if step <= 0 {
+		return false // not closing in
 	}
-	d1 := cross(ax, ay, ex, c.Y, mx, my)
-	d2 := cross(ex, c.Y, ex, c.Y+c.H, mx, my)
-	d3 := cross(ex, c.Y+c.H, ax, ay, mx, my)
-	neg := d1 < 0 || d2 < 0 || d3 < 0
-	pos := d1 > 0 || d2 > 0 || d3 > 0
-	return !(neg && pos)
+	if (ex-cur[0])*dir <= 0 {
+		return true // in the overlap, still going
+	}
+	// Where the path, carried on, meets the near edge.
+	y := float64(cur[1]) + float64(cur[1]-prev[1])*float64((ex-cur[0])*dir)/float64(step)
+	return y >= float64(c.Y) && y <= float64(c.Y+c.H)
 }
 
 // itemText draws a popup item's label, with its hotkey underlined in a menu.
@@ -660,17 +651,24 @@ func (a *App) drawPopupLevel(p *popup) {
 			p.child.kb = p.child.step(0, 1)
 		}
 		hover := a.mx >= x && a.mx < x+w && a.my >= iy && a.my < iy+ih
-		if hover && p.childOf == i {
-			p.anchor = [2]int32{a.mx, a.my}
-		} else if hover && p.child != nil && p.heading(a.mx, a.my) {
-			// On its way to the submenu: keep it, don't switch rows. A pointer
-			// that stops in the cone stops being protected.
-			if cur := [2]int32{a.mx, a.my}; p.moveAt.IsZero() || p.coneM != cur {
-				p.coneM, p.moveAt = cur, time.Now()
+		if cur := [2]int32{a.mx, a.my}; cur != p.trail[2] {
+			if time.Since(p.moved) > aimStop { // a fresh move starts from where it rested
+				p.trail = [3][2]int32{p.trail[2], p.trail[2], p.trail[2]}
 			}
-			hover = time.Since(p.moveAt) > coneHold && !p.nearChild(a.mx)
-		} else {
-			p.moveAt = time.Time{}
+			p.trail[0], p.trail[1], p.trail[2], p.moved = p.trail[1], p.trail[2], cur, time.Now()
+		}
+		if hover && p.child != nil {
+			c := p.child.drawR
+			if a.mx >= c.X && a.mx < c.X+c.W && a.my >= c.Y && a.my < c.Y+c.H {
+				hover = false // over the submenu, where it overlaps this one
+			} else if p.childOf != i && p.aim() && (p.holdAt.IsZero() || time.Since(p.holdAt) < aimMax) {
+				if p.holdAt.IsZero() {
+					p.holdAt = time.Now()
+				}
+				hover = false // on its way to the submenu: not choosing this row
+			} else if p.childOf != i && !p.holdAt.IsZero() && time.Since(p.moved) > aimStop {
+				p.holdAt = time.Time{}
+			}
 		}
 		if hover && p.lastM != [2]int32{a.mx, a.my} {
 			p.lastM, p.kb = [2]int32{a.mx, a.my}, i+1 // the mouse moved: it picks the item
