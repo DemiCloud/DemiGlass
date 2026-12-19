@@ -3,8 +3,11 @@
 package main
 
 import (
+	"flag"
 	"fmt"
+	"io"
 	"log"
+	"os"
 	"time"
 
 	"github.com/DemiCloud/DemiGlass/ui"
@@ -80,8 +83,17 @@ func (s *shell) Event(e ui.Event) bool {
 }
 
 func main() {
+	logPath := flag.String("log", "", "append diagnostics to `file`")
+	flag.Parse()
+	var lw io.Writer
+	if *logPath != "" {
+		if f, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+			lw = f
+		}
+	}
 	s := &shell{}
 	s.app = ui.New(ui.Config{
+		Log:        lw,
 		Title:      "Shell",
 		Size:       ui.Size{W: 640, H: 400},
 		MinSize:    ui.Size{W: 320, H: 200},
