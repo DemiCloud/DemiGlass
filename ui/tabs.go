@@ -14,6 +14,21 @@ type Tabs struct {
 	Selected int
 	OnChange func(i int) // the user (or Select) changed the tab
 
+	// Reorderable lets the user drag a tab to another place. Tabs then moves
+	// the entry in Titles itself, keeps Selected on the same tab, and calls
+	// OnMove(from, to) for each step so the app can move its own data (pages,
+	// state) the same way: remove entry from and insert it at to.
+	Reorderable bool
+	OnMove      func(from, to int)
+	// OnMenu is asked on a right click on tab i for the items of a context
+	// menu; none shows no menu. Right click does not change the tab.
+	OnMenu func(i int) []MenuItem
+
+	dragTab int // tab being pressed (valid while armed)
+	armed   bool
+	dragX   int32
+	moved   bool // the press became a drag
+
 	app     *App
 	rects   []Rect
 	bar     Rect
@@ -102,6 +117,39 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 	return Rect{r.X, r.Y + h, r.W, r.H - h}
 }
 
+// tabAt is the tab at pixel x, or -1.
+func (t *Tabs) tabAt(x int32) int {
+	for i, r := range t.rects {
+		if x >= r.X && x < r.X+r.W {
+			return i
+		}
+	}
+	return -1
+}
+
+// move takes the tab at from and puts it at to; the selection stays on the
+// same tab.
+func (t *Tabs) move(from, to int) {
+	s := t.Titles[from]
+	if from < to {
+		copy(t.Titles[from:to], t.Titles[from+1:to+1])
+	} else {
+		copy(t.Titles[to+1:from+1], t.Titles[to:from])
+	}
+	t.Titles[to] = s
+	switch {
+	case t.Selected == from:
+		t.Selected = to
+	case from < to && t.Selected > from && t.Selected <= to:
+		t.Selected--
+	case from > to && t.Selected >= to && t.Selected < from:
+		t.Selected++
+	}
+	if t.OnMove != nil {
+		t.OnMove(from, to)
+	}
+}
+
 // Event handles a mouse press on a tab and the tab keys; it reports whether
 // it used the event.
 func (t *Tabs) Event(e Event) bool {
@@ -115,16 +163,57 @@ func (t *Tabs) Event(e Event) bool {
 		}
 		inBar := e.X >= t.bar.X && e.X < t.bar.X+t.bar.W && e.Y >= t.bar.Y && e.Y < t.bar.Y+t.bar.H
 		t.focused = inBar
-		if !inBar || e.Button != 1 {
+		t.armed = false
+		if !inBar || (e.Button != 1 && e.Button != 3) {
 			return false
 		}
-		for i, r := range t.rects {
-			if e.X >= r.X && e.X < r.X+r.W {
-				t.Select(i)
-				break
+		at := t.tabAt(e.X)
+		if e.Button == 3 {
+			if at >= 0 && t.OnMenu != nil {
+				if items := t.OnMenu(at); len(items) > 0 {
+					t.app.openItems(e.X, e.Y, items, nil)
+				}
+			}
+			return true
+		}
+		if at >= 0 {
+			t.Select(at)
+			if t.Reorderable {
+				t.dragTab, t.dragX, t.moved, t.armed = at, e.X, false, true
 			}
 		}
 		return true
+	case EventMouseMove:
+		if !t.armed || !t.Reorderable {
+			return false
+		}
+		if !t.moved {
+			if d := e.X - t.dragX; d > -t.app.px(5) && d < t.app.px(5) {
+				return true
+			}
+			t.moved = true
+		}
+		// Step toward the tab under the pointer one place at a time.
+		to := t.tabAt(e.X)
+		if e.X < t.bar.X {
+			to = 0
+		} else if e.X >= t.bar.X+t.bar.W {
+			to = len(t.Titles) - 1
+		}
+		for to >= 0 && t.dragTab != to {
+			next := t.dragTab + 1
+			if to < t.dragTab {
+				next = t.dragTab - 1
+			}
+			t.move(t.dragTab, next)
+			t.dragTab = next
+		}
+		t.app.dirty = true
+		return true
+	case EventMouseUp:
+		was := t.moved
+		t.armed, t.moved = false, false
+		return was && e.Button == 1
 	case EventKey:
 		if t.app.popup != nil {
 			return false
