@@ -170,7 +170,7 @@ func (t *Tree) Draw(c *Canvas, r Rect) {
 	if t.focused {
 		border = th.Accent
 	}
-	a.border(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field, t.focused)
+	a.panel(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field)
 	in := t.inner()
 	c.PushClip(in)
 	pad, indent, gw := t.geom()
@@ -185,6 +185,9 @@ func (t *Tree) Draw(c *Canvas, r Rect) {
 		switch {
 		case row.n == t.Selected:
 			c.Fill(rr, th.Selection)
+			if t.focused {
+				a.rowFocus(rr, th.Accent)
+			}
 		case c.Hovered(rr):
 			c.Fill(rr, th.SurfaceHover)
 		}

@@ -783,9 +783,13 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 			}
 			c.Text(s, tx, y+ty, 13, false, fg)
 		}
-		if t.focused && row == t.cur && !a.cell { // a rule would cover the row of text
-			c.Fill(Rect{r.X, y, r.W, 1}, th.Accent)
-			c.Fill(Rect{r.X, y + t.rowH - 1, r.W, 1}, th.Accent)
+		if t.focused && row == t.cur {
+			if a.cell { // a rule would cover the row of text
+				a.rowFocus(rr, th.Accent)
+			} else {
+				c.Fill(Rect{r.X, y, r.W, 1}, th.Accent)
+				c.Fill(Rect{r.X, y + t.rowH - 1, r.W, 1}, th.Accent)
+			}
 		}
 	}
 	c.Scrollbar(r.X+r.W-a.scrollOff(), body.Y, body.H, t.top, t.pageRows(), len(t.order))

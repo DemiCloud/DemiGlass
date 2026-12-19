@@ -87,7 +87,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	if l.focused {
 		border = th.Accent
 	}
-	a.border(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field, l.focused)
+	a.panel(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field)
 	in := l.inner()
 	c.PushClip(in)
 	pad := a.padX()
@@ -105,6 +105,9 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		switch {
 		case i == l.Selected:
 			c.Fill(row, th.Selection)
+			if l.focused {
+				a.rowFocus(row, th.Accent)
+			}
 		case c.Hovered(row):
 			c.Fill(row, th.SurfaceHover)
 		}

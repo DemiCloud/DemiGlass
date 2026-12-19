@@ -28,6 +28,9 @@ type shapePainter interface {
 	// border fills r with inside; a cell painter draws no ring (it would
 	// overwrite content) but tints for focus.
 	border(r Rect, c, inside color.NRGBA, focus bool)
+	// panel fills r with inside: the frame of a large container (list, tree,
+	// text area). Focus is shown on a row or the caret, never the whole box.
+	panel(r Rect, c, inside color.NRGBA)
 	// focusMark shows keyboard focus on a control occupying r.
 	focusMark(r Rect, c color.NRGBA)
 	glyph(g glyphKind, r Rect, c color.NRGBA)
@@ -73,6 +76,25 @@ func (a *App) border(x, y, w, h, r, t int32, c, inside RGBA, focus bool) {
 		return
 	}
 	a.outline(x, y, w, h, r, t, c, inside)
+}
+
+// panel draws the frame of a large container over inside; focus is shown by
+// the caller on the focused row or caret (see rowFocus), so a terminal tints
+// nothing here.
+func (a *App) panel(x, y, w, h, r, t int32, c, inside RGBA) {
+	if sp := a.shapes(); sp != nil {
+		sp.panel(Rect{x, y, w, h}, nrgba(c), nrgba(inside))
+		return
+	}
+	a.outline(x, y, w, h, r, t, c, inside)
+}
+
+// rowFocus marks the row r of a focused list, tree or table: a terminal tints
+// it with c, a window shows focus on the frame instead.
+func (a *App) rowFocus(r Rect, c RGBA) {
+	if sp := a.shapes(); sp != nil {
+		sp.focusMark(r, nrgba(c))
+	}
 }
 
 // focusRing marks keyboard focus on a control in r: in pixels a rounded rect

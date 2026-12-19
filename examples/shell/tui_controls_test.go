@@ -22,3 +22,25 @@ func TestShellExpanderHitsItsText(t *testing.T) {
 		t.Errorf("open arrow moved off row %d:\n%s", r, sim.Grid())
 	}
 }
+
+func TestShellTreeFocusIsOnTheRow(t *testing.T) {
+	_, sim := realShell(2)
+	// a blank cell of the tree pane, and the row we select
+	empty := func() (int, int) { return 5, gridRows - 8 }
+	ec, er := empty()
+	before := sim.Bg(ec, er)
+	row := rowOf(sim, "Notes.md")
+	sim.Click(colOf(sim, row, "Notes.md")+1, row)
+	if after := sim.Bg(ec, er); after != before {
+		t.Errorf("focusing the tree changed its pane background %v -> %v", before, after)
+	}
+	if sim.Bg(5, row) == before {
+		t.Error("the focused row is not marked")
+	}
+	// the corners and edges of the pane stay put too
+	for _, p := range [][2]int{{1, 6}, {20, gridRows - 4}, {gridCols/3 - 4, 12}} {
+		if sim.Bg(p[0], p[1]) != before && sim.Rune(p[0], p[1]) == 0 && p[1] != row {
+			t.Errorf("cell %v differs from the pane background", p)
+		}
+	}
+}
