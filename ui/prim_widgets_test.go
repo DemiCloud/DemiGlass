@@ -77,6 +77,17 @@ func TestCellSliderThumbAtMax(t *testing.T) {
 	}
 }
 
+func TestCellNerdGlyphs(t *testing.T) {
+	sw := &Switch{On: true}
+	sl := &Slider{Min: 0, Max: 10, Value: 5}
+	s := widgetSim(func(c *Canvas, r Rect) { sw.Draw(c, 0, 0); sl.Draw(c, 0, 40, 160) })
+	s.p.nerd = true
+	s.Frame()
+	if got := rowText(s, 0); !strings.ContainsRune(got, nfCapL) || !strings.ContainsRune(got, nfCircle) {
+		t.Errorf("nerd switch row %q lacks caps or circle", got)
+	}
+}
+
 func TestCellProgressDrawn(t *testing.T) {
 	p := &Progress{Value: .5}
 	s := widgetSim(func(c *Canvas, r Rect) { p.Draw(c, 0, 0, 160) })
