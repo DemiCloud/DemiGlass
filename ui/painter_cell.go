@@ -148,8 +148,8 @@ func (p *cellPainter) fillRect(r Rect, c color.NRGBA) {
 
 // text puts s at the cell nearest x, y.
 func (p *cellPainter) text(s string, x, y int32, c color.NRGBA) {
-	row, col := int(y+cellH/2)/cellH, int(x+cellW/2)/cellW
-	if y+cellH/2 < 0 || x+cellW/2 < 0 || row >= p.rows {
+	row, col := nearestCell(y, cellH), nearestCell(x, cellW)
+	if y+cellH/2 < 1 || x+cellW/2 < 1 || row >= p.rows {
 		return
 	}
 	for _, r := range s {

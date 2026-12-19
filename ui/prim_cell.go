@@ -17,7 +17,14 @@ const (
 	attrDim
 )
 
-func nearestCell(v, size int32) int { return int((v + size/2) / size) }
+// nearestCell is the cell v falls in when rounding to the nearest boundary,
+// a tie going down: the same cell a fill covers by its centre, so a row at a
+// half-cell offset puts its text where its background is.
+func nearestCell(v, size int32) int { return int((v + size/2 - 1) / size) }
+
+// midCell is the cell whose centre is nearest the point v, a tie going down
+// (as nearestCell does for text), so a glyph centred on a row lands on its text.
+func midCell(v, size int32) int { return max(int((v-1)/size), 0) }
 
 // span is r in whole cells: [c0,c1) x [r0,r1), at least one cell each way.
 func (p *cellPainter) span(r Rect) (c0, r0, c1, r1 int) {
@@ -77,7 +84,7 @@ func (p *cellPainter) border(r Rect, c, inside color.NRGBA, focus bool) {
 func (p *cellPainter) focusMark(r Rect, c color.NRGBA) { p.tint(r, c, 40) }
 
 func (p *cellPainter) glyph(g glyphKind, r Rect, c color.NRGBA) {
-	cx, cy := int((r.X+r.W/2)/cellW), int((r.Y+r.H/2)/cellH)
+	cx, cy := midCell(r.X+r.W/2, cellW), midCell(r.Y+r.H/2, cellH)
 	run := map[glyphKind]rune{glyphCheck: '✓', glyphDot: '•', glyphSortUp: '▲', glyphSortDown: '▼',
 		glyphChevron: '▸', glyphDiscloseOpen: '▾', glyphDiscloseShut: '▸'}[g]
 	if g == glyphChevron { // r.X is the tip: the cell it ends
@@ -130,7 +137,7 @@ func (p *cellPainter) underline(r Rect, ty int32, c color.NRGBA) {
 }
 
 func (p *cellPainter) caret(r Rect, c color.NRGBA) {
-	cx, cy := nearestCell(r.X, cellW), int((r.Y+r.H/2)/cellH)
+	cx, cy := nearestCell(r.X, cellW), midCell(r.Y+r.H/2, cellH)
 	if k := p.at(cx, cy); k != nil {
 		k.attr |= attrRev
 	}
@@ -138,7 +145,7 @@ func (p *cellPainter) caret(r Rect, c color.NRGBA) {
 
 // box draws "(" or "[" mid ")" or "]" over three cells at r.
 func (p *cellPainter) box(r Rect, l, mid, rt rune, fg color.NRGBA, focus bool) {
-	cx, cy := nearestCell(r.X, cellW), int((r.Y+r.H/2)/cellH)
+	cx, cy := nearestCell(r.X, cellW), midCell(r.Y+r.H/2, cellH)
 	for i, run := range []rune{l, mid, rt} {
 		p.put(cx+i, cy, run, fg)
 		if k := p.at(cx+i, cy); k != nil && focus {
@@ -154,7 +161,7 @@ func (p *cellPainter) checkBox(r Rect, on bool, border, fill, mark color.NRGBA, 
 	}
 	p.box(r, '[', m, ']', border, focus)
 	if on {
-		p.put(nearestCell(r.X, cellW)+1, int((r.Y+r.H/2)/cellH), m, mark)
+		p.put(nearestCell(r.X, cellW)+1, midCell(r.Y+r.H/2, cellH), m, mark)
 	}
 }
 
@@ -165,12 +172,12 @@ func (p *cellPainter) radioDot(r Rect, on bool, border, inside, dot color.NRGBA,
 	}
 	p.box(r, '(', m, ')', border, focus)
 	if on {
-		p.put(nearestCell(r.X, cellW)+1, int((r.Y+r.H/2)/cellH), m, dot)
+		p.put(nearestCell(r.X, cellW)+1, midCell(r.Y+r.H/2, cellH), m, dot)
 	}
 }
 
 func (p *cellPainter) slider(track Rect, cx int32, trackC, fillC, border, inside color.NRGBA, focus bool) {
-	row := int((track.Y + track.H/2) / cellH)
+	row := midCell(track.Y+track.H/2, cellH)
 	c0, c1 := nearestCell(track.X, cellW), nearestCell(track.X+track.W, cellW)
 	tc := int(cx) / cellW
 	for x := c0; x < max(c1, c0+1); x++ {

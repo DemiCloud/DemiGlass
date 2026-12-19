@@ -1,6 +1,10 @@
 package ui
 
-import "golang.org/x/image/font"
+import (
+	"strings"
+
+	"golang.org/x/image/font"
+)
 
 // simCellPainter is a cell painter with nowhere to present to.
 type simCellPainter struct{ *cellPainter }
@@ -66,6 +70,12 @@ func (s *CellSim) Click(col, row int) {
 	s.send(Event{Kind: EventMouseUp, X: x, Y: y, Button: 1})
 }
 
+// Wheel turns the wheel n notches (positive scrolls up) over the cell col, row.
+func (s *CellSim) Wheel(col, row, n int) {
+	x, y := cellXY(col, row)
+	s.send(Event{Kind: EventWheel, X: x, Y: y, Wheel: int32(n)})
+}
+
 // Key presses the key with scancode sc.
 func (s *CellSim) Key(sc int32) { s.send(Event{Kind: EventKey, Key: sc}) }
 
@@ -77,6 +87,27 @@ func (s *CellSim) Grid() string { return s.p.dump() }
 
 // Cell is the cell at col, row.
 func (s *CellSim) Cell(col, row int) cell { return s.p.cells[row*s.p.cols+col] }
+
+// Rune is the rune in the cell col, row, or 0 for a blank.
+func (s *CellSim) Rune(col, row int) rune { return max(s.Cell(col, row).r, 0) }
+
+// Bg is the background colour of the cell col, row.
+func (s *CellSim) Bg(col, row int) RGBA { return RGBA(s.Cell(col, row).bg) }
+
+// Reverse reports whether the cell col, row is in reverse video.
+func (s *CellSim) Reverse(col, row int) bool { return s.Cell(col, row).attr&attrRev != 0 }
+
+// Underlined reports whether the cell col, row is underlined.
+func (s *CellSim) Underlined(col, row int) bool { return s.Cell(col, row).attr&attrUnder != 0 }
+
+// Line is row as text, trailing blanks trimmed.
+func (s *CellSim) Line(row int) string {
+	lines := strings.Split(s.Grid(), "\n")
+	if row < 0 || row >= len(lines) {
+		return ""
+	}
+	return lines[row]
+}
 
 // Find is the cell position of the first text drawn equal to text.
 func (s *CellSim) Find(text string) (col, row int, ok bool) {
