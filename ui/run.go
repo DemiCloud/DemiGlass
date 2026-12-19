@@ -398,6 +398,9 @@ func (a *App) open() (backend, error) {
 		return nil, err
 	}
 	a.drv, a.pnt = b, b
+	if _, ok := b.(textPainter); ok {
+		a.square = true // no rounded corners on a character grid
+	}
 	return b, nil
 }
 

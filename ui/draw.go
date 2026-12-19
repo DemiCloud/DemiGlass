@@ -47,6 +47,9 @@ type textKey struct {
 func (a *App) face(px int, bold bool) font.Face { return a.faceOf(faceKey{px: px, bold: bold}) }
 
 func (a *App) faceOf(k faceKey) font.Face {
+	if _, ok := a.pnt.(textPainter); ok {
+		return cellFace{} // a terminal: every rune is whole cells
+	}
 	if f, ok := a.faces[k]; ok {
 		return f
 	}
@@ -96,6 +99,9 @@ func (a *App) monoText(s string, x, y int32, c RGBA) int32 {
 }
 
 func (a *App) drawText(k textKey, x, y int32, c RGBA) int32 {
+	if tp, ok := a.pnt.(textPainter); ok {
+		return a.cellText(tp, k.s, x, y, c)
+	}
 	t, ok := a.texts[k]
 	if !ok {
 		t = a.renderText(k)
