@@ -44,7 +44,7 @@ func TestSettingsTheme(t *testing.T) {
 }
 
 func TestColorKeysCoverTheme(t *testing.T) {
-	if n := len(ColorKeys()); n != 22 {
+	if n := len(ColorKeys()); n != 23 {
 		t.Errorf("ColorKeys has %d entries; update it when Theme gains a colour", n)
 	}
 }

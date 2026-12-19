@@ -18,6 +18,7 @@ type Theme struct {
 	Text, Muted, Faint, Line RGBA
 	Error                    RGBA
 	Disabled                 RGBA // a disabled control's border
+	Shadow                   RGBA // one layer of a popup's soft shadow (three are stacked); zero alpha is black at 8%
 	Backdrop                 RGBA // dims what a modal covers; zero alpha is black at 55%
 	ScrollTrack, ScrollThumb RGBA
 	ControlH                 float64 // height of buttons, fields and checkbox rows, logical pixels
@@ -50,6 +51,7 @@ func DarkTheme() Theme {
 		Disabled:     RGBA{55, 55, 60, 255},
 		ScrollTrack:  RGBA{255, 255, 255, 18},
 		ScrollThumb:  RGBA{255, 255, 255, 90},
+		Shadow:       RGBA{0, 0, 0, 24},
 		Backdrop:     RGBA{0, 0, 0, 140},
 		ControlH:     32,
 	}
@@ -79,6 +81,7 @@ func LightTheme() Theme {
 		Disabled:     RGBA{220, 220, 226, 255},
 		ScrollTrack:  RGBA{0, 0, 0, 14},
 		ScrollThumb:  RGBA{0, 0, 0, 80},
+		Shadow:       RGBA{0, 0, 0, 12},
 		Backdrop:     RGBA{0, 0, 0, 90},
 		ControlH:     32,
 	}

@@ -512,9 +512,13 @@ func (a *App) drawPopupLevel(p *popup) {
 		y = max(a.px(8), a.h-h-a.px(8))
 	}
 	rad, b := a.px(4), max(a.px(1), 1)
+	sh := a.theme.Shadow
+	if sh.A == 0 {
+		sh = RGBA{0, 0, 0, 20}
+	}
 	for k := int32(1); k <= 3; k++ { // a soft shadow, a little below
 		s := a.px(float64(k))
-		a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, RGBA{0, 0, 0, 20})
+		a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
 	}
 	tabbed := p.tab.W > 0 && x == p.x
 	a.round(x-b, y-b, w+2*b, h+2*b, rad, a.theme.Line)
