@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -474,6 +475,8 @@ type popup struct {
 	wantSub bool                // the keyboard asks to open the submenu of item kb
 	drawR   Rect                // where it was last drawn
 	anchor  [2]int32            // the pointer when last on the item that opened child: a move toward the submenu starts here
+	coneM   [2]int32            // the pointer when last seen in the cone
+	moveAt  time.Time           // when it last moved there
 	mn      bool                // labels have "&" hotkey markers
 }
 
@@ -516,6 +519,9 @@ func (p *popup) isChecked(i int) bool {
 	}
 	return p.checked[i]
 }
+
+// coneHold is how long a pointer may rest in the cone before rows switch.
+const coneHold = 350 * time.Millisecond
 
 // heading reports whether the pointer at (mx, my) is inside the triangle from
 // where it left the item that opened p's submenu to that submenu's near edge:
@@ -650,7 +656,14 @@ func (a *App) drawPopupLevel(p *popup) {
 		if hover && p.childOf == i {
 			p.anchor = [2]int32{a.mx, a.my}
 		} else if hover && p.child != nil && p.heading(a.mx, a.my) {
-			hover = false // on its way to the submenu: keep it, don't switch rows
+			// On its way to the submenu: keep it, don't switch rows. A pointer
+			// that stops in the cone stops being protected.
+			if cur := [2]int32{a.mx, a.my}; p.moveAt.IsZero() || p.coneM != cur {
+				p.coneM, p.moveAt = cur, time.Now()
+			}
+			hover = time.Since(p.moveAt) > coneHold
+		} else {
+			p.moveAt = time.Time{}
 		}
 		if hover && p.lastM != [2]int32{a.mx, a.my} {
 			p.lastM, p.kb = [2]int32{a.mx, a.my}, i+1 // the mouse moved: it picks the item
