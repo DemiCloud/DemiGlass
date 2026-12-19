@@ -152,10 +152,18 @@ func TestTableOpenAndText(t *testing.T) {
 		t.Fatal(opened)
 	}
 	tb.Select(0, 3)
-	if got, want := tb.TSV(), "carol\t1,200\tx\ndave\tn/a\tw\n"; got != want {
+	if got, want := tb.Rows(true), [][]string{{"carol", "1,200", "x"}, {"dave", "n/a", "w"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("%q", got)
 	}
-	if got, want := tb.CSV(), "carol,\"1,200\",x\ndave,n/a,w\n"; got != want {
+	s.Click(50, 13) // sort by Name; the export follows the shown order
+	if got, want := tb.TSV(true), "Name\tSize\tTag\nalice\t9\ty\nBob\t30\tz\ncarol\t1,200\tx\ndave\tn/a\tw\n"; got != want {
+		t.Fatalf("%q", got)
+	}
+	tb.SetFilter("a")
+	if got, want := tb.CSV(true), "Name,Size,Tag\nalice,9,y\ncarol,\"1,200\",x\ndave,n/a,w\n"; got != want {
+		t.Fatalf("%q", got)
+	}
+	if got, want := tb.CSV(false), "alice,9,y\ncarol,\"1,200\",x\ndave,n/a,w\n"; got != want {
 		t.Fatalf("%q", got)
 	}
 }
@@ -201,7 +209,7 @@ func TestTableColumns(t *testing.T) {
 	if !tb.Columns[1].Hidden {
 		t.Fatal("not hidden")
 	}
-	if got, want := tb.TSV(), ""; got != want {
+	if got, want := tb.TSV(false), "carol\tx\nalice\ty\nBob\tz\ndave\tw\n"; got != want {
 		t.Fatalf("%q", got)
 	}
 }

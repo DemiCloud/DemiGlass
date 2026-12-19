@@ -13,6 +13,10 @@ type Tabs struct {
 	Titles   []string
 	Selected int
 	OnChange func(i int) // the user (or Select) changed the tab
+	// Pages, if set, are the views of the tabs: Draw draws the one at Selected
+	// in the area it returns and Event passes it the events Tabs did not use.
+	// Move and dragging reorder it with Titles when the lengths match.
+	Pages []View
 
 	// Reorderable lets the user drag a tab to another place. Tabs then moves
 	// the entry in Titles itself, keeps Selected on the same tab, and calls
@@ -114,7 +118,11 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 		s = c.Ellipsize(s, tr.W-2*pad, 13, false)
 		c.Text(s, tr.X+pad, tr.Y+(h-c.LineHeight(13, false))/2+a.px(1), 13, false, col)
 	}
-	return Rect{r.X, r.Y + h, r.W, r.H - h}
+	body := Rect{r.X, r.Y + h, r.W, r.H - h}
+	if p := t.page(); p != nil {
+		p.Draw(c, body)
+	}
+	return body
 }
 
 // tabAt is the tab at pixel x, or -1.
@@ -127,16 +135,21 @@ func (t *Tabs) tabAt(x int32) int {
 	return -1
 }
 
-// move takes the tab at from and puts it at to; the selection stays on the
-// same tab.
-func (t *Tabs) move(from, to int) {
-	s := t.Titles[from]
-	if from < to {
-		copy(t.Titles[from:to], t.Titles[from+1:to+1])
-	} else {
-		copy(t.Titles[to+1:from+1], t.Titles[to:from])
+// Move takes the tab at from and puts it at to; Selected stays on the same
+// tab. It calls OnMove(from, to), so the app moves its own data the same way.
+// Out of range or equal indexes do nothing.
+func (t *Tabs) Move(from, to int) {
+	n := len(t.Titles)
+	if from < 0 || from >= n || to < 0 || to >= n || from == to {
+		return
 	}
-	t.Titles[to] = s
+	moveItem(t.Titles, from, to)
+	if len(t.Pages) == n {
+		moveItem(t.Pages, from, to)
+	}
+	if t.app != nil {
+		t.app.dirty = true
+	}
 	switch {
 	case t.Selected == from:
 		t.Selected = to
@@ -150,9 +163,35 @@ func (t *Tabs) move(from, to int) {
 	}
 }
 
-// Event handles a mouse press on a tab and the tab keys; it reports whether
-// it used the event.
+func moveItem[T any](s []T, from, to int) {
+	v := s[from]
+	if from < to {
+		copy(s[from:to], s[from+1:to+1])
+	} else {
+		copy(s[to+1:from+1], s[to:from])
+	}
+	s[to] = v
+}
+
+// Event handles a mouse press on a tab and the tab keys, then (with Pages)
+// gives the event to the selected page; it reports whether it was used.
 func (t *Tabs) Event(e Event) bool {
+	if t.event(e) {
+		return true
+	}
+	p := t.page()
+	return p != nil && p.Event(e)
+}
+
+// page is the selected page of Pages, or nil.
+func (t *Tabs) page() View {
+	if t.Selected < 0 || t.Selected >= len(t.Pages) {
+		return nil
+	}
+	return t.Pages[t.Selected]
+}
+
+func (t *Tabs) event(e Event) bool {
 	if t.app == nil || len(t.Titles) == 0 {
 		return false
 	}
@@ -205,7 +244,7 @@ func (t *Tabs) Event(e Event) bool {
 			if to < t.dragTab {
 				next = t.dragTab - 1
 			}
-			t.move(t.dragTab, next)
+			t.Move(t.dragTab, next)
 			t.dragTab = next
 		}
 		t.app.dirty = true

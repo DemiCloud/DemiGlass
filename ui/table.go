@@ -482,31 +482,57 @@ func (t *Table) changed() {
 	}
 }
 
-// TSV is the selected rows (the cursor row if none), shown columns only, as
-// tab separated lines.
-func (t *Table) TSV() string { return t.text("\t", false) }
-
-// CSV is the same with commas, quoted where needed.
-func (t *Table) CSV() string { return t.text(",", true) }
-
-func (t *Table) text(sep string, quote bool) string {
-	rows := t.Selected()
-	if len(rows) == 0 && t.cur >= 0 && t.cur < len(t.pos) && t.pos[t.cur] >= 0 {
-		rows = []int{t.cur}
+// Rows is the cells of the rows as shown: the current order and filter, the
+// visible columns in their column order. With selectedOnly it is the
+// selected rows (the cursor row if none are selected), else every shown row.
+func (t *Table) Rows(selectedOnly bool) [][]string {
+	t.init()
+	rows := t.order
+	if selectedOnly {
+		rows = t.Selected()
+		if len(rows) == 0 && t.cur >= 0 && t.cur < len(t.pos) && t.pos[t.cur] >= 0 {
+			rows = []int{t.cur}
+		}
 	}
 	t.fixOrder()
-	var b strings.Builder
+	out := make([][]string, 0, len(rows))
 	for _, r := range rows {
-		first := true
+		var line []string
 		for _, i := range t.colOrder {
-			if t.Columns[i].Hidden {
-				continue
+			if !t.Columns[i].Hidden {
+				line = append(line, t.Cell(r, i))
 			}
-			if !first {
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// TSV is every shown row as tab separated lines (tabs and line breaks in a
+// cell become spaces), led by the column titles if header.
+func (t *Table) TSV(header bool) string { return t.text(t.Rows(false), header, "\t", false) }
+
+// CSV is every shown row as comma separated lines (RFC 4180: a cell with a
+// comma, quote or line break is quoted), led by the column titles if header.
+func (t *Table) CSV(header bool) string { return t.text(t.Rows(false), header, ",", true) }
+
+func (t *Table) text(rows [][]string, header bool, sep string, quote bool) string {
+	if header {
+		var h []string
+		t.fixOrder()
+		for _, i := range t.colOrder {
+			if !t.Columns[i].Hidden {
+				h = append(h, t.Columns[i].Title)
+			}
+		}
+		rows = append([][]string{h}, rows...)
+	}
+	var b strings.Builder
+	for _, row := range rows {
+		for i, s := range row {
+			if i > 0 {
 				b.WriteString(sep)
 			}
-			first = false
-			s := t.Cell(r, i)
 			if quote {
 				if strings.ContainsAny(s, ",\"\r\n") {
 					s = `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
@@ -1154,7 +1180,7 @@ func (t *Table) key(e Event) bool {
 		}
 	case scC:
 		if e.Ctrl {
-			t.app.SetClipboard(t.TSV())
+			t.app.SetClipboard(t.text(t.Rows(true), false, "\t", false))
 			return true
 		}
 	case scReturn, scKPEnter:
