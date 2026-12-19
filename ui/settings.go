@@ -1,0 +1,119 @@
+package ui
+
+import (
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Settings is the look-and-accessibility section every DemiGlass app reads
+// from the [gui] table of its own config. DemiGlass reads no TOML itself:
+// the app decodes its [gui] table into this struct with its own parser.
+// Zero values keep the app's defaults.
+type Settings struct {
+	Theme   string            `toml:"theme"`   // "dark" or "light"
+	Colors  map[string]string `toml:"colors"`  // [gui.colors]: theme colour key to "#rrggbb" or "#rrggbbaa"
+	Scale   float64           `toml:"scale"`   // extra UI scale on top of the display's; 0 is 1
+	Font    string            `toml:"font"`    // font family or file; empty is the built-in
+	Rounded *bool             `toml:"rounded"` // rounded corners; nil is the app's choice
+	Backend string            `toml:"backend"` // "native" or "sdl"; empty is native
+	Soft    *bool             `toml:"soft"`    // softer text rendering; nil is the app's choice
+}
+
+// themeColors maps a [gui.colors] key to its Theme field.
+func themeColors(t *Theme) map[string]*RGBA {
+	return map[string]*RGBA{
+		"background":    &t.Background,
+		"bar":           &t.Bar,
+		"menu_bar":      &t.MenuBar,
+		"popup":         &t.Popup,
+		"surface":       &t.Surface,
+		"surface_hover": &t.SurfaceHover,
+		"highlight":     &t.Highlight,
+		"field":         &t.Field,
+		"button":        &t.Button,
+		"button_on":     &t.ButtonOn,
+		"button_accent": &t.ButtonAccent,
+		"accent":        &t.Accent,
+		"selection":     &t.Selection,
+		"text":          &t.Text,
+		"muted":         &t.Muted,
+		"faint":         &t.Faint,
+		"line":          &t.Line,
+		"error":         &t.Error,
+		"disabled":      &t.Disabled,
+		"backdrop":      &t.Backdrop,
+		"scroll_track":  &t.ScrollTrack,
+		"scroll_thumb":  &t.ScrollThumb,
+	}
+}
+
+// ColorKeys lists the keys [gui.colors] accepts, sorted.
+func ColorKeys() []string {
+	var t Theme
+	m := themeColors(&t)
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// ParseColor reads "#rgb", "#rrggbb" or "#rrggbbaa" (the # is optional).
+func ParseColor(s string) (RGBA, error) {
+	h := strings.TrimPrefix(strings.TrimSpace(s), "#")
+	if len(h) == 3 {
+		h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
+	}
+	if len(h) != 6 && len(h) != 8 {
+		return RGBA{}, fmt.Errorf("colour %q: want #rrggbb or #rrggbbaa", s)
+	}
+	v, err := strconv.ParseUint(h, 16, 32)
+	if err != nil {
+		return RGBA{}, fmt.Errorf("colour %q: not hex", s)
+	}
+	if len(h) == 6 {
+		return RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255}, nil
+	}
+	return RGBA{uint8(v >> 24), uint8(v >> 16), uint8(v >> 8), uint8(v)}, nil
+}
+
+// Resolve resolves the settings over base, the app's own default theme: the
+// named theme replaces it, then the colour overrides apply. Unknown themes,
+// keys and bad colours are returned as warnings and skipped; the result is
+// always usable.
+func (s Settings) Resolve(base Theme) (Theme, []error) {
+	var warn []error
+	t := base
+	switch strings.ToLower(s.Theme) {
+	case "":
+	case "dark":
+		t = DarkTheme()
+	case "light":
+		t = LightTheme()
+	default:
+		warn = append(warn, fmt.Errorf("gui.theme %q: want dark or light", s.Theme))
+	}
+	fields := themeColors(&t)
+	keys := make([]string, 0, len(s.Colors))
+	for k := range s.Colors {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		p, ok := fields[strings.ToLower(k)]
+		if !ok {
+			warn = append(warn, fmt.Errorf("gui.colors.%s: unknown colour", k))
+			continue
+		}
+		c, err := ParseColor(s.Colors[k])
+		if err != nil {
+			warn = append(warn, fmt.Errorf("gui.colors.%s: %w", k, err))
+			continue
+		}
+		*p = c
+	}
+	return t, warn
+}
