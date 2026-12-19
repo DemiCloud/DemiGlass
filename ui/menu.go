@@ -79,6 +79,7 @@ type MenuItem struct {
 	Checked         bool
 	CheckedFn       func() bool // if set, asked on every draw instead of Checked: bind it to the app's own state
 	Radio           bool        // Checked shows a dot, not a tick: one of a group, the app keeps the choice
+	KeepOpen        bool        // the menu stays open after the item is chosen (default: it closes); Esc or a click outside still closes it
 	Sub             []MenuItem  // a submenu
 	Do              func()
 }
@@ -93,7 +94,7 @@ func (a *App) openItems(x, y int32, items []MenuItem, owner *MenuBar) {
 
 func (a *App) itemsPopup(items []MenuItem) *popup {
 	p := &popup{w: a.px(200), current: -1, childOf: -1, items: make([]string, len(items)),
-		off: map[int]bool{}, checked: map[int]bool{}, radio: map[int]bool{}, checkFn: map[int]func() bool{}, mn: true}
+		off: map[int]bool{}, checked: map[int]bool{}, radio: map[int]bool{}, keep: map[int]bool{}, checkFn: map[int]func() bool{}, mn: true}
 	subs := make([]*popup, len(items))
 	for i, it := range items {
 		switch {
@@ -105,6 +106,7 @@ func (a *App) itemsPopup(items []MenuItem) *popup {
 			p.items[i] = it.Label
 		}
 		p.off[i], p.checked[i], p.radio[i], p.checkFn[i] = it.Disabled, it.Checked, it.Radio, it.CheckedFn
+		p.keep[i] = it.KeepOpen
 	}
 	p.pick = func(i int) {
 		if d := items[i].Do; d != nil {
@@ -123,10 +125,9 @@ func (a *App) itemsPopup(items []MenuItem) *popup {
 	return p
 }
 
-// choose runs item i of p and closes the menu, except for a radio item,
-// which stays open to show the new choice.
+// choose runs item i of p and closes the menu, unless the item has KeepOpen.
 func (a *App) choose(p *popup, i int) {
-	if !p.radio[i] {
+	if !p.keep[i] {
 		a.popup = nil
 	}
 	p.pick(i)
