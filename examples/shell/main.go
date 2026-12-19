@@ -137,13 +137,14 @@ func (s *shell) drawOverview(c *ui.Canvas, r ui.Rect) {
 		c.Text("Hidden until expanded", x+c.Px(16), y+c.Px(4), 13, false, t.Muted)
 	}
 	view := ui.Down(cols[1], 0, ui.Fixed(c.Px(200)))[0]
-	s.scroll.ContentH = c.Px(30 * 24)
+	row := c.RowHeight()
+	s.scroll.ContentH = 30 * row
 	c.ContextMenu(view, func() []ui.MenuItem {
 		return []ui.MenuItem{{Label: "Top", Do: func() { s.scroll.Top = 0 }}, {Label: "Toast", Do: func() { c.Toast("From the context menu") }}}
 	})
 	body := s.scroll.Draw(c, view)
 	for i := 0; i < 30; i++ {
-		c.SelectableText("scroll", i, fmt.Sprintf("Scrolling line %d", i+1), body.X+c.Px(8), body.Y+c.Px(float64(i*24+4)), 13, false, t.Text)
+		c.SelectableText("scroll", i, fmt.Sprintf("Scrolling line %d", i+1), body.X+c.Px(8), body.Y+int32(i)*row+(row-c.LineHeight(13, false))/2, 13, false, t.Text)
 	}
 	s.scroll.End(c)
 	s.status = "Ctrl+Tab switches tabs"

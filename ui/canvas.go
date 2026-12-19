@@ -61,6 +61,10 @@ func (c *Canvas) TextWidth(s string, size float64, bold bool) int32 {
 	return c.a.textWidth(s, size, bold)
 }
 
+// RowHeight is the height of one control row: ControlH in a window, one cell
+// in a terminal. Stack rows of text at this pitch to keep them even.
+func (c *Canvas) RowHeight() int32 { return c.a.uy(c.a.metrics().ControlH) }
+
 // LineHeight is a face's height in pixels.
 func (c *Canvas) LineHeight(size float64, bold bool) int32 { return c.a.lineHeight(size, bold) }
 
