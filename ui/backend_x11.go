@@ -100,9 +100,6 @@ type x11Backend struct {
 	dndVer    uint32
 }
 
-// osBackend is the X11 backend.
-func osBackend() backend { return newSoftBackend(&x11Backend{}) }
-
 func (b *x11Backend) intern(ptrs map[string]*xproto.Atom) {
 	type pending struct {
 		p *xproto.Atom

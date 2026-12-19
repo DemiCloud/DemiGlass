@@ -258,9 +258,9 @@ func (a *App) SetTitle(s string) {
 }
 
 // edgeHit is the resize region of a borderless window at x, y: a band
-// 6 logical pixels wide inside its edges, with 16-pixel corners.
+// 4 logical pixels wide inside its edges, with 16-pixel corners.
 func (a *App) edgeHit(x, y int32) int {
-	e, c := a.px(6), a.px(16)
+	e, c := a.px(4), a.px(16)
 	left, right, top, bottom := x < e, x >= a.w-e, y < e, y >= a.h-e
 	nearL, nearR, nearT, nearB := x < c, x >= a.w-c, y < c, y >= a.h-c
 	switch {
@@ -346,7 +346,7 @@ func (a *App) Run() error {
 	}
 	b := newBackend()
 	if b == nil {
-		return errors.New("ui: no window backend on this platform (Windows and Linux/X11 only)")
+		return errors.New("ui: no window backend on this platform (Windows and Linux, Wayland or X11, only)")
 	}
 	opts := windowOpts{
 		title: a.cfg.Title, size: size, minSize: ms,
