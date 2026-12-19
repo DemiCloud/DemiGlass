@@ -231,11 +231,11 @@ func (p *cellPainter) toggle(r Rect, on bool, track, knob color.NRGBA, focus boo
 		case x == c1-1:
 			run = ']'
 		case on && x == c1-2, !on && x == c0+1:
-			run = '█' // a full block: a round glyph sits off-centre in its cell
+			run = '•'
 		}
 		if k := p.at(x, row); k != nil {
 			k.bg, k.attr = track, 0
-			if focus && run != '█' {
+			if focus {
 				k.attr = attrRev
 			}
 		}
