@@ -1,0 +1,77 @@
+//go:build linux
+
+package ui
+
+import (
+	"image/color"
+	"os"
+	"runtime"
+	"testing"
+	"time"
+)
+
+func TestX11Present(t *testing.T) {
+	if os.Getenv("DISPLAY") == "" {
+		t.Skip("no X display")
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	b := newSoftBackend(&x11Backend{})
+	if err := b.open(windowOpts{title: "test \u00e9", size: Size{200, 100}, minSize: Size{100, 50}}); err != nil {
+		t.Skipf("cannot open an X window: %v", err)
+	}
+	defer b.close()
+	ww, wh, pw, ph, dpi := b.size()
+	if ww <= 0 || wh <= 0 || pw != ww || ph != wh || dpi < 0.5 {
+		t.Fatalf("size = %d %d %d %d %v", ww, wh, pw, ph, dpi)
+	}
+	b.clear(color.NRGBA{255, 0, 0, 255})
+	b.present() // hidden: must not fail
+	b.show()
+	b.present()
+	b.wake()
+	var got []Event
+	b.wait(time.Second, func(e Event) { got = append(got, e) })
+	if len(got) == 0 {
+		t.Fatal("no events after wake")
+	}
+	b.setClipboard("h\u00e9llo \U0001D11E\nx")
+	if s := b.clipboard(); s != "h\u00e9llo \U0001D11E\nx" {
+		t.Errorf("clipboard = %q", s)
+	}
+	b.setTitle("other")
+	b.minimize()
+	b.raise()
+	b.maximize()
+	b.restore()
+	b.wait(50*time.Millisecond, func(Event) {})
+	if b.windowHandle() == 0 {
+		t.Error("no window handle")
+	}
+}
+
+func TestX11Keys(t *testing.T) {
+	for sc, want := range map[int]uint8{16: 20, 28: 40, 96: 88, 103: 82, 111: 76, 1: 41, 59: 58, 68: 67} {
+		if evdevToHID[sc] != want {
+			t.Errorf("evdev %d = %d, want %d", sc, evdevToHID[sc], want)
+		}
+	}
+	a := []uint32{'a', 'A'}
+	for _, c := range []struct {
+		syms  []uint32
+		state uint16
+		want  rune
+	}{
+		{a, 0, 'a'}, {a, xShift, 'A'}, {a, xLock, 'A'}, {a, xShift | xLock, 'a'},
+		{[]uint32{0xFF95, 0xFFB7}, 0, 0}, // KP_Home without NumLock: no text
+		{[]uint32{0xFF95, 0xFFB7}, xMod2, '7'},
+		{[]uint32{0x6c1, 0x6e1}, 0, 'а'}, {[]uint32{0x6c1, 0x6e1}, xShift, 'А'},
+		{[]uint32{'1', '!', '1', '!', 0xb9, 0xa1}, xMod5, '\u00b9'},
+		{[]uint32{0x1000416, 0x1000416}, 0, '\u0416'},
+		{[]uint32{0xFF0D}, 0, 0},
+	} {
+		if got := keyRune(c.syms, c.state); got != c.want {
+			t.Errorf("keyRune(%#x, %#x) = %q, want %q", c.syms, c.state, got, c.want)
+		}
+	}
+}

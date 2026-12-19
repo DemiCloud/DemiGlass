@@ -244,6 +244,7 @@ var (
 	GetClipboardText       func() *byte
 	SetClipboardText       func(text string) int32
 	GetModState            func() int32
+	PushEvent              func(e *Event) int32
 
 	InitSubSystem             func(flags uint32) int32
 	NumJoysticks              func() int32
@@ -340,6 +341,7 @@ func Load(handle uintptr, sym func(uintptr, string) (uintptr, error)) (err error
 	bind(&GetClipboardText, "SDL_GetClipboardText")
 	bind(&SetClipboardText, "SDL_SetClipboardText")
 	bind(&GetModState, "SDL_GetModState")
+	bind(&PushEvent, "SDL_PushEvent")
 	bind(&InitSubSystem, "SDL_InitSubSystem")
 	bind(&NumJoysticks, "SDL_NumJoysticks")
 	bind(&IsGameController, "SDL_IsGameController")

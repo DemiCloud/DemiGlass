@@ -6,8 +6,6 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/image/font"
-
-	"github.com/DemiCloud/DemiGlass/sdl"
 )
 
 // Layers, drawn in order: a click goes to the topmost. A popup can open
@@ -28,16 +26,16 @@ type hit struct {
 
 // onClick registers fn for a click in the rectangle, on the layer being
 // drawn.
-func (a *app) onClick(x, y, w, h int32, fn func(double bool)) {
+func (a *App) onClick(x, y, w, h int32, fn func(double bool)) {
 	a.hits = append(a.hits, hit{x, y, w, h, a.layer, fn})
 }
 
 // top is the topmost layer open: clicks and hover below it are blocked.
-func (a *app) top() int {
+func (a *App) top() int {
 	switch {
 	case a.popup != nil:
 		return layerPopup
-	case a.modal:
+	case len(a.modals) > 0:
 		return layerModal
 	}
 	return layerPage
@@ -45,11 +43,11 @@ func (a *app) top() int {
 
 // hovered reports whether the mouse is over the rectangle, on a layer
 // that can be hovered.
-func (a *app) hovered(x, y, w, h int32) bool {
+func (a *App) hovered(x, y, w, h int32) bool {
 	return a.layer >= a.top() && a.mx >= x && a.mx < x+w && a.my >= y && a.my < y+h && a.inClip(a.mx, a.my)
 }
 
-func (a *app) click(double bool) {
+func (a *App) click(double bool) {
 	top := a.top()
 	for i := len(a.hits) - 1; i >= 0; i-- {
 		h := a.hits[i]
@@ -68,28 +66,28 @@ func (a *app) click(double bool) {
 }
 
 // Clipping: rectangles intersect as they nest.
-func (a *app) pushClip(x, y, w, h int32) {
-	r := sdl.Rect{X: x, Y: y, W: w, H: h}
+func (a *App) pushClip(x, y, w, h int32) {
+	r := Rect{X: x, Y: y, W: w, H: h}
 	if n := len(a.clips); n > 0 {
 		c := a.clips[n-1]
 		x0, y0 := max(r.X, c.X), max(r.Y, c.Y)
 		x1, y1 := min(r.X+r.W, c.X+c.W), min(r.Y+r.H, c.Y+c.H)
-		r = sdl.Rect{X: x0, Y: y0, W: max(0, x1-x0), H: max(0, y1-y0)}
+		r = Rect{X: x0, Y: y0, W: max(0, x1-x0), H: max(0, y1-y0)}
 	}
 	a.clips = append(a.clips, r)
-	sdl.RenderSetClipRect(a.ren, &r)
+	a.pnt.setClip(r)
 }
 
-func (a *app) popClip() {
+func (a *App) popClip() {
 	a.clips = a.clips[:len(a.clips)-1]
 	if n := len(a.clips); n > 0 {
-		sdl.RenderSetClipRect(a.ren, &a.clips[n-1])
+		a.pnt.setClip(a.clips[n-1])
 	} else {
-		sdl.RenderSetClipRect(a.ren, nil)
+		a.pnt.noClip()
 	}
 }
 
-func (a *app) inClip(x, y int32) bool {
+func (a *App) inClip(x, y int32) bool {
 	if len(a.clips) == 0 {
 		return true
 	}
@@ -98,7 +96,7 @@ func (a *app) inClip(x, y int32) bool {
 }
 
 // clipHit registers fn for the part of the rectangle inside the clip.
-func (a *app) clipHit(x, y, w, h int32, fn func(bool)) {
+func (a *App) clipHit(x, y, w, h int32, fn func(bool)) {
 	if n := len(a.clips); n > 0 {
 		c := a.clips[n-1]
 		x0, y0 := max(x, c.X), max(y, c.Y)
@@ -120,7 +118,7 @@ const (
 )
 
 // buttonW is a button's width for label.
-func (a *app) buttonW(label string) int32 {
+func (a *App) buttonW(label string) int32 {
 	label, arrow := strings.CutSuffix(label, " ▼")
 	w := a.textWidth(label, 13, false) + a.px(24)
 	if arrow {
@@ -131,37 +129,37 @@ func (a *app) buttonW(label string) int32 {
 
 // button draws a button whose label may end in " ▼" (a dropdown), runs fn
 // when clicked, and returns its width.
-func (a *app) button(label string, x, y int32, style int, fn func()) int32 {
-	w, h := a.buttonW(label), a.px(32)
+func (a *App) button(label string, x, y int32, style int, fn func()) int32 {
+	w, h := a.buttonW(label), a.px(a.theme.ControlH)
 	label, arrow := strings.CutSuffix(label, " ▼")
-	col, tc := colButton, colText
+	col, tc := a.theme.Button, a.theme.Text
 	switch style {
 	case btnOn:
-		col = colButtonOn
+		col = a.theme.ButtonOn
 	case btnAccent:
-		col = colAccentDark
+		col = a.theme.AccentDark
 	case btnGhost:
-		col = rgba{}
+		col = RGBA{}
 	}
 	if fn == nil {
-		tc = colFaint
+		tc = a.theme.Faint
 		if style == btnAccent {
-			col = colButton
+			col = a.theme.Button
 		}
 	} else if a.hovered(x, y, w, h) {
-		col = colCardSel
+		col = a.theme.CardSel
 		if style == btnAccent {
-			col = colAccent
+			col = a.theme.Accent
 		}
 	}
-	if col.a != 0 {
+	if col.A != 0 {
 		a.round(x, y, w, h, a.px(6), col)
 	}
 	lh := a.lineHeight(13, false)
 	tw := a.text(label, x+a.px(12), y+(h-lh)/2, 13, false, tc)
 	if arrow {
 		al := a.lineHeight(8, false)
-		a.text("▼", x+a.px(18)+tw, y+(h-al)/2, 8, false, colMuted)
+		a.text("▼", x+a.px(18)+tw, y+(h-al)/2, 8, false, a.theme.Muted)
 	}
 	if fn != nil {
 		a.clipHit(x, y, w, h, func(bool) { fn() })
@@ -170,13 +168,15 @@ func (a *app) button(label string, x, y int32, style int, fn func()) int32 {
 }
 
 // field is an editable line of text.
-type field struct {
-	text        string
+type Field struct {
+	Text        string
 	cur         int // caret, a byte offset
-	placeholder string
-	onEnter     func()
-	onChange    func()
-	nav         bool // Up, Down, Left, Right, Home and End move a list, not the caret (the search field)
+	Placeholder string
+	OnEnter     func()
+	OnChange    func()
+	Nav         bool // Up, Down, Left, Right, Home and End move a list, not the caret (the search field)
+	ReadOnly    bool // can be selected and copied, not typed in
+	Disabled    bool // greyed out: no focus, no input
 	selection
 }
 
@@ -218,39 +218,46 @@ func (s *selection) bounds(cur pos) (lo, hi pos) {
 	return s.anchor, cur
 }
 
+// sys is the running app's driver, for the clipboard helpers, which have no
+// App at hand; Run sets it.
+var sys driver
+
+// getClipboard is the clipboard's text.
+func getClipboard() string { return sys.clipboard() }
+
 // clipboard puts text on the clipboard.
 func clipboard(text string) {
 	if text != "" {
-		sdl.SetClipboardText(text)
+		sys.setClipboard(text)
 	}
 }
 
-func (f *field) set(s string) { f.text, f.cur, f.on = s, len(s), false }
+func (f *Field) set(s string) { f.Text, f.cur, f.on = s, len(s), false }
 
 // span is the selected byte range.
-func (f *field) span() (int, int) {
+func (f *Field) span() (int, int) {
 	lo, hi := f.bounds(pos{0, f.cur})
-	return min(lo.col, len(f.text)), min(hi.col, len(f.text))
+	return min(lo.col, len(f.Text)), min(hi.col, len(f.Text))
 }
 
 // deleteSel removes the selection, reporting whether there was one.
-func (f *field) deleteSel() bool {
+func (f *Field) deleteSel() bool {
 	lo, hi := f.span()
 	f.on = false
 	if lo == hi {
 		return false
 	}
-	f.text, f.cur = f.text[:lo]+f.text[hi:], lo
+	f.Text, f.cur = f.Text[:lo]+f.Text[hi:], lo
 	return true
 }
 
 // move sets the caret, extending the selection while Shift is held.
-func (f *field) move(to int) {
+func (f *Field) move(to int) {
 	f.begin(pos{0, f.cur})
 	f.cur = to
 }
 
-func (f *field) insert(s string) {
+func (f *Field) insert(s string) {
 	f.deleteSel()
 	s = strings.Map(func(r rune) rune {
 		if r == '\n' || r == '\r' || r == '\t' {
@@ -258,30 +265,33 @@ func (f *field) insert(s string) {
 		}
 		return r
 	}, s)
-	f.text = f.text[:f.cur] + s + f.text[f.cur:]
+	f.Text = f.Text[:f.cur] + s + f.Text[f.cur:]
 	f.cur += len(s)
-	if f.onChange != nil {
-		f.onChange()
+	if f.OnChange != nil {
+		f.OnChange()
 	}
 }
 
 // key handles an editing key, reporting whether it was one.
-func (f *field) key(sc int32, ctrl bool) bool {
+func (f *Field) key(sc int32, ctrl bool) bool {
+	if f.Disabled || f.ReadOnly && (sc == scBackspace || sc == scDelete || sc == scV && ctrl) {
+		return false
+	}
 	changed := false
 	switch sc {
 	case scA:
 		if !ctrl {
 			return false
 		}
-		f.anchor, f.cur, f.on = pos{}, len(f.text), true
+		f.anchor, f.cur, f.on = pos{}, len(f.Text), true
 		return true
 	case scC, scX:
 		if !ctrl {
 			return false
 		}
 		if lo, hi := f.span(); lo != hi {
-			clipboard(f.text[lo:hi])
-			if sc == scX {
+			clipboard(f.Text[lo:hi])
+			if sc == scX && !f.ReadOnly {
 				f.deleteSel()
 				changed = true
 			}
@@ -291,10 +301,10 @@ func (f *field) key(sc int32, ctrl bool) bool {
 			changed = true
 		} else if f.cur > 0 {
 			if ctrl {
-				f.text, f.cur = f.text[f.cur:], 0
+				f.Text, f.cur = f.Text[f.cur:], 0
 			} else {
-				_, n := utf8.DecodeLastRuneInString(f.text[:f.cur])
-				f.text = f.text[:f.cur-n] + f.text[f.cur:]
+				_, n := utf8.DecodeLastRuneInString(f.Text[:f.cur])
+				f.Text = f.Text[:f.cur-n] + f.Text[f.cur:]
 				f.cur -= n
 			}
 			changed = true
@@ -302,96 +312,102 @@ func (f *field) key(sc int32, ctrl bool) bool {
 	case scDelete:
 		if f.deleteSel() {
 			changed = true
-		} else if f.cur < len(f.text) {
-			_, n := utf8.DecodeRuneInString(f.text[f.cur:])
-			f.text = f.text[:f.cur] + f.text[f.cur+n:]
+		} else if f.cur < len(f.Text) {
+			_, n := utf8.DecodeRuneInString(f.Text[f.cur:])
+			f.Text = f.Text[:f.cur] + f.Text[f.cur+n:]
 			changed = true
 		}
 	case scLeft:
-		if f.nav {
+		if f.Nav {
 			return false
 		}
 		if lo, hi := f.span(); lo != hi && !shiftHeld {
 			f.move(lo)
 		} else if f.cur > 0 {
-			_, n := utf8.DecodeLastRuneInString(f.text[:f.cur])
+			_, n := utf8.DecodeLastRuneInString(f.Text[:f.cur])
 			f.move(f.cur - n)
 		}
 	case scRight:
-		if f.nav {
+		if f.Nav {
 			return false
 		}
 		if lo, hi := f.span(); lo != hi && !shiftHeld {
 			f.move(hi)
-		} else if f.cur < len(f.text) {
-			_, n := utf8.DecodeRuneInString(f.text[f.cur:])
+		} else if f.cur < len(f.Text) {
+			_, n := utf8.DecodeRuneInString(f.Text[f.cur:])
 			f.move(f.cur + n)
 		}
 	case scHome:
-		if f.nav {
+		if f.Nav {
 			return false
 		}
 		f.move(0)
 	case scEnd:
-		if f.nav {
+		if f.Nav {
 			return false
 		}
-		f.move(len(f.text))
+		f.move(len(f.Text))
 	case scV:
 		if !ctrl {
 			return false
 		}
-		f.insert(sdl.Clipboard())
+		f.insert(getClipboard())
 		return true
 	case scReturn, scKPEnter:
-		if f.onEnter == nil {
+		if f.OnEnter == nil || f.ReadOnly {
 			return false
 		}
-		f.onEnter()
+		f.OnEnter()
 	default:
 		return false
 	}
-	if changed && f.onChange != nil {
-		f.onChange()
+	if changed && f.OnChange != nil {
+		f.OnChange()
 	}
 	return true
 }
 
 // drawField draws f in a box and makes a click focus it.
-func (a *app) drawField(f *field, x, y, w int32) {
-	h := a.px(32)
-	focused := a.focus == f
-	border := colLine
+func (a *App) drawField(f *Field, x, y, w int32) {
+	h := a.px(a.theme.ControlH)
+	focused := a.focus == f && !f.Disabled
+	border, tcol := a.theme.Line, a.theme.Text
 	if focused {
-		border = colAccent
+		border = a.theme.Accent
 	}
-	a.outline(x, y, w, h, a.px(6), a.px(1), border, colField)
+	if f.Disabled {
+		border, tcol = a.theme.Disabled, a.theme.Faint
+	}
+	a.outline(x, y, w, h, a.px(6), a.px(1), border, a.theme.Field)
 	lh := a.lineHeight(13, false)
 	ty := y + (h-lh)/2
 	inner := w - a.px(24)
 	a.pushClip(x+a.px(8), y, w-a.px(16), h)
 	defer a.popClip()
-	if f.text == "" {
-		a.text(a.ellipsize(f.placeholder, inner, 13, false), x+a.px(12), ty, 13, false, colFaint)
+	if f.Text == "" {
+		a.text(a.ellipsize(f.Placeholder, inner, 13, false), x+a.px(12), ty, 13, false, a.theme.Faint)
 		if focused {
-			a.fill(x+a.px(12), ty, a.px(1.5), lh, colAccent)
+			a.fill(x+a.px(12), ty, a.px(1.5), lh, a.theme.Accent)
 		}
 	} else {
 		// Scrolled so the caret stays in view.
-		cx := a.textWidth(f.text[:f.cur], 13, false)
+		cx := a.textWidth(f.Text[:f.cur], 13, false)
 		shift := int32(0)
 		if focused {
 			shift = max(0, cx-inner)
 		}
 		tx := x + a.px(12) - shift
 		if lo, hi := f.span(); focused && lo != hi {
-			x0 := a.textWidth(f.text[:lo], 13, false)
-			a.fill(tx+x0, ty, a.textWidth(f.text[:hi], 13, false)-x0, lh, colSel)
+			x0 := a.textWidth(f.Text[:lo], 13, false)
+			a.fill(tx+x0, ty, a.textWidth(f.Text[:hi], 13, false)-x0, lh, a.theme.Sel)
 		}
-		a.text(f.text, tx, ty, 13, false, colText)
-		if focused {
-			a.fill(tx+cx, ty, a.px(1.5), lh, colAccent)
+		a.text(f.Text, tx, ty, 13, false, tcol)
+		if focused && !f.ReadOnly {
+			a.fill(tx+cx, ty, a.px(1.5), lh, a.theme.Accent)
 		}
+	}
+	if f.Disabled {
+		return
 	}
 	a.clipHit(x, y, w, h, func(bool) {
 		a.focus, a.focusArea = f, nil
@@ -399,11 +415,11 @@ func (a *app) drawField(f *field, x, y, w int32) {
 		// The caret goes where the click was.
 		rel := a.mx - (x + a.px(12))
 		if focused {
-			rel += max(0, a.textWidth(f.text[:f.cur], 13, false)-inner)
+			rel += max(0, a.textWidth(f.Text[:f.cur], 13, false)-inner)
 		}
-		f.cur = len(f.text)
-		for i := range f.text {
-			if a.textWidth(f.text[:i], 13, false) >= rel {
+		f.cur = len(f.Text)
+		for i := range f.Text {
+			if a.textWidth(f.Text[:i], 13, false) >= rel {
 				f.cur = i
 				break
 			}
@@ -411,7 +427,7 @@ func (a *app) drawField(f *field, x, y, w int32) {
 	})
 }
 
-func (a *app) blur() {
+func (a *App) blur() {
 	if a.focus != nil && true {
 		a.focus = nil
 	}
@@ -433,20 +449,25 @@ type popup struct {
 	parentX int32        // a submenu's parent's left edge: it opens on that side when the right has no room
 	bar     int          // a menu bar menu's index + 1; 0 for any other popup
 	off     map[int]bool // items greyed out
+	checked map[int]bool // items with a check mark
+	owner   *MenuBar     // the menu bar it belongs to, if any
+	kb      int          // the item the keyboard is on + 1; 0 for none
+	lastM   [2]int32     // the mouse where it last chose an item
+	wantSub bool         // the keyboard asks to open the submenu of item kb
 }
 
 // openPopup opens a dropdown under a button at x, y.
-func (a *app) openPopup(x, y, w int32, items []string, current int, pick func(int)) {
+func (a *App) openPopup(x, y, w int32, items []string, current int, pick func(int)) {
 	a.popup = &popup{x: x, y: y + a.px(36), w: w, items: items, current: current, pick: pick, childOf: -1}
 }
 
 // openMenu opens a context menu at x, y: items with no current one.
-func (a *app) openMenu(x, y int32, items []string, pick func(int)) {
+func (a *App) openMenu(x, y int32, items []string, pick func(int)) {
 	a.popup = &popup{x: x, y: y, w: a.px(200), items: items, current: -1, pick: pick, childOf: -1}
 }
 
 // rightClick selects what's under the mouse, then opens its menu.
-func (a *app) rightClick() {
+func (a *App) rightClick() {
 	a.popup = nil
 	a.menuAt = nil
 	a.rightClicking = true
@@ -457,7 +478,7 @@ func (a *app) rightClick() {
 	}
 }
 
-func (a *app) drawPopup() {
+func (a *App) drawPopup() {
 	if a.popup == nil {
 		return
 	}
@@ -468,7 +489,7 @@ func (a *app) drawPopup() {
 }
 
 // drawPopupLevel draws one popup, then its open submenu over it.
-func (a *app) drawPopupLevel(p *popup) {
+func (a *App) drawPopupLevel(p *popup) {
 	sep := 0
 	for _, it := range p.items {
 		if it == "-" {
@@ -489,23 +510,23 @@ func (a *app) drawPopupLevel(p *popup) {
 	if y+h > a.h {
 		y = max(a.px(8), a.h-h-a.px(8))
 	}
-	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(8), colLine)
-	a.round(x, y, w, h, a.px(8), colPopup)
+	a.round(x-a.px(1), y-a.px(1), w+a.px(2), h+a.px(2), a.px(8), a.theme.Line)
+	a.round(x, y, w, h, a.px(8), a.theme.Popup)
 	// The whole popup takes clicks, so one between items doesn't close it.
 	a.onClick(x, y, w, h, func(bool) {})
 	lh := a.lineHeight(13, false)
 	iy := y + a.px(4)
 	for i, it := range p.items {
 		if it == "-" {
-			a.fill(x+a.px(10), iy+a.px(4), w-a.px(20), a.px(1), colLine)
+			a.fill(x+a.px(10), iy+a.px(4), w-a.px(20), a.px(1), a.theme.Line)
 			iy += a.px(9)
 			continue
 		}
 		if p.off[i] {
 			label, keys, _ := strings.Cut(it, "\t")
-			a.text(label, x+a.px(28), iy+(ih-lh)/2, 13, false, colFaint)
+			a.text(label, x+a.px(28), iy+(ih-lh)/2, 13, false, a.theme.Faint)
 			if keys != "" {
-				a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, colFaint)
+				a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, a.theme.Faint)
 			}
 			a.onClick(x, iy, w, ih, func(bool) {})
 			iy += ih
@@ -519,9 +540,17 @@ func (a *app) drawPopupLevel(p *popup) {
 				p.child, p.childOf = c, i
 			}
 		}
+		if p.wantSub && p.kb == i+1 && hasSub {
+			p.wantSub = false
+			open()
+			p.child.kb = p.child.step(0, 1)
+		}
 		hover := a.mx >= x && a.mx < x+w && a.my >= iy && a.my < iy+ih
-		if hover || (hasSub && p.childOf == i) {
-			a.round(x+a.px(4), iy, w-a.px(8), ih, a.px(5), colCardSel)
+		if hover && p.lastM != [2]int32{a.mx, a.my} {
+			p.lastM, p.kb = [2]int32{a.mx, a.my}, i+1 // the mouse moved: it picks the item
+		}
+		if hover || p.kb == i+1 || (hasSub && p.childOf == i) {
+			a.round(x+a.px(4), iy, w-a.px(8), ih, a.px(5), a.theme.CardSel)
 		}
 		// Hovering an item opens its submenu, or closes another's.
 		if hover {
@@ -533,12 +562,16 @@ func (a *app) drawPopupLevel(p *popup) {
 			}
 		}
 		if i == p.current {
-			a.text("•", x+a.px(10), iy+(ih-lh)/2, 13, false, colAccent)
+			a.text("•", x+a.px(10), iy+(ih-lh)/2, 13, false, a.theme.Accent)
+		}
+		if p.checked[i] {
+			sdlColorMod(a.checkMark(), a.theme.Accent)
+			a.image(a.checkMark(), x+a.px(4), iy+(ih-a.px(20))/2, a.px(20))
 		}
 		label, keys, _ := strings.Cut(it, "\t")
-		a.text(label, x+a.px(28), iy+(ih-lh)/2, 13, false, colText)
+		a.text(label, x+a.px(28), iy+(ih-lh)/2, 13, false, a.theme.Text)
 		if keys != "" {
-			a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, colFaint)
+			a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, a.theme.Faint)
 		}
 		if hasSub {
 			a.onClick(x, iy, w, ih, func(bool) { open() })
@@ -633,7 +666,7 @@ type selHit struct {
 
 // selRegion registers a region's whole text (scrolled-off lines too),
 // for copying.
-func (a *app) selRegion(id string, lines []string) { a.selText[id] = lines }
+func (a *App) selRegion(id string, lines []string) { a.selText[id] = lines }
 
 // Separators selAdd puts before a line when the selection is copied.
 const (
@@ -645,7 +678,7 @@ const (
 // selAdd appends s to region id's text, to be copied after sep, and
 // returns its index: a region built as it is drawn, every line of it
 // drawn each frame (scrolled-off ones too, unseen).
-func (a *app) selAdd(id, s, sep string) int {
+func (a *App) selAdd(id, s, sep string) int {
 	a.selText[id] = append(a.selText[id], s)
 	a.selSeps[id] = append(a.selSeps[id], sep)
 	return len(a.selText[id]) - 1
@@ -653,13 +686,13 @@ func (a *app) selAdd(id, s, sep string) int {
 
 // stext draws s like text and makes it selectable, as the next line of
 // region id after sep.
-func (a *app) stext(id, sep, s string, x, y int32, size float64, bold bool, c rgba) int32 {
+func (a *App) stext(id, sep, s string, x, y int32, size float64, bold bool, c RGBA) int32 {
 	return a.stextW(id, sep, s, x, y, 0, size, bold, c)
 }
 
 // stextW is stext whose selection starts anywhere in hitW from x (a
 // column's width), not only on the text; 0 for the text's own width.
-func (a *app) stextW(id, sep, s string, x, y, hitW int32, size float64, bold bool, c rgba) int32 {
+func (a *App) stextW(id, sep, s string, x, y, hitW int32, size float64, bold bool, c RGBA) int32 {
 	idx := a.selAdd(id, s, sep)
 	k := faceKey{px: int(a.px(size)), bold: bold}
 	w := a.textWidth(s, size, bold) + a.px(6)
@@ -668,7 +701,7 @@ func (a *app) stextW(id, sep, s string, x, y, hitW int32, size float64, bold boo
 }
 
 // smono is stext in the monospaced face, 12 logical pixels.
-func (a *app) smono(id, sep, s string, x, y int32, c rgba) int32 {
+func (a *App) smono(id, sep, s string, x, y int32, c RGBA) int32 {
 	idx := a.selAdd(id, s, sep)
 	k := faceKey{px: int(a.px(12)), mono: true}
 	w := int32(font.MeasureString(a.faceOf(k), s).Ceil())
@@ -678,7 +711,7 @@ func (a *app) smono(id, sep, s string, x, y int32, c rgba) int32 {
 
 // regionText is a region's whole text, its lines joined by their
 // separators.
-func (a *app) regionText(id string) string {
+func (a *App) regionText(id string) string {
 	lines := a.selText[id]
 	var b strings.Builder
 	for i, l := range lines {
@@ -691,7 +724,7 @@ func (a *app) regionText(id string) string {
 }
 
 // sepBefore is what goes before line i of region id when copied.
-func (a *app) sepBefore(id string, i int) string {
+func (a *App) sepBefore(id string, i int) string {
 	if seps := a.selSeps[id]; i < len(seps) {
 		return seps[i]
 	}
@@ -699,7 +732,7 @@ func (a *app) sepBefore(id string, i int) string {
 }
 
 // lineLen is line idx of a region's length in runes.
-func (a *app) lineLen(region string, idx int) int {
+func (a *App) lineLen(region string, idx int) int {
 	if lines := a.selText[region]; idx >= 0 && idx < len(lines) {
 		return utf8.RuneCountInString(lines[idx])
 	}
@@ -708,21 +741,21 @@ func (a *app) lineLen(region string, idx int) int {
 
 // selLine registers line idx of a region at its rectangle, selected
 // whole, and draws the selection behind it if any of it is selected.
-func (a *app) selLine(id string, idx int, x, y, w, h int32) {
+func (a *App) selLine(id string, idx int, x, y, w, h int32) {
 	a.selHits = append(a.selHits, selHit{region: id, idx: idx, x: x, y: y, w: w, h: h, layer: a.layer})
 	t := a.tsel
 	if !t.active || t.region != id {
 		return
 	}
 	if from, to := t.span(); (t.whole || from != to) && idx >= from.line && idx <= to.line {
-		a.fill(x, y, w, h, colSelection)
+		a.fill(x, y, w, h, a.theme.Selection)
 	}
 }
 
 // selTextLine registers line idx of a region at its rectangle, drawn as
 // s (the line, or its ellipsized start) from tx in face k, and draws the
 // selected characters' background.
-func (a *app) selTextLine(id string, idx int, x, y, w, h int32, s string, tx int32, k faceKey) {
+func (a *App) selTextLine(id string, idx int, x, y, w, h int32, s string, tx int32, k faceKey) {
 	// Only where it can be seen: a line scrolled out of a clipped area
 	// (under a dialog's header) mustn't take a click meant for what is
 	// drawn there.
@@ -756,13 +789,13 @@ func (a *app) selTextLine(id string, idx int, x, y, w, h int32, s string, tx int
 		x1 += a.px(5) // the line break
 	}
 	if x1 > x0 {
-		a.fill(x0, y, x1-x0, h, colSelection)
+		a.fill(x0, y, x1-x0, h, a.theme.Selection)
 	}
 }
 
 // colX is where column col of s, drawn in face k, starts; past an
 // ellipsis, the end.
-func (a *app) colX(s string, col int, k faceKey) int32 {
+func (a *App) colX(s string, col int, k faceKey) int32 {
 	r := []rune(s)
 	if strings.HasSuffix(s, "…") && col >= len(r)-1 {
 		col = len(r)
@@ -771,7 +804,7 @@ func (a *app) colX(s string, col int, k faceKey) int32 {
 }
 
 // colAt is the column of the hit's line nearest the mouse.
-func (a *app) colAt(h *selHit) int {
+func (a *App) colAt(h *selHit) int {
 	if h.text == "" {
 		return 0
 	}
@@ -793,7 +826,7 @@ func (a *app) colAt(h *selHit) int {
 }
 
 // selAt is the selectable line under the mouse on the top layer, if any.
-func (a *app) selAt() *selHit {
+func (a *App) selAt() *selHit {
 	top := a.top()
 	for i := len(a.selHits) - 1; i >= 0; i-- {
 		h := &a.selHits[i]
@@ -807,7 +840,7 @@ func (a *app) selAt() *selHit {
 // selStart starts a selection at the hit under the mouse: a click places
 // it, a double click takes the word, a triple click the line; a line
 // selected whole is taken whole.
-func (a *app) selStart(h *selHit, clicks uint8) {
+func (a *App) selStart(h *selHit, clicks uint8) {
 	n := a.lineLen(h.region, h.idx)
 	t := textSel{region: h.region, drag: true, active: true}
 	switch {
@@ -836,7 +869,7 @@ func (a *app) selStart(h *selHit, clicks uint8) {
 
 // selDrag extends a drag to the mouse, or past the region's first or
 // last line drawn.
-func (a *app) selDrag() {
+func (a *App) selDrag() {
 	t := &a.tsel
 	if !t.drag {
 		return
@@ -860,7 +893,7 @@ func (a *app) selDrag() {
 }
 
 // selected is the selected text, or "".
-func (a *app) selected_() string {
+func (a *App) selected_() string {
 	t := a.tsel
 	lines := a.selText[t.region]
 	if !t.active || len(lines) == 0 {
@@ -897,7 +930,7 @@ func (a *app) selected_() string {
 }
 
 // copyText puts text on the clipboard.
-func (a *app) copyText(text string) {
+func (a *App) copyText(text string) {
 	if text == "" {
 		return
 	}
@@ -907,7 +940,7 @@ func (a *app) copyText(text string) {
 
 // selMenu is a right click's menu over selectable text: copy the
 // selection (or the line under the mouse), or the region's whole text.
-func (a *app) selMenu(h *selHit) {
+func (a *App) selMenu(h *selHit) {
 	if from, to := a.tsel.span(); !a.tsel.active || a.tsel.region != h.region || from == to && !a.tsel.whole {
 		a.tsel = textSel{region: h.region, from: selPos{h.idx, 0}, to: selPos{h.idx, a.lineLen(h.region, h.idx)}, active: true, whole: h.text == ""}
 	}
@@ -926,45 +959,45 @@ func (a *app) selMenu(h *selHit) {
 // checkbox draws a checkbox at x, y (a row's control: the row's label says
 // what it is), with label beside it if given, both toggling it; returns
 // its width. A nil fn greys it.
-func (a *app) checkbox(x, y int32, on bool, label string, fn func()) int32 {
+func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 	s := a.px(20)
-	by := y + (a.px(32)-s)/2
+	by := y + (a.px(a.theme.ControlH)-s)/2
 	w := s
 	if label != "" {
 		w += a.px(10) + a.textWidth(label, 13, false)
 	}
-	hover := fn != nil && a.hovered(x, y, w, a.px(32))
-	border, fill := colLine, colField
+	hover := fn != nil && a.hovered(x, y, w, a.px(a.theme.ControlH))
+	border, fill := a.theme.Line, a.theme.Field
 	switch {
 	case fn == nil:
-		border = rgba{55, 55, 60, 255}
+		border = a.theme.Disabled
 	case on:
-		border, fill = colAccent, colAccent
+		border, fill = a.theme.Accent, a.theme.Accent
 		if hover {
-			border, fill = colText, colAccent
+			border, fill = a.theme.Text, a.theme.Accent
 		}
 	case hover:
-		border = colMuted
+		border = a.theme.Muted
 	}
 	a.outline(x, by, s, s, a.px(5), a.px(1.5), border, fill)
 	if on {
-		c := colText
+		c := a.theme.Text
 		if fn == nil {
-			c = colFaint
+			c = a.theme.Faint
 		}
 		sdlColorMod(a.checkMark(), c)
 		a.image(a.checkMark(), x, by, s)
 	}
 	if label != "" {
-		c := colText
+		c := a.theme.Text
 		if fn == nil {
-			c = colFaint
+			c = a.theme.Faint
 		}
 		lh := a.lineHeight(13, false)
-		a.text(label, x+s+a.px(10), y+(a.px(32)-lh)/2, 13, false, c)
+		a.text(label, x+s+a.px(10), y+(a.px(a.theme.ControlH)-lh)/2, 13, false, c)
 	}
 	if fn != nil {
-		a.clipHit(x, y, w, a.px(32), func(bool) { fn() })
+		a.clipHit(x, y, w, a.px(a.theme.ControlH), func(bool) { fn() })
 	}
 	return w
 }

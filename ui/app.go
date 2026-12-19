@@ -4,23 +4,30 @@ package ui
 
 import (
 	"strconv"
+	"sync"
 	"time"
-
-	"github.com/DemiCloud/DemiGlass/sdl"
 
 	"golang.org/x/image/font"
 )
 
 type page int
 
-type app struct {
-	win, ren uintptr
-	w, h     int32
-	ratio    float64
-	scale    float64
-	frame    int
-	dirty    bool
-	quit     bool
+// App is the window and its UI state. Create one with New.
+type App struct {
+	cfg    Config
+	theme  Theme
+	pages  []pageEntry
+	postMu sync.Mutex
+	posts  []func()
+
+	drv   driver // nil until Run opens the window
+	pnt   painter
+	w, h  int32
+	ratio float64
+	scale float64
+	frame int
+	dirty bool
+	quit  bool
 
 	faces map[faceKey]font.Face
 	texts map[textKey]*texture
@@ -35,10 +42,10 @@ type app struct {
 	page           page
 	layer          int
 	hits           []hit
-	clips          []sdl.Rect
-	focus          *field
-	focusArea      *textArea
-	areaUnderMouse *textArea
+	clips          []Rect
+	focus          *Field
+	focusArea      *TextArea
+	areaUnderMouse *TextArea
 	menuAt         func()
 	rightClicking  bool
 	mx, my         int32
@@ -48,22 +55,23 @@ type app struct {
 	selText map[string][]string
 	selSeps map[string][]string
 
-	popup *popup
-	modal bool
+	popup  *popup
+	modals []modalEntry
+	status string
 
 	message string
 	msgErr  bool
 	msgAt   time.Time
 }
 
-func (a *app) say(msg string, isErr bool) {
+func (a *App) say(msg string, isErr bool) {
 	a.message, a.msgErr, a.msgAt, a.dirty = msg, isErr, time.Now(), true
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
 // drawTooltip draws the tooltip set under the mouse this frame (from doszer).
-func (a *app) drawTooltip() {
+func (a *App) drawTooltip() {
 	if a.tip == "" {
 		return
 	}
@@ -74,8 +82,8 @@ func (a *app) drawTooltip() {
 	if y+th > a.h {
 		y = a.my - th - a.px(6)
 	}
-	a.round(x-a.px(1), y-a.px(1), tw+a.px(2), th+a.px(2), a.px(5), colLine)
-	a.round(x, y, tw, th, a.px(5), colPopup)
-	a.text(a.tip, x+a.px(8), y+a.px(5), 12, false, colText)
+	a.round(x-a.px(1), y-a.px(1), tw+a.px(2), th+a.px(2), a.px(5), a.theme.Line)
+	a.round(x, y, tw, th, a.px(5), a.theme.Popup)
+	a.text(a.tip, x+a.px(8), y+a.px(5), 12, false, a.theme.Text)
 	a.tip = ""
 }

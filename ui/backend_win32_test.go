@@ -1,0 +1,68 @@
+//go:build windows
+
+package ui
+
+import (
+	"image/color"
+	"runtime"
+	"testing"
+	"time"
+)
+
+func TestWin32Present(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	b := newSoftBackend(&win32Backend{})
+	if err := b.open(windowOpts{title: "test", size: Size{200, 100}, minSize: Size{100, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	defer b.close()
+	ww, wh, pw, ph, dpi := b.size()
+	if ww <= 0 || wh <= 0 || pw != ww || ph != wh || dpi < 1 {
+		t.Fatalf("size = %d %d %d %d %v", ww, wh, pw, ph, dpi)
+	}
+	b.clear(color.NRGBA{255, 0, 0, 255})
+	b.present() // hidden: must not fail
+	b.show()
+	b.present()
+	b.wake()
+	var got []Event
+	b.wait(time.Second, func(e Event) { got = append(got, e) })
+	if len(got) == 0 {
+		t.Fatal("no events after wake and show")
+	}
+	b.setClipboard("héllo 𝄞\nx")
+	if s := b.clipboard(); s != "héllo 𝄞\nx" {
+		t.Logf("clipboard unavailable or differs: %q", s)
+	}
+	b.minimize()
+	b.raise()
+	b.maximize()
+	if !b.maximized() {
+		t.Error("not maximized")
+	}
+	b.restore()
+}
+
+func TestScanToHID(t *testing.T) {
+	for sc, want := range map[uint16]uint8{0x10: 20, 0x1C: 40, 0x11C: 88, 0x148: 82, 0x153: 76, 0x01: 41, 0x3B: 58, 0x44: 67} {
+		if scanToHID[sc] != want {
+			t.Errorf("scan %#x = %d, want %d", sc, scanToHID[sc], want)
+		}
+	}
+}
+
+func BenchmarkWin32Present1080p(b *testing.B) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	d := &win32Backend{}
+	if err := d.open(windowOpts{title: "bench", size: Size{1920, 1080}, minSize: Size{100, 50}}); err != nil {
+		b.Fatal(err)
+	}
+	defer d.close()
+	buf := make([]byte, 1920*1080*4)
+	b.SetBytes(int64(len(buf)))
+	for i := 0; i < b.N; i++ {
+		d.presentRGBA(buf, 1920, 1080, 1920*4)
+	}
+}

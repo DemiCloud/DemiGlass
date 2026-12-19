@@ -1,0 +1,948 @@
+//go:build windows
+
+package ui
+
+// The native Win32 driver: a window, input and clipboard through user32, with
+// frames drawn by the software painter and shown with StretchDIBits. It needs
+// no DLL beyond the system's. Select it with DEMIGLASS_BACKEND=win32.
+//
+// Coordinates: the window is per-monitor DPI aware (v2), so window units are
+// device pixels, as with the SDL backend on Windows: size reports the client
+// size for both, and the DPI over 96 as the scale.
+
+import (
+	"errors"
+	"image"
+	"image/draw"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+	"unicode/utf16"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+var (
+	user32   = windows.NewLazySystemDLL("user32.dll")
+	gdi32    = windows.NewLazySystemDLL("gdi32.dll")
+	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
+	shell32  = windows.NewLazySystemDLL("shell32.dll")
+	dwmapi   = windows.NewLazySystemDLL("dwmapi.dll")
+
+	pRegisterClassEx     = user32.NewProc("RegisterClassExW")
+	pCreateWindowEx      = user32.NewProc("CreateWindowExW")
+	pDestroyWindow       = user32.NewProc("DestroyWindow")
+	pShowWindow          = user32.NewProc("ShowWindow")
+	pDefWindowProc       = user32.NewProc("DefWindowProcW")
+	pPeekMessage         = user32.NewProc("PeekMessageW")
+	pTranslateMessage    = user32.NewProc("TranslateMessage")
+	pDispatchMessage     = user32.NewProc("DispatchMessageW")
+	pPostMessage         = user32.NewProc("PostMessageW")
+	pSendMessage         = user32.NewProc("SendMessageW")
+	pMsgWait             = user32.NewProc("MsgWaitForMultipleObjects")
+	pSetDpiAwareness     = user32.NewProc("SetProcessDpiAwarenessContext")
+	pGetDpiForWindow     = user32.NewProc("GetDpiForWindow")
+	pGetDpiForSystem     = user32.NewProc("GetDpiForSystem")
+	pAdjustRectForDpi    = user32.NewProc("AdjustWindowRectExForDpi")
+	pGetSystemMetrics    = user32.NewProc("GetSystemMetrics")
+	pGetSystemMetricsDpi = user32.NewProc("GetSystemMetricsForDpi")
+	pGetClientRect       = user32.NewProc("GetClientRect")
+	pSetWindowPos        = user32.NewProc("SetWindowPos")
+	pSetWindowText       = user32.NewProc("SetWindowTextW")
+	pIsZoomed            = user32.NewProc("IsZoomed")
+	pIsIconic            = user32.NewProc("IsIconic")
+	pIsWindowVisible     = user32.NewProc("IsWindowVisible")
+	pBringWindowToTop    = user32.NewProc("BringWindowToTop")
+	pSetForegroundWindow = user32.NewProc("SetForegroundWindow")
+	pSetCapture          = user32.NewProc("SetCapture")
+	pReleaseCapture      = user32.NewProc("ReleaseCapture")
+	pScreenToClient      = user32.NewProc("ScreenToClient")
+	pGetKeyState         = user32.NewProc("GetKeyState")
+	pLoadCursor          = user32.NewProc("LoadCursorW")
+	pGetDC               = user32.NewProc("GetDC")
+	pReleaseDC           = user32.NewProc("ReleaseDC")
+	pBeginPaint          = user32.NewProc("BeginPaint")
+	pEndPaint            = user32.NewProc("EndPaint")
+	pOpenClipboard       = user32.NewProc("OpenClipboard")
+	pCloseClipboard      = user32.NewProc("CloseClipboard")
+	pEmptyClipboard      = user32.NewProc("EmptyClipboard")
+	pGetClipboardData    = user32.NewProc("GetClipboardData")
+	pSetClipboardData    = user32.NewProc("SetClipboardData")
+	pCreateIconIndirect  = user32.NewProc("CreateIconIndirect")
+	pDestroyIcon         = user32.NewProc("DestroyIcon")
+	pGetDoubleClickTime  = user32.NewProc("GetDoubleClickTime")
+
+	pStretchDIBits   = gdi32.NewProc("StretchDIBits")
+	pCreateDIBSect   = gdi32.NewProc("CreateDIBSection")
+	pCreateBitmap    = gdi32.NewProc("CreateBitmap")
+	pDeleteObject    = gdi32.NewProc("DeleteObject")
+	pGetModuleHandle = kernel32.NewProc("GetModuleHandleW")
+	pGlobalAlloc     = kernel32.NewProc("GlobalAlloc")
+	pGlobalLock      = kernel32.NewProc("GlobalLock")
+	pGlobalUnlock    = kernel32.NewProc("GlobalUnlock")
+	pGlobalFree      = kernel32.NewProc("GlobalFree")
+	pDragQueryFile   = shell32.NewProc("DragQueryFileW")
+	pDragFinish      = shell32.NewProc("DragFinish")
+	pDwmSetWinAttr   = dwmapi.NewProc("DwmSetWindowAttribute")
+)
+
+// Window messages.
+const (
+	wmSize          = 0x0005
+	wmClose         = 0x0010
+	wmQuit          = 0x0012
+	wmPaint         = 0x000F
+	wmEraseBkgnd    = 0x0014
+	wmGetMinMaxInfo = 0x0024
+	wmSetIcon       = 0x0080
+	wmEnterSizeMove = 0x0231
+	wmExitSizeMove  = 0x0232
+	wmNCCalcSize    = 0x0083
+	wmNCHitTest     = 0x0084
+	wmKeyDown       = 0x0100
+	wmKeyUp         = 0x0101
+	wmChar          = 0x0102
+	wmSysKeyDown    = 0x0104
+	wmSysKeyUp      = 0x0105
+	wmSysChar       = 0x0106
+	wmMouseMove     = 0x0200
+	wmLButtonDown   = 0x0201
+	wmLButtonUp     = 0x0202
+	wmRButtonDown   = 0x0204
+	wmRButtonUp     = 0x0205
+	wmMButtonDown   = 0x0207
+	wmMButtonUp     = 0x0208
+	wmMouseWheel    = 0x020A
+	wmXButtonDown   = 0x020B
+	wmXButtonUp     = 0x020C
+	wmCaptureChange = 0x0215
+	wmDropFiles     = 0x0233
+	wmDpiChanged    = 0x02E0
+	wmWake          = 0x8000 + 1 // WM_APP + 1: posted by wake
+)
+
+// Styles and other constants.
+const (
+	wsPopup       = 0x80000000
+	wsOverlapped  = 0x00CF0000 // WS_OVERLAPPEDWINDOW
+	wsThickFrame  = 0x00040000
+	wsSysMenu     = 0x00080000
+	wsMinimizeBox = 0x00020000
+	wsMaximizeBox = 0x00010000
+	wsExAcceptFl  = 0x00000010 // WS_EX_ACCEPTFILES
+
+	swShowMaximized = 3
+	swShow          = 5
+	swMinimize      = 6
+	swRestore       = 9
+	swMaximize      = 3
+
+	swpNoZOrder   = 0x0004
+	swpNoActivate = 0x0010
+
+	pmRemove    = 1
+	qsAllInput  = 0x04FF
+	waitTimeout = 0x102
+	cfUnicode   = 13
+	gmemMove    = 0x0002
+
+	smCxScreen   = 0
+	smCyScreen   = 1
+	smCxFrame    = 32
+	smCyFrame    = 33
+	smCxDblClk   = 36
+	smCyDblClk   = 37
+	smPadBorder  = 92
+	sizeMinimize = 1
+
+	vkPause   = 0x13
+	vkShift   = 0x10
+	vkControl = 0x11
+	vkMenu    = 0x12
+	vkSpace   = 0x20
+	vkF4      = 0x73
+	idcArrow  = 32512
+
+	htClient  = 1
+	htCaption = 2
+)
+
+// hit-test results for the ui Hit* values, in order.
+var hitCodes = [...]uintptr{
+	HitNormal: htClient, HitDrag: htCaption,
+	HitResizeTopLeft: 13, HitResizeTop: 12, HitResizeTopRight: 14, HitResizeRight: 11,
+	HitResizeBottomRight: 17, HitResizeBottom: 15, HitResizeBottomLeft: 16, HitResizeLeft: 10,
+}
+
+type point struct{ x, y int32 }
+
+type minMaxInfo struct{ reserved, maxSize, maxPos, minTrack, maxTrack point }
+
+type msg struct {
+	hwnd    uintptr
+	message uint32
+	wParam  uintptr
+	lParam  uintptr
+	time    uint32
+	pt      point
+}
+
+type wndClassEx struct {
+	size       uint32
+	style      uint32
+	wndProc    uintptr
+	clsExtra   int32
+	wndExtra   int32
+	instance   uintptr
+	icon       uintptr
+	cursor     uintptr
+	background uintptr
+	menuName   *uint16
+	className  *uint16
+	iconSm     uintptr
+}
+
+type bitmapInfoHeader struct {
+	size          uint32
+	width, height int32
+	planes        uint16
+	bitCount      uint16
+	compression   uint32
+	sizeImage     uint32
+	xPels, yPels  int32
+	clrUsed       uint32
+	clrImportant  uint32
+}
+
+type paintStruct struct {
+	hdc       uintptr
+	erase     int32
+	paint     [4]int32
+	restore   int32
+	incUpdate int32
+	reserved  [32]byte
+}
+
+type iconInfo struct {
+	icon  int32
+	xHot  uint32
+	yHot  uint32
+	mask  uintptr
+	color uintptr
+}
+
+func call(p *windows.LazyProc, a ...uintptr) uintptr {
+	r, _, _ := p.Call(a...)
+	return r
+}
+
+// ptr makes a pointer of an address the OS gave us.
+func ptr(u uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&u)) }
+
+func utf16p(s string) uintptr {
+	p, _ := windows.UTF16PtrFromString(s)
+	return uintptr(unsafe.Pointer(p))
+}
+
+// The window class and the windows by handle. A window's messages begin
+// before CreateWindowEx returns, so the one being created answers for them.
+var (
+	classOnce sync.Once
+	classErr  error
+	className = "DemiGlassWindow"
+	createMu  sync.Mutex
+	winMu     sync.Mutex // guards winReg and creating
+	winReg    = map[uintptr]*win32Backend{}
+	creating  *win32Backend
+)
+
+// win32Backend is one top-level window. The scratch fields are the structs
+// passed to the OS: they live here, on the heap, so their addresses hold.
+type win32Backend struct {
+	hwnd     atomic.Uintptr // 0 before open and after close; wake reads it from any goroutine
+	opts     windowOpts
+	cw, ch   int32 // client size, kept through minimize
+	startMax bool  // maximize at the first show
+	hicon    uintptr
+	events   []Event
+	sizing   bool // inside the OS's move/size loop, where our own loop does not run
+	inFrame  bool // a frame is being drawn from the window procedure
+
+	pending  uint16 // a high surrogate waiting for its low one
+	wheelAcc int32
+	down     uint32 // mouse buttons held, one bit each (the capture)
+	lastBtn  uint8
+	lastAt   time.Time
+	lastPt   point
+	nClicks  uint8
+
+	bgra   []byte // the last frame in BGRA, for WM_PAINT
+	fw, fh int
+
+	m   msg
+	rc  [4]int32
+	pt  point
+	ps  paintStruct
+	bih bitmapInfoHeader
+}
+
+// osBackendName is what DEMIGLASS_BACKEND names to pick osBackend over SDL.
+const osBackendName = "win32"
+
+// osBackend is the Win32 backend.
+func osBackend() backend { return newSoftBackend(&win32Backend{}) }
+
+var wndProcPtr = syscall.NewCallback(wndProc)
+
+func registerClass() error {
+	classOnce.Do(func() {
+		wc := &wndClassEx{
+			wndProc:   wndProcPtr,
+			className: windows.StringToUTF16Ptr(className),
+		}
+		wc.size = uint32(unsafe.Sizeof(*wc))
+		wc.instance = call(pGetModuleHandle, 0)
+		wc.cursor = call(pLoadCursor, 0, idcArrow)
+		if call(pRegisterClassEx, uintptr(unsafe.Pointer(wc))) == 0 {
+			classErr = errors.New("ui: RegisterClassExW failed")
+		}
+	})
+	return classErr
+}
+
+func (b *win32Backend) open(o windowOpts) (err error) {
+	defer func() {
+		if err != nil {
+			b.close()
+		}
+	}()
+	b.opts = o
+	b.startMax = o.maximized
+	// Per-monitor v2 is -4. It fails if the process already has an awareness
+	// (a manifest, or an earlier window), which is fine.
+	call(pSetDpiAwareness, ^uintptr(3))
+	if err := registerClass(); err != nil {
+		return err
+	}
+	dpi := call(pGetDpiForSystem)
+	if dpi == 0 {
+		dpi = 96
+	}
+	scale := float64(dpi) / 96
+	cw, ch := int32(float64(o.size.W)*scale), int32(float64(o.size.H)*scale)
+	style, ex := uintptr(wsOverlapped), uintptr(wsExAcceptFl)
+	if o.borderless {
+		style = wsPopup | wsThickFrame | wsSysMenu | wsMinimizeBox | wsMaximizeBox
+	}
+	ww, wh := cw, ch
+	if !o.borderless { // a borderless window's client area is all of it
+		b.rc = [4]int32{0, 0, cw, ch}
+		call(pAdjustRectForDpi, uintptr(unsafe.Pointer(&b.rc)), style, 0, ex, dpi)
+		ww, wh = b.rc[2]-b.rc[0], b.rc[3]-b.rc[1]
+	}
+	x := max((int32(call(pGetSystemMetrics, smCxScreen))-ww)/2, 0)
+	y := max((int32(call(pGetSystemMetrics, smCyScreen))-wh)/2, 0)
+
+	createMu.Lock() // one window at a time is "creating"
+	winMu.Lock()
+	creating = b
+	winMu.Unlock()
+	h := call(pCreateWindowEx, ex, utf16p(className), utf16p(o.title), style,
+		uintptr(x), uintptr(y), uintptr(ww), uintptr(wh), 0, 0, call(pGetModuleHandle, 0), 0)
+	winMu.Lock()
+	creating = nil
+	if h != 0 {
+		winReg[h] = b
+	}
+	winMu.Unlock()
+	createMu.Unlock()
+	if h == 0 {
+		return errors.New("ui: CreateWindowExW failed")
+	}
+	b.hwnd.Store(h)
+	if o.dark { // the title bar follows the theme; older Windows ignores it
+		dark := uint32(1)
+		call(pDwmSetWinAttr, h, 20, uintptr(unsafe.Pointer(&dark)), 4) // DWMWA_USE_IMMERSIVE_DARK_MODE
+	}
+	call(pGetClientRect, h, uintptr(unsafe.Pointer(&b.rc)))
+	b.cw, b.ch = b.rc[2], b.rc[3]
+	if o.icon != nil {
+		b.setIcon(o.icon)
+	}
+	return nil
+}
+
+// setIcon makes the window's icon of img: a 32-bit colour DIB with alpha and
+// an all-zero mask.
+func (b *win32Backend) setIcon(src image.Image) {
+	r := src.Bounds()
+	w, h := r.Dx(), r.Dy()
+	if w <= 0 || h <= 0 {
+		return
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(img, img.Bounds(), src, r.Min, draw.Src)
+	b.bih = bitmapInfoHeader{size: 40, width: int32(w), height: -int32(h), planes: 1, bitCount: 32}
+	var bits uintptr
+	color := call(pCreateDIBSect, 0, uintptr(unsafe.Pointer(&b.bih)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	if color == 0 || bits == 0 {
+		return
+	}
+	dst := unsafe.Slice((*byte)(ptr(bits)), w*h*4)
+	for i := 0; i < len(dst); i += 4 {
+		dst[i], dst[i+1], dst[i+2], dst[i+3] = img.Pix[i+2], img.Pix[i+1], img.Pix[i], img.Pix[i+3]
+	}
+	mask := call(pCreateBitmap, uintptr(w), uintptr(h), 1, 1, 0)
+	ii := &iconInfo{icon: 1, mask: mask, color: color}
+	b.hicon = call(pCreateIconIndirect, uintptr(unsafe.Pointer(ii)))
+	call(pDeleteObject, color)
+	call(pDeleteObject, mask)
+	if b.hicon != 0 {
+		hw := b.hwnd.Load()
+		call(pSendMessage, hw, wmSetIcon, 1, b.hicon) // ICON_BIG
+		call(pSendMessage, hw, wmSetIcon, 0, b.hicon) // ICON_SMALL
+	}
+}
+
+func (b *win32Backend) close() {
+	if h := b.hwnd.Swap(0); h != 0 {
+		call(pDestroyWindow, h)
+		winMu.Lock()
+		delete(winReg, h)
+		winMu.Unlock()
+	}
+	if b.hicon != 0 {
+		call(pDestroyIcon, b.hicon)
+		b.hicon = 0
+	}
+	b.bgra = nil
+}
+
+func (b *win32Backend) dpi() float64 {
+	if d := call(pGetDpiForWindow, b.hwnd.Load()); d != 0 {
+		return float64(d) / 96
+	}
+	return 1
+}
+
+func (b *win32Backend) size() (winW, winH, pixW, pixH int32, dpi float64) {
+	return b.cw, b.ch, b.cw, b.ch, b.dpi()
+}
+
+func (b *win32Backend) wait(timeout time.Duration, handle func(Event)) {
+	if !b.pump() {
+		ms := max(timeout/time.Millisecond, 0)
+		if ms > 0 {
+			call(pMsgWait, 0, 0, 0, uintptr(ms), qsAllInput)
+		}
+		b.pump()
+	}
+	ev := b.events
+	b.events = nil
+	for _, e := range ev {
+		handle(e)
+	}
+}
+
+// pump dispatches every queued message; it reports whether there was any.
+func (b *win32Backend) pump() bool {
+	any := false
+	for call(pPeekMessage, uintptr(unsafe.Pointer(&b.m)), 0, 0, 0, pmRemove) != 0 {
+		any = true
+		if b.m.message == wmQuit {
+			b.events = append(b.events, Event{Kind: eventQuit})
+			continue
+		}
+		call(pTranslateMessage, uintptr(unsafe.Pointer(&b.m)))
+		call(pDispatchMessage, uintptr(unsafe.Pointer(&b.m)))
+	}
+	return any
+}
+
+func (b *win32Backend) wake() {
+	if h := b.hwnd.Load(); h != 0 {
+		call(pPostMessage, h, wmWake, 0, 0)
+	}
+}
+
+func (b *win32Backend) startTextInput() {} // WM_CHAR always arrives
+
+func (b *win32Backend) setTitle(s string) {
+	call(pSetWindowText, b.hwnd.Load(), utf16p(s))
+}
+
+func (b *win32Backend) visible() bool { return call(pIsWindowVisible, b.hwnd.Load()) != 0 }
+
+func (b *win32Backend) show() {
+	cmd := uintptr(swShow)
+	if b.startMax {
+		cmd, b.startMax = swShowMaximized, false
+	}
+	call(pShowWindow, b.hwnd.Load(), cmd)
+}
+
+func (b *win32Backend) raise() {
+	h := b.hwnd.Load()
+	if call(pIsIconic, h) != 0 {
+		call(pShowWindow, h, swRestore)
+	}
+	call(pBringWindowToTop, h)
+	call(pSetForegroundWindow, h)
+}
+
+func (b *win32Backend) maximize() {
+	if !b.visible() { // ShowWindow would show it: wait for show
+		b.startMax = true
+		return
+	}
+	call(pShowWindow, b.hwnd.Load(), swMaximize)
+}
+
+func (b *win32Backend) restore() {
+	b.startMax = false
+	if b.visible() {
+		call(pShowWindow, b.hwnd.Load(), swRestore)
+	}
+}
+
+func (b *win32Backend) minimize() { call(pShowWindow, b.hwnd.Load(), swMinimize) }
+
+func (b *win32Backend) maximized() bool {
+	if !b.visible() {
+		return b.startMax
+	}
+	return call(pIsZoomed, b.hwnd.Load()) != 0
+}
+
+func (b *win32Backend) windowHandle() uintptr { return b.hwnd.Load() }
+
+// presentRGBA swizzles the RGBA frame into BGRA (a DIB's order) in a buffer
+// kept between frames, then blits it.
+func (b *win32Backend) presentRGBA(buf []byte, w, h, stride int) {
+	hw := b.hwnd.Load()
+	if w <= 0 || h <= 0 || hw == 0 {
+		return
+	}
+	n := w * h * 4
+	if cap(b.bgra) < n {
+		b.bgra = make([]byte, n)
+	}
+	b.bgra, b.fw, b.fh = b.bgra[:n], w, h
+	if stride%4 == 0 && uintptr(unsafe.Pointer(&buf[0]))%4 == 0 && uintptr(unsafe.Pointer(&b.bgra[0]))%4 == 0 {
+		for y := 0; y < h; y++ {
+			s := unsafe.Slice((*uint32)(unsafe.Pointer(&buf[y*stride])), w)
+			d := unsafe.Slice((*uint32)(unsafe.Pointer(&b.bgra[y*w*4])), w)
+			for x, v := range s { // little-endian: R,G,B,A bytes are A<<24|B<<16|G<<8|R
+				d[x] = v&0xFF00FF00 | v>>16&0xFF | v&0xFF<<16
+			}
+		}
+	} else {
+		for y := 0; y < h; y++ {
+			s, d := buf[y*stride:y*stride+w*4], b.bgra[y*w*4:(y+1)*w*4]
+			for i := 0; i < len(d); i += 4 {
+				d[i], d[i+1], d[i+2], d[i+3] = s[i+2], s[i+1], s[i], s[i+3]
+			}
+		}
+	}
+	hdc := call(pGetDC, hw)
+	if hdc == 0 {
+		return
+	}
+	b.blit(hdc)
+	call(pReleaseDC, hw, hdc)
+}
+
+// blit draws the last frame at the window's origin.
+func (b *win32Backend) blit(hdc uintptr) {
+	if b.fw <= 0 || b.fh <= 0 || len(b.bgra) == 0 {
+		return
+	}
+	b.bih = bitmapInfoHeader{size: 40, width: int32(b.fw), height: -int32(b.fh), planes: 1, bitCount: 32}
+	call(pStretchDIBits, hdc, 0, 0, uintptr(b.fw), uintptr(b.fh), 0, 0, uintptr(b.fw), uintptr(b.fh),
+		uintptr(unsafe.Pointer(&b.bgra[0])), uintptr(unsafe.Pointer(&b.bih)), 0, 0x00CC0020) // DIB_RGB_COLORS, SRCCOPY
+}
+
+func (b *win32Backend) clipboard() (s string) {
+	if !b.openClipboard() {
+		return ""
+	}
+	defer call(pCloseClipboard)
+	h := call(pGetClipboardData, cfUnicode)
+	if h == 0 {
+		return ""
+	}
+	p := call(pGlobalLock, h)
+	if p == 0 {
+		return ""
+	}
+	defer call(pGlobalUnlock, h)
+	var u []uint16
+	for q := (*uint16)(ptr(p)); *q != 0; q = (*uint16)(unsafe.Add(unsafe.Pointer(q), 2)) {
+		u = append(u, *q)
+	}
+	return strings.ReplaceAll(string(utf16.Decode(u)), "\r\n", "\n")
+}
+
+func (b *win32Backend) setClipboard(s string) {
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", "\r\n")
+	u, err := windows.UTF16FromString(s)
+	if err != nil || !b.openClipboard() {
+		return
+	}
+	defer call(pCloseClipboard)
+	call(pEmptyClipboard)
+	h := call(pGlobalAlloc, gmemMove, uintptr(len(u)*2))
+	if h == 0 {
+		return
+	}
+	p := call(pGlobalLock, h)
+	if p == 0 {
+		call(pGlobalFree, h)
+		return
+	}
+	copy(unsafe.Slice((*uint16)(ptr(p)), len(u)), u)
+	call(pGlobalUnlock, h)
+	if call(pSetClipboardData, cfUnicode, h) == 0 {
+		call(pGlobalFree, h)
+	}
+}
+
+// openClipboard retries: another program may hold the clipboard briefly.
+func (b *win32Backend) openClipboard() bool {
+	for i := 0; i < 10; i++ {
+		if call(pOpenClipboard, b.hwnd.Load()) != 0 {
+			return true
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return false
+}
+
+// lookup finds the window of a message's hwnd.
+func lookup(hwnd uintptr) *win32Backend {
+	winMu.Lock()
+	defer winMu.Unlock()
+	if b := winReg[hwnd]; b != nil {
+		return b
+	}
+	if creating != nil {
+		winReg[hwnd] = creating
+		return creating
+	}
+	return nil
+}
+
+func wndProc(hwnd, m, wp, lp uintptr) uintptr {
+	b := lookup(hwnd)
+	if b == nil {
+		return call(pDefWindowProc, hwnd, m, wp, lp)
+	}
+	return b.proc(hwnd, m, wp, lp)
+}
+
+func def(hwnd, m, wp, lp uintptr) uintptr { return call(pDefWindowProc, hwnd, m, wp, lp) }
+
+func (b *win32Backend) push(e Event) { b.events = append(b.events, e) }
+
+// liveFrame draws a frame from inside the window procedure while the OS's
+// move/size loop runs, so the contents follow the border. It holds no lock,
+// and does not nest.
+func (b *win32Backend) liveFrame() {
+	if !b.sizing || b.inFrame || b.opts.frame == nil {
+		return
+	}
+	b.inFrame = true
+	b.opts.frame()
+	b.inFrame = false
+}
+
+func (b *win32Backend) keyDown(vk uintptr) bool {
+	return call(pGetKeyState, vk)&0x8000 != 0
+}
+
+func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
+	switch m {
+	case wmClose:
+		b.push(Event{Kind: eventQuit})
+		return 0
+	case wmWake:
+		b.push(Event{Kind: eventOther})
+		return 0
+	case wmEraseBkgnd:
+		return 1
+	case wmPaint:
+		hdc := call(pBeginPaint, hwnd, uintptr(unsafe.Pointer(&b.ps)))
+		b.blit(hdc)
+		call(pEndPaint, hwnd, uintptr(unsafe.Pointer(&b.ps)))
+		return 0
+	case wmSize:
+		if wp != sizeMinimize {
+			b.cw, b.ch = int32(lp&0xFFFF), int32(lp>>16&0xFFFF)
+			b.push(Event{Kind: eventResize})
+			b.liveFrame()
+		}
+		return 0
+	case wmEnterSizeMove:
+		b.sizing = true
+		return 0
+	case wmExitSizeMove:
+		b.sizing = false
+		return 0
+	case wmDpiChanged:
+		r := (*[4]int32)(ptr(lp)) // the suggested window rectangle
+		call(pSetWindowPos, hwnd, 0, uintptr(r[0]), uintptr(r[1]), uintptr(r[2]-r[0]), uintptr(r[3]-r[1]),
+			swpNoZOrder|swpNoActivate)
+		b.push(Event{Kind: eventResize})
+		return 0
+	case wmGetMinMaxInfo:
+		mi := (*minMaxInfo)(ptr(lp))
+		dpi := call(pGetDpiForWindow, hwnd)
+		if dpi == 0 {
+			dpi = call(pGetDpiForSystem)
+		}
+		if dpi == 0 {
+			dpi = 96
+		}
+		s := float64(dpi) / 96
+		b.rc = [4]int32{0, 0, int32(float64(b.opts.minSize.W) * s), int32(float64(b.opts.minSize.H) * s)}
+		if !b.opts.borderless {
+			call(pAdjustRectForDpi, uintptr(unsafe.Pointer(&b.rc)), wsOverlapped, 0, wsExAcceptFl, dpi)
+		}
+		mi.minTrack = point{b.rc[2] - b.rc[0], b.rc[3] - b.rc[1]}
+		return 0
+	case wmNCCalcSize:
+		if !b.opts.borderless {
+			break
+		}
+		// No frame: the client area is the whole window, except that a maximized
+		// window overhangs the screen by the frame's width.
+		if wp != 0 && call(pIsZoomed, hwnd) != 0 {
+			dpi := call(pGetDpiForWindow, hwnd)
+			fx := int32(call(pGetSystemMetricsDpi, smCxFrame, dpi) + call(pGetSystemMetricsDpi, smPadBorder, dpi))
+			fy := int32(call(pGetSystemMetricsDpi, smCyFrame, dpi) + call(pGetSystemMetricsDpi, smPadBorder, dpi))
+			r := (*[4]int32)(ptr(lp))
+			r[0], r[1], r[2], r[3] = r[0]+fx, r[1]+fy, r[2]-fx, r[3]-fy
+		}
+		return 0
+	case wmNCHitTest:
+		return b.hitTest(hwnd, m, wp, lp)
+	case wmMouseMove:
+		b.push(Event{Kind: EventMouseMove, X: int32(int16(lp)), Y: int32(int16(lp >> 16))})
+		return 0
+	case wmLButtonDown, wmMButtonDown, wmRButtonDown, wmXButtonDown:
+		btn := b.button(m, wp)
+		x, y := int32(int16(lp)), int32(int16(lp>>16))
+		if b.down == 0 {
+			call(pSetCapture, hwnd)
+		}
+		b.down |= 1 << btn
+		b.push(Event{Kind: EventMouseDown, X: x, Y: y, Button: btn, Clicks: b.clickCount(btn, x, y)})
+		return b.xResult(m)
+	case wmLButtonUp, wmMButtonUp, wmRButtonUp, wmXButtonUp:
+		btn := b.button(m, wp)
+		b.down &^= 1 << btn
+		if b.down == 0 {
+			call(pReleaseCapture)
+		}
+		b.push(Event{Kind: EventMouseUp, X: int32(int16(lp)), Y: int32(int16(lp >> 16)), Button: btn})
+		return b.xResult(m)
+	case wmCaptureChange:
+		b.down = 0
+		return 0
+	case wmMouseWheel:
+		b.wheelAcc += int32(int16(wp >> 16))
+		if n := b.wheelAcc / 120; n != 0 { // WHEEL_DELTA; finer wheels add up
+			b.wheelAcc -= n * 120
+			b.push(Event{Kind: EventWheel, Wheel: n})
+		}
+		return 0
+	case wmKeyDown, wmSysKeyDown:
+		if e, ok := b.key(wp, lp, true); ok {
+			b.push(e)
+		}
+		if m == wmSysKeyDown && wp == vkF4 { // Alt+F4 closes
+			return def(hwnd, m, wp, lp)
+		}
+		if m == wmSysKeyDown && wp == vkSpace { // Alt+Space opens the system menu
+			return def(hwnd, m, wp, lp)
+		}
+		return 0
+	case wmKeyUp, wmSysKeyUp:
+		if e, ok := b.key(wp, lp, false); ok {
+			b.push(e)
+		}
+		return 0 // not DefWindowProc: a lone Alt would start the menu bar
+	case wmSysChar:
+		if wp == vkSpace {
+			return def(hwnd, m, wp, lp)
+		}
+		return 0
+	case wmChar:
+		b.char(uint16(wp))
+		return 0
+	case wmDropFiles:
+		n := call(pDragQueryFile, wp, 0xFFFFFFFF, 0, 0)
+		for i := uintptr(0); i < n; i++ {
+			l := call(pDragQueryFile, wp, i, 0, 0)
+			u := make([]uint16, l+1)
+			call(pDragQueryFile, wp, i, uintptr(unsafe.Pointer(&u[0])), l+1)
+			b.push(Event{Kind: EventDropFile, Text: windows.UTF16ToString(u)})
+		}
+		call(pDragFinish, wp)
+		return 0
+	}
+	return def(hwnd, m, wp, lp)
+}
+
+// button is the ui button number (1 left, 2 middle, 3 right, 4 and 5 the X buttons).
+func (b *win32Backend) button(m, wp uintptr) uint8 {
+	switch m {
+	case wmLButtonDown, wmLButtonUp:
+		return 1
+	case wmMButtonDown, wmMButtonUp:
+		return 2
+	case wmRButtonDown, wmRButtonUp:
+		return 3
+	}
+	if wp>>16&0xFFFF == 2 { // XBUTTON2
+		return 5
+	}
+	return 4
+}
+
+// xResult is what an X button message must return: TRUE.
+func (b *win32Backend) xResult(m uintptr) uintptr {
+	if m == wmXButtonDown || m == wmXButtonUp {
+		return 1
+	}
+	return 0
+}
+
+// clickCount counts presses of one button close in time and place.
+func (b *win32Backend) clickCount(btn uint8, x, y int32) uint8 {
+	now := time.Now()
+	dx := int32(call(pGetSystemMetrics, smCxDblClk)) / 2
+	dy := int32(call(pGetSystemMetrics, smCyDblClk)) / 2
+	near := b.lastPt.x-x <= dx && x-b.lastPt.x <= dx && b.lastPt.y-y <= dy && y-b.lastPt.y <= dy
+	if btn == b.lastBtn && near && now.Sub(b.lastAt) <= time.Duration(call(pGetDoubleClickTime))*time.Millisecond {
+		b.nClicks = min(b.nClicks+1, 255)
+	} else {
+		b.nClicks = 1
+	}
+	b.lastBtn, b.lastAt, b.lastPt = btn, now, point{x, y}
+	return b.nClicks
+}
+
+func (b *win32Backend) char(c uint16) {
+	r := rune(c)
+	switch {
+	case c >= 0xD800 && c < 0xDC00:
+		b.pending = c
+		return
+	case c >= 0xDC00 && c < 0xE000:
+		hi := b.pending
+		b.pending = 0
+		if hi == 0 {
+			return
+		}
+		r = utf16.DecodeRune(rune(hi), rune(c))
+	default:
+		b.pending = 0
+	}
+	if r < 0x20 || r == 0x7f { // Enter, Tab, Esc and Ctrl+letter arrive as keys
+		return
+	}
+	b.push(Event{Kind: EventText, Text: string(r)})
+}
+
+func (b *win32Backend) key(vk, lp uintptr, down bool) (Event, bool) {
+	scan := uint16(lp >> 16 & 0xFF)
+	if lp&(1<<24) != 0 {
+		scan |= 0x100
+	}
+	if scan == 0x12A || scan == 0x136 { // the fake Shift that brackets some extended keys
+		return Event{}, false
+	}
+	sc := int32(scanToHID[scan])
+	if vk == vkPause {
+		sc = 72
+	}
+	if sc == 0 {
+		return Event{}, false
+	}
+	alt := b.keyDown(vkMenu)
+	if !down {
+		return Event{Kind: EventKeyUp, Key: sc, Alt: alt}, true
+	}
+	return Event{Kind: EventKey, Key: sc, Ctrl: b.keyDown(vkControl), Shift: b.keyDown(vkShift),
+		Alt: alt, Repeat: lp&(1<<30) != 0}, true
+}
+
+// hitTest answers WM_NCHITTEST from the ui's HitTest.
+func (b *win32Backend) hitTest(hwnd, m, wp, lp uintptr) uintptr {
+	r := uintptr(htClient)
+	if !b.opts.borderless {
+		if r = def(hwnd, m, wp, lp); r != htClient {
+			return r
+		}
+	}
+	if b.opts.hitTest == nil {
+		return r
+	}
+	b.pt = point{int32(int16(lp)), int32(int16(lp >> 16))}
+	call(pScreenToClient, hwnd, uintptr(unsafe.Pointer(&b.pt)))
+	v := b.opts.hitTest(b.pt.x, b.pt.y)
+	if v < 0 || v >= len(hitCodes) {
+		return r
+	}
+	if v >= HitResizeTopLeft && call(pIsZoomed, hwnd) != 0 {
+		return htClient
+	}
+	return hitCodes[v]
+}
+
+// scanToHID maps a keyboard scan code (set 1, bit 8 for an extended key) to
+// the USB HID usage the toolkit uses as a key code (SDL's scancodes).
+var scanToHID = func() (t [0x200]uint8) {
+	for i, c := range []uint8{ // 0x01 to 0x0B: Esc, 1 to 0
+		41, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39} {
+		t[0x01+i] = c
+	}
+	for i, c := range []uint8{ // 0x0C to 0x1B: - = Bksp Tab q w e r t y u i o p [ ]
+		45, 46, 42, 43, 20, 26, 8, 21, 23, 28, 24, 12, 18, 19, 47, 48} {
+		t[0x0C+i] = c
+	}
+	t[0x1C], t[0x1D] = 40, 224 // Return, left Ctrl
+	for i, c := range []uint8{ // 0x1E to 0x29: a s d f g h j k l ; ' `
+		4, 22, 7, 9, 10, 11, 13, 14, 15, 51, 52, 53} {
+		t[0x1E+i] = c
+	}
+	t[0x2A], t[0x2B] = 225, 49 // left Shift, backslash
+	for i, c := range []uint8{ // 0x2C to 0x35: z x c v b n m , . /
+		29, 27, 6, 25, 5, 17, 16, 54, 55, 56} {
+		t[0x2C+i] = c
+	}
+	t[0x36], t[0x37], t[0x38], t[0x39], t[0x3A] = 229, 85, 226, 44, 57 // right Shift, KP *, left Alt, Space, Caps
+	for i := 0; i < 10; i++ {                                          // F1 to F10
+		t[0x3B+i] = uint8(58 + i)
+	}
+	t[0x45], t[0x46] = 83, 71  // NumLock, ScrollLock
+	for i, c := range []uint8{ // 0x47 to 0x53: KP 7 8 9 - 4 5 6 + 1 2 3 0 .
+		95, 96, 97, 86, 92, 93, 94, 87, 89, 90, 91, 98, 99} {
+		t[0x47+i] = c
+	}
+	t[0x56], t[0x57], t[0x58] = 100, 68, 69 // the extra key by left Shift, F11, F12
+	// Extended keys.
+	for sc, c := range map[int]uint8{
+		0x11C: 88, 0x11D: 228, 0x135: 84, 0x137: 70, 0x138: 230, 0x145: 83,
+		0x147: 74, 0x148: 82, 0x149: 75, 0x14B: 80, 0x14D: 79, 0x14F: 77,
+		0x150: 81, 0x151: 78, 0x152: 73, 0x153: 76,
+		0x15B: 227, 0x15C: 231, 0x15D: 101,
+	} {
+		t[sc] = c
+	}
+	return
+}()

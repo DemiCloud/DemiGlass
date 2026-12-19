@@ -1,0 +1,170 @@
+package ui
+
+// Rect is a rectangle in pixels.
+type Rect struct{ X, Y, W, H int32 }
+
+// Size is a size in logical pixels.
+type Size struct{ W, H int32 }
+
+// Button styles.
+const (
+	ButtonNormal = btnNormal
+	ButtonOn     = btnOn     // a selected tab or toggle
+	ButtonAccent = btnAccent // the main action
+	ButtonGhost  = btnGhost  // no background until hovered
+)
+
+// View is a page's content.
+type View interface {
+	// Draw draws the page in r and registers its widgets for this frame.
+	Draw(c *Canvas, r Rect)
+	// Event sees keys, text and wheel input before the toolkit; true if handled.
+	Event(e Event) bool
+}
+
+// Canvas is the drawing handle passed to View.Draw. Draw only inside
+// Draw; Say and Theme may be used later, on the UI goroutine.
+type Canvas struct{ a *App }
+
+// Theme is the app's theme.
+func (c *Canvas) Theme() *Theme { return &c.a.theme }
+
+// Px is n logical pixels in device pixels.
+func (c *Canvas) Px(n float64) int32 { return c.a.px(n) }
+
+// Mouse is the pointer position in pixels.
+func (c *Canvas) Mouse() (x, y int32) { return c.a.mx, c.a.my }
+
+// Fill fills r.
+func (c *Canvas) Fill(r Rect, col RGBA) { c.a.fill(r.X, r.Y, r.W, r.H, col) }
+
+// Round fills r with corners of radius rad pixels.
+func (c *Canvas) Round(r Rect, rad int32, col RGBA) { c.a.round(r.X, r.Y, r.W, r.H, rad, col) }
+
+// Outline draws r's border, thickness t, over inside.
+func (c *Canvas) Outline(r Rect, rad, t int32, col, inside RGBA) {
+	c.a.outline(r.X, r.Y, r.W, r.H, rad, t, col, inside)
+}
+
+// Text draws s with its top left at x, y, size logical pixels high, and
+// returns its width.
+func (c *Canvas) Text(s string, x, y int32, size float64, bold bool, col RGBA) int32 {
+	return c.a.text(s, x, y, size, bold, col)
+}
+
+// MonoText draws s in the monospaced face and returns its width.
+func (c *Canvas) MonoText(s string, x, y int32, col RGBA) int32 { return c.a.monoText(s, x, y, col) }
+
+// TextWidth measures s in pixels.
+func (c *Canvas) TextWidth(s string, size float64, bold bool) int32 {
+	return c.a.textWidth(s, size, bold)
+}
+
+// LineHeight is a face's height in pixels.
+func (c *Canvas) LineHeight(size float64, bold bool) int32 { return c.a.lineHeight(size, bold) }
+
+// Wrap breaks s into lines of at most width pixels, at spaces.
+func (c *Canvas) Wrap(s string, width int32, size float64) []string {
+	return c.a.wrap(s, width, size)
+}
+
+// Ellipsize shortens s with "…" to fit width pixels.
+func (c *Canvas) Ellipsize(s string, width int32, size float64, bold bool) string {
+	return c.a.ellipsize(s, width, size, bold)
+}
+
+// Button draws a button (a label ending in " ▼" is a dropdown), runs fn
+// when clicked (nil greys it) and returns its width.
+func (c *Canvas) Button(label string, x, y int32, style int, fn func()) int32 {
+	return c.a.button(label, x, y, style, fn)
+}
+
+// Checkbox draws a checkbox with an optional label and returns its width.
+func (c *Canvas) Checkbox(x, y int32, on bool, label string, fn func()) int32 {
+	return c.a.checkbox(x, y, on, label, fn)
+}
+
+// Field draws a single-line text field; a click focuses it.
+func (c *Canvas) Field(f *Field, x, y, w int32) { c.a.drawField(f, x, y, w) }
+
+// TextArea draws a multi-line editor; a click focuses it.
+func (c *Canvas) TextArea(t *TextArea, r Rect, focused bool) {
+	c.a.drawTextArea(t, r.X, r.Y, r.W, r.H, focused)
+}
+
+// Focusable is a *Field or *TextArea.
+type Focusable interface{ grab(a *App) }
+
+func (t *TextArea) grab(a *App) { a.focusArea, a.focus = t, nil }
+func (f *Field) grab(a *App)    { a.focus, a.focusArea = f, nil }
+
+// Focus gives the keyboard to t (a *Field or *TextArea); nil takes it away.
+func (c *Canvas) Focus(t Focusable) {
+	if t == nil {
+		c.a.focus, c.a.focusArea = nil, nil
+		return
+	}
+	t.grab(c.a)
+}
+
+// App is the window's App, for opening modals.
+func (c *Canvas) App() *App { return c.a }
+
+// Status shows s in the status bar for this frame only (Say's message
+// wins while it lasts). Call it from Draw, every frame.
+func (c *Canvas) Status(s string) { c.a.status = s }
+
+// OpenMenuItems opens a context menu of items at x, y.
+func (c *Canvas) OpenMenuItems(x, y int32, items []MenuItem) { c.a.openItems(x, y, items, nil) }
+
+// Scrollbar draws a bar for lines first..first+visible of total.
+func (c *Canvas) Scrollbar(x, y, h int32, first, visible, total int) {
+	c.a.scrollbar(x, y, h, first, visible, total)
+}
+
+// Tooltip shows s beside the pointer this frame.
+func (c *Canvas) Tooltip(s string) { c.a.tip = s }
+
+// OpenMenu opens a context menu at x, y.
+func (c *Canvas) OpenMenu(x, y int32, items []string, pick func(i int)) {
+	c.a.openMenu(x, y, items, pick)
+}
+
+// OpenPopup opens a dropdown list under a button at x, y, w wide.
+func (c *Canvas) OpenPopup(x, y, w int32, items []string, current int, pick func(i int)) {
+	c.a.openPopup(x, y, w, items, current, pick)
+}
+
+// Say shows msg in the status bar; an error stays until replaced.
+func (c *Canvas) Say(msg string, isErr bool) { c.a.say(msg, isErr) }
+
+// OnClick registers fn for clicks in r.
+func (c *Canvas) OnClick(r Rect, fn func(double bool)) { c.a.clipHit(r.X, r.Y, r.W, r.H, fn) }
+
+// Hovered reports whether the pointer is over r.
+func (c *Canvas) Hovered(r Rect) bool { return c.a.hovered(r.X, r.Y, r.W, r.H) }
+
+// PushClip clips drawing to r, within the current clip.
+func (c *Canvas) PushClip(r Rect) { c.a.pushClip(r.X, r.Y, r.W, r.H) }
+
+// PopClip undoes PushClip.
+func (c *Canvas) PopClip() { c.a.popClip() }
+
+// SelText draws a line of selectable text in region id (drag to select,
+// right click to copy) and returns its width. sep joins the region's
+// lines when copied.
+func (c *Canvas) SelText(id, sep, s string, x, y int32, size float64, bold bool, col RGBA) int32 {
+	return c.a.stext(id, sep, s, x, y, size, bold, col)
+}
+
+// Set replaces the text.
+func (t *TextArea) Set(s string) { t.set(s) }
+
+// Text returns the text.
+func (t *TextArea) Text() string { return t.text() }
+
+// Insert types s at the caret.
+func (t *TextArea) Insert(s string) { t.insert(s) }
+
+// Set replaces the text, caret at the end.
+func (f *Field) Set(s string) { f.set(s) }
