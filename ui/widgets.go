@@ -466,14 +466,15 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 	a.outline(x, y, w, h, a.px(6), a.px(1), border, a.theme.Field)
 	lh := a.lineHeight(13, false)
 	ty := y + (h-lh)/2
-	inner := w - a.px(24)
-	a.pushClip(x+a.px(8), y, w-a.px(16), h)
+	fp := a.padX() + a.ux(a.metrics().PadSmall)
+	inner := w - 2*fp
+	a.pushClip(x+a.padX(), y, w-2*a.padX(), h)
 	defer a.popClip()
-	f.tx = x + a.px(12)
+	f.tx = x + fp
 	if f.Text == "" {
-		a.text(a.ellipsize(f.Placeholder, inner, 13, false), x+a.px(12), ty, 13, false, a.theme.Faint)
+		a.text(a.ellipsize(f.Placeholder, inner, 13, false), x+fp, ty, 13, false, a.theme.Faint)
 		if focused {
-			a.fill(x+a.px(12), ty, a.px(1), lh, a.theme.Accent)
+			a.fill(x+fp, ty, a.px(1), lh, a.theme.Accent)
 		}
 	} else {
 		// Scrolled so the caret stays in view.
@@ -482,7 +483,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 		if focused {
 			shift = max(0, cx-inner)
 		}
-		tx := x + a.px(12) - shift
+		tx := x + fp - shift
 		f.tx = tx
 		if lo, hi := f.span(); focused && lo != hi {
 			x0 := a.textWidth(f.Text[:lo], 13, false)
