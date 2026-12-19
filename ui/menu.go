@@ -153,7 +153,7 @@ func (b *MenuBar) Draw(c *Canvas, r Rect) {
 			a.round(t.X, t.Y, t.W, t.H+rad, rad, a.theme.Line)
 			a.round(t.X+bw, t.Y+bw, t.W-2*bw, t.H+rad, rad, a.theme.Popup)
 		case cur < 0 && c.Hovered(lr):
-			a.round(lr.X+a.px(2), lr.Y+a.px(3), lr.W-a.px(4), lr.H-a.px(6), a.px(3), a.theme.CardSel)
+			a.round(lr.X+a.px(2), lr.Y+a.px(3), lr.W-a.px(4), lr.H-a.px(6), a.px(3), a.theme.Highlight)
 		}
 		a.text(m.Label, lr.X+a.px(10), lr.Y+(lr.H-lh)/2, 13, false, a.theme.Text)
 		i := i

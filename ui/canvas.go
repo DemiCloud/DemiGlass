@@ -151,7 +151,7 @@ func (c *Canvas) CaptionButtons(r Rect) int32 {
 			if i == 2 {
 				c.Fill(b, RGBA{196, 43, 28, 255})
 			} else {
-				c.Fill(b, t.CardHover)
+				c.Fill(b, t.SurfaceHover)
 			}
 		}
 		gx, gy := b.X+(bw-g)/2, b.Y+(r.H-g)/2
