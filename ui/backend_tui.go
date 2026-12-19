@@ -301,16 +301,18 @@ func (b *tuiBackend) mouse(ev *tcell.EventMouse) {
 	cx, cy := ev.Position()
 	x, y := int32(cx*cellW+cellW/2), int32(cy*cellH+cellH/2)
 	now, prev := ev.Buttons(), b.btn
+	mod := ev.Modifiers()
+	ctrl, shift, alt := mod&tcell.ModCtrl != 0, mod&tcell.ModShift != 0, mod&tcell.ModAlt != 0
 	b.btn = now & (tcell.Button1 | tcell.Button2 | tcell.Button3)
 	if cx != b.lastCx || cy != b.lastCy || now == prev || now&(tcell.WheelUp|tcell.WheelDown) != 0 {
 		b.out = append(b.out, Event{Kind: EventMouseMove, X: x, Y: y})
 	}
 	b.lastCx, b.lastCy = cx, cy
 	if now&tcell.WheelUp != 0 {
-		b.out = append(b.out, Event{Kind: EventWheel, X: x, Y: y, Wheel: 1})
+		b.out = append(b.out, Event{Kind: EventWheel, X: x, Y: y, Wheel: 1, Ctrl: ctrl, Shift: shift, Alt: alt})
 	}
 	if now&tcell.WheelDown != 0 {
-		b.out = append(b.out, Event{Kind: EventWheel, X: x, Y: y, Wheel: -1})
+		b.out = append(b.out, Event{Kind: EventWheel, X: x, Y: y, Wheel: -1, Ctrl: ctrl, Shift: shift, Alt: alt})
 	}
 	for _, m := range [...]struct {
 		mask tcell.ButtonMask
@@ -325,9 +327,9 @@ func (b *tuiBackend) mouse(ev *tcell.EventMouse) {
 				b.clicks = 1
 			}
 			b.clickAt = t
-			b.out = append(b.out, Event{Kind: EventMouseDown, X: x, Y: y, Button: m.btn, Clicks: b.clicks})
+			b.out = append(b.out, Event{Kind: EventMouseDown, X: x, Y: y, Button: m.btn, Clicks: b.clicks, Ctrl: ctrl, Shift: shift, Alt: alt})
 		case now&m.mask == 0 && prev&m.mask != 0:
-			b.out = append(b.out, Event{Kind: EventMouseUp, X: x, Y: y, Button: m.btn})
+			b.out = append(b.out, Event{Kind: EventMouseUp, X: x, Y: y, Button: m.btn, Ctrl: ctrl, Shift: shift, Alt: alt})
 		}
 	}
 }
