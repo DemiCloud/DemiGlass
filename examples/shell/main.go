@@ -21,6 +21,10 @@ type shell struct {
 	ticks int
 	last  string
 	grid  bool
+	table bool // show the Table demo instead of the form
+	tbl   ui.Table
+	find  ui.Field
+	rows  [][4]string
 	capX  int32 // where the caption buttons start
 }
 
@@ -42,6 +46,7 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 		}},
 		{Label: "&View", Items: []ui.MenuItem{
 			{Label: "&Grid", Checked: s.grid, Do: func() { s.grid = !s.grid }},
+			{Label: "&Table", Checked: s.table, Do: func() { s.table = !s.table }},
 			{Label: "&Theme", Sub: []ui.MenuItem{
 				{Label: "&System", Radio: true, CheckedFn: s.app.Following, Do: func() { s.app.FollowSystem(ui.DarkTheme(), ui.LightTheme()) }},
 				{Label: "&Dark", Radio: true, CheckedFn: func() bool { return !s.app.Following() && s.app.Dark() }, Do: func() { s.app.SetTheme(ui.DarkTheme()) }},
@@ -52,6 +57,11 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 	}
 	s.menu.Draw(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH), W: r.W, H: c.Px(28)})
 
+	if s.table {
+		s.drawTable(c, ui.Rect{X: r.X, Y: r.Y + c.Px(barH+28), W: r.W, H: r.H - c.Px(barH+28)})
+		c.Status(fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
+		return
+	}
 	x, y := r.X+c.Px(16), r.Y+c.Px(barH+44)
 	s.name.Placeholder = "Your name"
 	c.Field(&s.name, x, y, c.Px(300))
@@ -64,6 +74,47 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 	c.Status("ready")
 }
 
+// drawTable draws a filter field over a sortable, resizable table of made-up
+// processes.
+func (s *shell) drawTable(c *ui.Canvas, r ui.Rect) {
+	if s.rows == nil {
+		names := []string{"agent", "browser", "compiler", "daemon", "editor", "indexer", "player", "shell"}
+		for i := 0; i < 200; i++ {
+			s.rows = append(s.rows, [4]string{
+				fmt.Sprintf("%s-%d", names[i%len(names)], i/len(names)),
+				fmt.Sprint(1000 + (i*7919)%9000),
+				fmt.Sprintf("%.1f%%", float64((i*37)%1000)/10),
+				fmt.Sprintf("%d", 1024*(1+(i*8191)%90000)),
+			})
+		}
+		s.tbl = ui.Table{
+			Columns: []ui.Column{
+				{Title: "Name", Width: 180},
+				{Title: "PID", Width: 80, Align: ui.AlignRight},
+				{Title: "CPU", Width: 80, Align: ui.AlignRight},
+				{Title: "Memory (KB)", Width: 120, Align: ui.AlignRight},
+			},
+			Len:         func() int { return len(s.rows) },
+			Cell:        func(row, col int) string { return s.rows[row][col] },
+			Placeholder: "No matches",
+			OnOpen:      func(row int) { s.last = s.rows[row][0] },
+			OnMenu: func(row int) []ui.MenuItem {
+				if row < 0 {
+					return nil
+				}
+				return []ui.MenuItem{
+					{Label: "Copy", Do: func() { s.app.SetClipboard(s.tbl.TSV()) }},
+					{Label: "Select all", Do: s.tbl.SelectAll},
+				}
+			},
+		}
+		s.find.Placeholder = "Filter"
+	}
+	c.Field(&s.find, r.X+c.Px(8), r.Y+c.Px(2), c.Px(240))
+	s.tbl.SetFilter(s.find.Text)
+	s.tbl.Draw(c, ui.Rect{X: r.X, Y: r.Y + c.Px(36), W: r.W, H: r.H - c.Px(36)})
+}
+
 func (s *shell) about() {
 	d := &ui.Dialog{Title: "About", BodySize: ui.Size{W: 280, H: 60}}
 	d.Left = []ui.DialogButton{{Label: "Help", Keep: true}}
@@ -73,6 +124,9 @@ func (s *shell) about() {
 
 func (s *shell) Event(e ui.Event) bool {
 	if s.menu.Event(e) {
+		return true
+	}
+	if s.table && s.tbl.Event(e) {
 		return true
 	}
 	if e.Kind == ui.EventDropFile {

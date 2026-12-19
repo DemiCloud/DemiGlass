@@ -8,7 +8,7 @@ import (
 )
 
 // evdevToHID maps a Linux evdev key code (an X keycode minus 8) to the USB HID
-// usage the toolkit uses as a key code (SDL's scancodes).
+// usage the toolkit uses as a key code.
 var evdevToHID = func() (t [256]uint8) {
 	for i, c := range []uint8{ // 1 to 11: Esc, 1 to 0
 		41, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39} {

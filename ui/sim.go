@@ -69,7 +69,7 @@ func (s *Sim) Click(x, y int32) {
 	s.send(Event{Kind: EventMouseUp, X: x, Y: y, Button: 1})
 }
 
-// Key presses the key with SDL scancode sc; mods may hold "ctrl", "shift"
+// Key presses the key with USB HID scancode sc; mods may hold "ctrl", "shift"
 // or "alt".
 func (s *Sim) Key(sc int32, mods ...string) {
 	e := Event{Kind: EventKey, Key: sc}
