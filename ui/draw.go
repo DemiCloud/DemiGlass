@@ -51,10 +51,15 @@ func (a *App) faceOf(k faceKey) font.Face {
 		return f
 	}
 	f := regularFont
+	if a.fontRegular != nil {
+		f = a.fontRegular
+	}
 	switch {
 	case k.mono:
 		f = monoFont
-	case k.bold:
+	case k.bold && a.fontBold != nil:
+		f = a.fontBold
+	case k.bold && a.fontRegular == nil:
 		f = boldFont
 	}
 	face, err := opentype.NewFace(f, &opentype.FaceOptions{Size: float64(k.px), DPI: 72, Hinting: font.HintingFull})

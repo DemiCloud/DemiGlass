@@ -12,12 +12,12 @@ import (
 // the app decodes its [gui] table into this struct with its own parser.
 // Zero values keep the app's defaults.
 type Settings struct {
-	Theme   string            `toml:"theme"`   // "dark", "light" or "system"
-	Colors  map[string]string `toml:"colors"`  // [gui.colors]: theme colour key to "#rrggbb" or "#rrggbbaa"
-	Scale   float64           `toml:"scale"`   // extra UI scale on top of the display's; 0 is 1
-	Font    string            `toml:"font"`    // font family or file; empty is the built-in
-	Rounded *bool             `toml:"rounded"` // false squares every corner; nil or true keeps them rounded
-	Soft    *bool             `toml:"soft"`    // reserved: the painter is always software here, so it has no effect
+	Theme    string            `toml:"theme"`     // "dark", "light" or "system"
+	Colors   map[string]string `toml:"colors"`    // [gui.colors]: theme colour key to "#rrggbb" or "#rrggbbaa"
+	Scale    float64           `toml:"scale"`     // extra UI scale on top of the display's; 0 is 1
+	Font     string            `toml:"font"`      // path of a TTF/OTF file for regular text; empty is the built-in
+	FontBold string            `toml:"font_bold"` // path of the bold face; empty uses Font for bold too
+	Rounded  *bool             `toml:"rounded"`   // false squares every corner; nil or true keeps them rounded
 }
 
 // themeColors maps a [gui.colors] key to its Theme field.
