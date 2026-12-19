@@ -50,13 +50,14 @@ func (e *Expander) Draw(c *Canvas, x, y, w int32) int32 {
 		a.round(x, y, w, h, a.px(4), th.Highlight)
 	}
 	if e.focused {
-		t := max(a.px(1), 1)
-		for _, r := range []Rect{{x, y, w, t}, {x, y + h - t, w, t}, {x, y, t, h}, {x + w - t, y, t, h}} {
-			c.Fill(r, th.Accent)
-		}
+		a.focusFrame(e.rect, th.Accent)
 	}
-	gw := a.px(24)
-	disclose(c, Rect{x, y, gw, h}, e.Open, th.Muted)
+	gw := a.either(24, 2*cellW)
+	kind := glyphDiscloseShut
+	if e.Open {
+		kind = glyphDiscloseOpen
+	}
+	a.glyph(kind, Rect{x, y, gw, h}, th.Muted)
 	lh := c.LineHeight(13, true)
 	c.Text(c.Ellipsize(e.Title, w-gw-a.px(8), 13, true), x+gw, y+(h-lh)/2, 13, true, th.Text)
 	return h

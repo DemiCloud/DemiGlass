@@ -93,7 +93,7 @@ func (a *App) openItems(x, y int32, items []MenuItem, owner *MenuBar) {
 }
 
 func (a *App) itemsPopup(items []MenuItem) *popup {
-	p := &popup{w: a.px(200), current: -1, childOf: -1, items: make([]string, len(items)),
+	p := &popup{w: a.ux(a.metrics().PopupW), current: -1, childOf: -1, items: make([]string, len(items)),
 		off: map[int]bool{}, checked: map[int]bool{}, radio: map[int]bool{}, keep: map[int]bool{}, checkFn: map[int]func() bool{}, mn: true}
 	subs := make([]*popup, len(items))
 	for i, it := range items {
@@ -246,12 +246,13 @@ func (b *MenuBar) Draw(c *Canvas, r Rect) {
 	if a.popup != nil && a.popup.owner == b {
 		cur = a.popup.bar - 1
 	}
-	x := r.X + a.px(6)
+	mt := a.metrics()
+	x := r.X + a.ux(mt.BarPad)
 	lh := a.lineHeight(13, false)
 	under := b.altDown || cur >= 0
 	for i, m := range b.Menus {
 		label, _, at := mnemonic(m.Label)
-		lr := Rect{x, r.Y, a.textWidth(label, 13, false) + a.px(20), r.H}
+		lr := Rect{x, r.Y, a.textWidth(label, 13, false) + a.ux(2*mt.LabelPad), r.H}
 		b.rects = append(b.rects, lr)
 		x += lr.W
 		if cur >= 0 && i != cur && a.mx >= lr.X && a.mx < lr.X+lr.W && a.my >= lr.Y && a.my < lr.Y+lr.H {
@@ -260,13 +261,13 @@ func (b *MenuBar) Draw(c *Canvas, r Rect) {
 		}
 		switch {
 		case i == cur: // a tab the open menu hangs from; the popup covers its foot
-			t, rad, bw := b.tab(lr), a.px(4), max(a.px(1), 1)
+			t, rad, bw := b.tab(lr), a.deco(4), a.hair()
 			a.round(t.X, t.Y, t.W, t.H+rad, rad, a.theme.Line)
 			a.round(t.X+bw, t.Y+bw, t.W-2*bw, t.H+rad, rad, a.theme.Popup)
 		case cur < 0 && c.Hovered(lr):
-			a.round(lr.X+a.px(2), lr.Y+a.px(3), lr.W-a.px(4), lr.H-a.px(6), a.px(3), a.theme.Highlight)
+			a.highlight(lr.X+a.deco(2), lr.Y+a.deco(3), lr.W-a.deco(4), lr.H-a.deco(6), a.deco(3), a.theme.Highlight)
 		}
-		a.mnText(label, at, under, lr.X+a.px(10), lr.Y+(lr.H-lh)/2, a.theme.Text)
+		a.mnText(label, at, under, lr.X+a.ux(mt.LabelPad), lr.Y+(lr.H-lh)/2, a.theme.Text)
 		i := i
 		a.clipHit(lr.X, lr.Y, lr.W, lr.H, func(bool) { b.show(i) })
 	}
@@ -279,14 +280,14 @@ func (b *MenuBar) show(i int) {
 	}
 	lr := b.rects[i]
 	t := b.tab(lr)
-	b.a.openItems(t.X+max(b.a.px(1), 1), lr.Y+lr.H, b.Menus[i].Items, b) // its border lines up with the tab's
+	b.a.openItems(t.X+b.a.hair(), lr.Y+lr.H, b.Menus[i].Items, b) // its border lines up with the tab's
 	b.a.popup.bar, b.a.popup.tab = i+1, t
 }
 
 // tab is the part of label rect lr drawn joined to its open menu.
 func (b *MenuBar) tab(lr Rect) Rect {
-	m := b.a.px(2)
-	return Rect{lr.X + m, lr.Y + b.a.px(3), lr.W - 2*m, lr.H - b.a.px(3)}
+	m, top := b.a.deco(2), b.a.deco(3)
+	return Rect{lr.X + m, lr.Y + top, lr.W - 2*m, lr.H - top}
 }
 
 // step opens the menu d places after the one open.

@@ -691,9 +691,17 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 		}
 		c.Text(s, tx, r.Y+(t.hdrH-c.LineHeight(13, true))/2, 13, true, th.Muted)
 		if sorted {
-			t.arrow(c, x+cp.w-a.px(14), r.Y+t.hdrH/2, th.Muted)
+			kind := glyphSortUp
+			if t.sortDesc {
+				kind = glyphSortDown
+			}
+			ax := x + cp.w - a.px(14)
+			if a.cell { // in the room kept after the title
+				ax = x + cp.w - pad - resv/2
+			}
+			a.glyph(kind, Rect{ax, r.Y + t.hdrH/2, 0, 0}, th.Muted)
 		}
-		c.Fill(Rect{x + cp.w - 1, r.Y + a.uy(a.metrics().PadSmall), 1, t.hdrH - 2*a.uy(a.metrics().PadSmall)}, th.Line)
+		a.separator(Rect{x + cp.w - 1, r.Y + a.uy(a.metrics().PadSmall), 1, t.hdrH - 2*a.uy(a.metrics().PadSmall)}, true, th.Line)
 	}
 	if t.mode == tblHeader && t.moved {
 		var x int32
@@ -784,8 +792,8 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	if t.total > r.W {
 		w := a.uy(a.metrics().ScrollW)
 		tx, tw := t.hThumb()
-		c.Round(Rect{r.X, r.Y + r.H - w - a.uy(a.metrics().PadSmall)/2, r.W, w}, w/2, th.ScrollTrack)
-		c.Round(Rect{tx, r.Y + r.H - w - a.uy(a.metrics().PadSmall)/2, tw, w}, w/2, th.ScrollThumb)
+		by := r.Y + r.H - w - a.uy(a.metrics().PadSmall)/2
+		a.scrollbarTrack(Rect{r.X, by, r.W, w}, false, Rect{tx, by, tw, w})
 	}
 	c.PopClip()
 }

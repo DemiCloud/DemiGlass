@@ -13,9 +13,9 @@ type Progress struct {
 func (p *Progress) Draw(c *Canvas, x, y, w int32) int32 {
 	a := c.a
 	th := a.theme
-	h := a.px(8)
+	h := a.uy(a.metrics().ProgressH)
 	if p.Label != "" {
-		h = a.px(20)
+		h = a.uy(a.metrics().ProgressLH)
 	}
 	v := p.Value
 	if !(v > 0) { // also NaN
@@ -24,13 +24,8 @@ func (p *Progress) Draw(c *Canvas, x, y, w int32) int32 {
 	if v > 1 {
 		v = 1
 	}
-	a.outline(x, y, w, h, h/2, a.px(1), th.Line, th.Surface)
+	a.progress(Rect{x, y, w, h}, v, th.Surface, th.Accent)
 	fw := int32(v*float64(w) + .5)
-	if fw > 0 {
-		c.PushClip(Rect{x, y, fw, h})
-		c.Round(Rect{x, y, w, h}, h/2, th.Accent)
-		c.PopClip()
-	}
 	if p.Label != "" {
 		s := c.Ellipsize(p.Label, w-a.px(12), 12, false)
 		tx := x + (w-c.TextWidth(s, 12, false))/2

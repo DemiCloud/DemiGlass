@@ -106,17 +106,14 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 			c.Fill(tr, th.Background)
 			c.Fill(Rect{tr.X, tr.Y, 1, tr.H}, th.Line)
 			c.Fill(Rect{tr.X + tr.W - 1, tr.Y, 1, tr.H}, th.Line)
-			c.Fill(Rect{tr.X, tr.Y, tr.W, a.px(2)}, th.Accent)
-			if t.focused {
-				c.Fill(Rect{tr.X, tr.Y + tr.H - a.px(2), tr.W, a.px(2)}, th.Accent)
-			}
+			a.tabMark(tr, th.Accent, t.focused)
 			col = th.Text
 		case c.Hovered(tr):
 			c.Fill(Rect{tr.X, tr.Y, tr.W, tr.H - 1}, th.SurfaceHover)
 			col = th.Text
 		}
 		s = c.Ellipsize(s, tr.W-2*pad, 13, false)
-		c.Text(s, tr.X+pad, tr.Y+(h-c.LineHeight(13, false))/2+a.px(1), 13, false, col)
+		c.Text(s, tr.X+pad, tr.Y+(h-c.LineHeight(13, false))/2+a.deco(1), 13, false, col)
 	}
 	body := Rect{r.X, r.Y + h, r.W, r.H - h}
 	if p := t.page(); p != nil {

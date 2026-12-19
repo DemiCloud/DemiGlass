@@ -50,7 +50,8 @@ func (r *Radio) Draw(c *Canvas, x, y, w int32) int32 {
 		}
 		r.kbOn = on
 	}
-	s := a.px(18)
+	s := a.either(18, 3*cellW)
+	gap := a.ux(a.metrics().LabelPad)
 	for i, it := range r.Items {
 		ry := y + int32(i)*r.rowH
 		by := ry + (r.rowH-s)/2
@@ -64,20 +65,16 @@ func (r *Radio) Draw(c *Canvas, x, y, w int32) int32 {
 			border = th.Muted
 		}
 		// the focus ring goes round the chosen item, or the first if none
-		if r.kbOn && (on || (r.Selected < 0 && i == 0)) {
-			g := a.px(2)
-			a.round(x-g, by-g, s+2*g, s+2*g, (s+2*g)/2, th.Accent)
+		focus := r.kbOn && (on || (r.Selected < 0 && i == 0))
+		dot := th.Accent
+		if r.Disabled {
+			dot = th.Faint
 		}
-		a.outline(x, by, s, s, s/2, a.px(1.5), border, inside)
-		if on {
-			d := a.px(8)
-			dot := th.Accent
-			if r.Disabled {
-				dot = th.Faint
-			}
-			a.round(x+(s-d)/2, by+(s-d)/2, d, d, d/2, dot)
+		box := Rect{x, by, s, s}
+		if a.cell { // one row, on the row of the item
+			box = Rect{x, ry, s, r.rowH}
 		}
-		gap := a.px(10)
+		a.radioDot(box, on, border, inside, dot, focus)
 		label := c.Ellipsize(it, w-s-gap, 13, false)
 		c.Text(label, x+s+gap, ry+(r.rowH-c.LineHeight(13, false))/2, 13, false, tcol)
 	}

@@ -157,7 +157,7 @@ func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
 	case c.Hovered(s.rect):
 		border = th.Muted
 	}
-	a.outline(x, y, w, h, a.px(6), a.px(1), border, th.Field)
+	a.border(x, y, w, h, a.deco(6), a.hair(), border, th.Field, s.focused && !s.Disabled)
 
 	aw := s.arrowsW()
 	ax := x + w - aw

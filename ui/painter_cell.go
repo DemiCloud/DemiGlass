@@ -3,9 +3,10 @@ package ui
 // A cell-grid painter for terminals. Widgets keep drawing in pixels on a
 // virtual grid where one terminal cell is cellW x cellH virtual pixels; the
 // painter quantizes every call to cells. Fills set the background colour of
-// the cells whose centre they cover; fills too thin to cover a centre become
-// box-drawing lines; text is placed as runes at the nearest cell; images
-// degrade to a placeholder rune.
+// the cells whose centre they cover (a thinner fill draws nothing: widgets
+// draw lines, marks and glyphs through the shapePainter methods in
+// prim_cell.go); text is placed as runes at the nearest cell; images degrade
+// to a placeholder rune.
 
 import (
 	"image"
@@ -55,6 +56,7 @@ func (cellFace) Kern(r0, r1 rune) fixed.Int26_6 { return 0 }
 type cell struct {
 	r      rune
 	fg, bg color.NRGBA
+	attr   uint8 // attrBold, attrUnder, attrRev, attrDim
 }
 
 type cellImage struct {
@@ -134,28 +136,14 @@ func (p *cellPainter) fillRect(r Rect, c color.NRGBA) {
 	if c.A == 0 {
 		return
 	}
-	n := p.each(r, func(k *cell) {
+	p.each(r, func(k *cell) {
 		if c.A == 255 {
-			k.bg, k.r = c, 0
+			k.bg, k.r, k.attr = c, 0, 0
 			return
 		}
 		k.bg = blend(k.bg, c, c.A)
 		k.fg = blend(k.fg, c, c.A)
 	})
-	if n > 0 {
-		return
-	}
-	// Too thin to cover a cell centre: a line, drawn as a box character.
-	switch {
-	case r.H < cellH/2 && r.W >= cellW/2:
-		row := int(r.Y+r.H/2) / cellH
-		band := Rect{r.X, int32(row * cellH), r.W, cellH}
-		p.each(band, func(k *cell) { k.r, k.fg = '─', blend(k.bg, c, c.A) })
-	case r.W < cellW/2 && r.H >= cellH/2:
-		col := int(r.X+r.W/2) / cellW
-		band := Rect{int32(col * cellW), r.Y, cellW, r.H}
-		p.each(band, func(k *cell) { k.r, k.fg = '│', blend(k.bg, c, c.A) })
-	}
 }
 
 // text puts s at the cell nearest x, y.

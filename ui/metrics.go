@@ -27,6 +27,20 @@ type Metrics struct {
 	TabH        float64 // tab strip height
 	TabPad      float64 // padding either side of a tab's label
 	ArrowW      float64 // room for a sort arrow or drop arrow
+
+	ItemH      float64 // menu and dropdown item
+	SepH       float64 // menu separator
+	PopupPad   float64 // above the first and below the last item of a popup
+	MenuIndent float64 // left edge of a menu item's label, for the check column
+	MenuTail   float64 // right margin of a menu item's shortcut
+	PopupW     float64 // narrowest popup
+	MenuExtra  float64 // room a menu adds to its widest label and shortcut
+	BarPad     float64 // before the first menu bar label
+	LabelPad   float64 // either side of a menu bar label
+	ThumbW     float64 // slider thumb
+	ProgressH  float64 // progress bar
+	ProgressLH float64 // progress bar with a label
+	DropGap    float64 // room under a control Canvas.OpenPopup adds to the list's top
 }
 
 // PixelMetrics is the default size set for a window: logical pixels.
@@ -35,6 +49,8 @@ func PixelMetrics() Metrics {
 		ControlH: 32, RowH: 24, HeaderH: 26, ToolbarH: 44, StatusH: 28, MenuBarH: 28,
 		Pad: 8, Gap: 6, PadSmall: 4, ScrollW: 4, ScrollHit: 12, ScrollInset: 6,
 		ThumbMin: 24, CheckSize: 20, TabH: 30, TabPad: 14, ArrowW: 12,
+		ItemH: 30, SepH: 9, PopupPad: 4, MenuIndent: 28, MenuTail: 14, PopupW: 200, MenuExtra: 72,
+		BarPad: 6, LabelPad: 10, ThumbW: 16, ProgressH: 8, ProgressLH: 20, DropGap: 4,
 	}
 }
 
@@ -56,6 +72,8 @@ func CellMetrics() Metrics {
 		ControlH: 1, RowH: 1, HeaderH: 1, ToolbarH: 1, StatusH: 1, MenuBarH: 1,
 		Pad: 1, Gap: 1, PadSmall: 0, ScrollW: 1, ScrollHit: 1, ScrollInset: 1,
 		ThumbMin: 1, CheckSize: 3, TabH: 1, TabPad: 1, ArrowW: 1,
+		ItemH: 1, SepH: 1, PopupPad: 0, MenuIndent: 3, MenuTail: 1, PopupW: 20, MenuExtra: 8,
+		BarPad: 0, LabelPad: 1, ThumbW: 1, ProgressH: 1, ProgressLH: 1, DropGap: 0,
 	}
 }
 
@@ -97,6 +115,19 @@ func (a *App) metrics() Metrics {
 	fill(&m.TabH, def.TabH)
 	fill(&m.TabPad, def.TabPad)
 	fill(&m.ArrowW, def.ArrowW)
+	fill(&m.ItemH, def.ItemH)
+	fill(&m.SepH, def.SepH)
+	fill(&m.PopupPad, def.PopupPad)
+	fill(&m.MenuIndent, def.MenuIndent)
+	fill(&m.MenuTail, def.MenuTail)
+	fill(&m.PopupW, def.PopupW)
+	fill(&m.MenuExtra, def.MenuExtra)
+	fill(&m.BarPad, def.BarPad)
+	fill(&m.LabelPad, def.LabelPad)
+	fill(&m.ThumbW, def.ThumbW)
+	fill(&m.ProgressH, def.ProgressH)
+	fill(&m.ProgressLH, def.ProgressLH)
+	fill(&m.DropGap, def.DropGap)
 	return m
 }
 
@@ -114,6 +145,34 @@ func (a *App) ux(v float64) int32 {
 func (a *App) uy(v float64) int32 {
 	if a.cell {
 		return int32(math.Round(v * cellH))
+	}
+	return a.px(v)
+}
+
+// deco is a pixel-only decoration size (a corner radius, a border, a shadow,
+// an inset around a highlight): v logical pixels in a window, nothing in a
+// terminal, where a cell is the smallest thing there is.
+func (a *App) deco(v float64) int32 {
+	if a.cell {
+		return 0
+	}
+	return a.px(v)
+}
+
+// hair is the width of a one-pixel line: none in a terminal.
+func (a *App) hair() int32 {
+	if a.cell {
+		return 0
+	}
+	const one = 1.0
+	return max(a.px(one), 1)
+}
+
+// either is v logical pixels in a window, or cellPx device pixels in a
+// terminal, for the odd offset that has no metric of its own.
+func (a *App) either(v float64, cellPx int32) int32 {
+	if a.cell {
+		return cellPx
 	}
 	return a.px(v)
 }

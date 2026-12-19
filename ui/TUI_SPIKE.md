@@ -38,13 +38,18 @@ keyboard and wheel scrolling, field typing.
 
 - FIXED (phase 1): row heights. Cell mode uses Metrics: list and table rows
   are one cell, the scrollbar is one cell wide, controls are one row.
-- 1px borders and focus rings vanish: `outline` is two nested fills that
-  quantize to the same cells. Field and list borders and the focus ring are
-  invisible, so keyboard focus is not visible at all.
-- Fill-drawn glyphs vanish: sort arrow, scrollbar thumb (12px strip is 1.5
-  cells; 4px bar), probably slider thumb and checkbox box.
-- Tabs and Progress render only partly (see gallery test log): the tab strip
-  becomes line-drawing runes, the progress bar is just a coloured background.
+- FIXED (phase 2): stray `-`/`─` runes over menu items, menu rows two cells
+  tall, invisible borders/focus, vanishing sort arrow/scrollbar thumb/check
+  box/slider thumb, tabs, tree arrows, radio dots, expander bar, datepicker
+  row spacing, window-control glyphs. Widgets now draw through semantic
+  primitives (`draw_prim.go`); only `cellPainter` implements `shapePainter`.
+  Focus in cell mode: a 40% accent tint of the control background (content
+  runes untouched); check, radio and slider thumb use reverse video; carets,
+  underlines and the selected-tab mark are cell attributes. Brackets appear
+  only in the `[x]`/`(•)` boxes themselves.
+- Still open: switch, link underline, group, scrollview, splitter, modal,
+  toast, statusbar and the app tooltip still use px literals (see the
+  allowlist in `metrics_test.go`).
 - Padding (`px(8)`, `toolbarH` 44, `statusH` 28, `ControlH` 32) is not cell
   aligned, so spacing is uneven.
 - Font sizes collapse to one 16px line height.

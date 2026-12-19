@@ -136,7 +136,8 @@ func (c *Canvas) OpenMenu(x, y int32, items []string, pick func(i int)) {
 
 // OpenPopup opens a dropdown list under a button at x, y, w wide.
 func (c *Canvas) OpenPopup(x, y, w int32, items []string, current int, pick func(i int)) {
-	c.a.openPopup(x, y, w, items, current, pick)
+	m := c.a.metrics()
+	c.a.openPopup(x, y+c.a.uy(m.ControlH+m.DropGap), w, items, current, pick) // y is a control's top: the list goes under it
 }
 
 // Say shows msg in the status bar; an error stays until replaced.
@@ -150,6 +151,9 @@ func (c *Canvas) Toast(text string) { c.a.Toast(text) }
 // the x where they start: HitTest should not answer HitDrag from there on.
 func (c *Canvas) CaptionButtons(r Rect) int32 {
 	a, t := c.a, &c.a.theme
+	if a.cell { // the terminal has its own title bar and controls
+		return r.X + r.W
+	}
 	bw, g, s := a.px(46), a.px(10), max(a.px(1), 1)
 	x0 := r.X + r.W - 3*bw
 	for i := range 3 {

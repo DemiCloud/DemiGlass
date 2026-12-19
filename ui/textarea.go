@@ -279,15 +279,15 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 	if t.Disabled {
 		focused, tcol = false, a.theme.Faint
 	}
-	a.round(x, y, w, h, a.px(6), a.theme.Background)
+	a.round(x, y, w, h, a.deco(6), a.theme.Background)
 	if focused {
-		a.outline(x, y, w, h, a.px(6), a.px(1), a.theme.Accent, a.theme.Background)
+		a.border(x, y, w, h, a.deco(6), a.hair(), a.theme.Accent, a.theme.Background, true)
 	}
-	pad := a.px(10)
-	lh := a.lineHeight(12, false) + a.px(3)
+	pad := a.either(10, 0) // a terminal has no room for padding
+	lh := a.lineHeight(12, false) + a.deco(3)
 	cw := a.monoWidth()
 	rows := max(1, int((h-2*pad)/lh))
-	cols := max(10, int((w-2*pad-a.px(36))/cw))
+	cols := max(10, int((w-2*pad-a.either(36, 4*cellW))/cw))
 	t.grows = int32(rows)
 	if a.dragArea == t {
 		// A drag held above or below the box keeps scrolling and selecting.
@@ -324,14 +324,14 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 		}
 	}
 	t.top = max(0, min(t.top, len(t.lines)-1))
-	gutter := a.px(36) // line numbers
+	gutter := a.either(36, 4*cellW) // line numbers
 	tx := x + pad + gutter
 	t.gx, t.gy, t.glh, t.gcw, t.gtx = x, y+pad, lh, cw, tx
 	a.pushClip(x, y, w, h)
 	ly := y + pad
 	for i := t.top; i < len(t.lines) && i < t.top+rows; i++ {
 		n := itoa(i + 1)
-		a.monoText(n, tx-a.px(10)-cw*int32(len(n)), ly, a.theme.Faint)
+		a.monoText(n, tx-a.either(10, cellW)-cw*int32(len(n)), ly, a.theme.Faint)
 		r := []rune(t.lines[i])
 		if lo, hi := t.bounds(pos{t.row, t.col}); focused && lo != hi && i >= lo.row && i <= hi.row {
 			c0, c1 := 0, len(r)+1 // the line break is selected too
@@ -347,13 +347,13 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 			a.monoText(string(r[t.left:]), tx, ly, tcol)
 		}
 		if focused && i == t.row && !t.ReadOnly {
-			a.fill(tx+cw*int32(ccol-t.left), ly, a.px(1), lh-a.px(2), a.theme.Accent)
+			a.caret(Rect{tx + cw*int32(ccol-t.left), ly, a.hair(), lh - a.deco(2)}, a.theme.Accent)
 		}
 		ly += lh
 	}
 	a.popClip()
-	t.by, t.bh = y+a.px(4), h-a.px(8)
-	a.scrollbar(x+w-a.px(8), t.by, t.bh, t.top, rows, len(t.lines))
+	t.by, t.bh = y+a.deco(4), h-a.deco(8)
+	a.scrollbar(x+w-a.either(8, cellW), t.by, t.bh, t.top, rows, len(t.lines))
 	if t.Disabled {
 		return
 	}

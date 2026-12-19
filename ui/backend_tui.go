@@ -176,6 +176,18 @@ func (b *tuiBackend) present() {
 			st := tcell.StyleDefault.
 				Foreground(tcell.NewRGBColor(int32(k.fg.R), int32(k.fg.G), int32(k.fg.B))).
 				Background(tcell.NewRGBColor(int32(k.bg.R), int32(k.bg.G), int32(k.bg.B)))
+			if k.attr&attrBold != 0 {
+				st = st.Bold(true)
+			}
+			if k.attr&attrUnder != 0 {
+				st = st.Underline(true)
+			}
+			if k.attr&attrRev != 0 {
+				st = st.Reverse(true)
+			}
+			if k.attr&attrDim != 0 {
+				st = st.Dim(true)
+			}
 			s := " "
 			if k.r != 0 {
 				s = string(k.r)
