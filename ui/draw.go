@@ -101,6 +101,9 @@ func (a *App) drawText(k textKey, x, y int32, c RGBA) int32 {
 	}
 	t.used = a.frame
 	t.mod = color.NRGBA(c)
+	if a.rec {
+		a.seen = append(a.seen, Seen{k.s, Rect{X: x, Y: y, W: t.w, H: t.h}})
+	}
 	a.pnt.draw(t.img, nil, Rect{X: x, Y: y, W: t.w, H: t.h}, t.mod, t.smooth)
 	return t.w
 }

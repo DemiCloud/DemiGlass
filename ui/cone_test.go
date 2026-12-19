@@ -3,8 +3,6 @@ package ui
 import (
 	"testing"
 	"time"
-
-	"golang.org/x/image/font"
 )
 
 func TestAim(t *testing.T) {
@@ -37,17 +35,13 @@ func TestAim(t *testing.T) {
 }
 
 func TestConeDiagonal(t *testing.T) {
-	a := New(Config{})
-	sp := newSoftPainter()
-	sp.resize(640, 400)
-	a.pnt, a.w, a.h, a.scale = sp, 640, 400, 1
-	a.AddPage("p", nullView{})
-	a.faces, a.texts = map[faceKey]font.Face{}, map[textKey]*texture{}
+	s := NewSim(Config{}, 640, 400)
+	a := s.App()
 	items := []MenuItem{{Label: "Grid"},
 		{Label: "Theme", Sub: []MenuItem{{Label: "System"}, {Label: "Dark"}, {Label: "Light"}}},
 		{Label: "More", Sub: []MenuItem{{Label: "Nothing"}, {Label: "Hello"}}}}
 	a.openItems(50, 60, items, nil)
-	frame := func(x, y int32) { a.mx, a.my = x, y; a.render() }
+	frame := s.Move
 	frame(1, 1)
 	r := a.popup.drawR
 	t.Logf("root %+v", r)
@@ -80,16 +74,12 @@ func TestConeFuzz(t *testing.T) {
 	for _, steps := range []int32{2, 4, 8, 30, 80} {
 		for sx := int32(60); sx < 248; sx += 20 {
 			for _, ti := range []int32{0, 1, 2} {
-				a := New(Config{})
-				sp := newSoftPainter()
-				sp.resize(640, 400)
-				a.pnt, a.w, a.h, a.scale = sp, 640, 400, 1
-				a.AddPage("p", nullView{})
-				a.faces, a.texts = map[faceKey]font.Face{}, map[textKey]*texture{}
+				s := NewSim(Config{}, 640, 400)
+				a := s.App()
 				a.openItems(50, 60, []MenuItem{{Label: "Grid"},
 					{Label: "Theme", Sub: []MenuItem{{Label: "System"}, {Label: "Dark"}, {Label: "Light"}}},
 					{Label: "More", Sub: []MenuItem{{Label: "Nothing"}, {Label: "Hello"}}}}, nil)
-				frame := func(x, y int32) { a.mx, a.my = x, y; a.render() }
+				frame := s.Move
 				frame(1, 1)
 				ty := int32(109)
 				for k := 0; k < 3; k++ {
@@ -117,16 +107,12 @@ func TestConeFuzz(t *testing.T) {
 // Moving straight down to another row must switch at once.
 func TestConeDeliberateSwitch(t *testing.T) {
 	for _, x := range []int32{80, 160, 200, 235} {
-		a := New(Config{})
-		sp := newSoftPainter()
-		sp.resize(640, 400)
-		a.pnt, a.w, a.h, a.scale = sp, 640, 400, 1
-		a.AddPage("p", nullView{})
-		a.faces, a.texts = map[faceKey]font.Face{}, map[textKey]*texture{}
+		s := NewSim(Config{}, 640, 400)
+		a := s.App()
 		a.openItems(50, 60, []MenuItem{{Label: "Grid"},
 			{Label: "Theme", Sub: []MenuItem{{Label: "System"}}},
 			{Label: "More", Sub: []MenuItem{{Label: "Nothing"}}}}, nil)
-		frame := func(x, y int32) { a.mx, a.my = x, y; a.render() }
+		frame := s.Move
 		frame(1, 1)
 		for k := 0; k < 3; k++ {
 			frame(x, 109)
@@ -139,8 +125,3 @@ func TestConeDeliberateSwitch(t *testing.T) {
 		}
 	}
 }
-
-type nullView struct{}
-
-func (nullView) Draw(*Canvas, Rect) {}
-func (nullView) Event(Event) bool   { return false }
