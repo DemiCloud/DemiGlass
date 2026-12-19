@@ -2,7 +2,9 @@ package ui
 
 import (
 	"reflect"
+	"strconv"
 	"testing"
+	"time"
 )
 
 type tblView struct{ t *Table }
@@ -219,5 +221,124 @@ func TestTableResizeCursor(t *testing.T) {
 	s.Move(99, 100) // the same x, in the rows
 	if s.App().cursor != CursorArrow {
 		t.Fatal("resize cursor over a row")
+	}
+}
+
+func TestTableLabelStaysPut(t *testing.T) {
+	s, _ := newTblSim(t)
+	before, _ := s.Find("Size")
+	s.Click(150, 13) // sort by Size
+	after, _ := s.Find("Size")
+	if before.Rect.X != after.Rect.X {
+		t.Fatalf("label moved %d -> %d", before.Rect.X, after.Rect.X)
+	}
+}
+
+func TestTableSelectionFollowsKey(t *testing.T) {
+	data := []string{"a", "b", "c", "d"}
+	tb := &Table{
+		Columns: []Column{{Title: "N"}},
+		Len:     func() int { return len(data) },
+		Cell:    func(r, c int) string { return data[r] },
+		Key:     func(r int) string { return data[r] },
+	}
+	NewSim(Config{Root: tblView{tb}}, 300, 300)
+	tb.Select(2)                        // "c"
+	data = []string{"x", "a", "c", "d"} // a row inserted before it
+	tb.Refresh()
+	if got := tb.Selected(); !reflect.DeepEqual(got, []int{2}) || data[got[0]] != "c" {
+		t.Fatalf("selected %v", got)
+	}
+	data = []string{"d", "c", "x"} // reordered, shorter
+	tb.Refresh()
+	if got := tb.Selected(); !reflect.DeepEqual(got, []int{1}) {
+		t.Fatalf("after reorder %v", got)
+	}
+	data = []string{"d", "x"} // selected row gone
+	tb.Refresh()
+	if len(tb.Selected()) != 0 || tb.Cursor() != -1 {
+		t.Fatalf("gone: %v cur %d", tb.Selected(), tb.Cursor())
+	}
+}
+
+func TestTableAutosizeAndLayout(t *testing.T) {
+	_, tb := newTblSim(t)
+	tb.Columns[2].Width = 300
+	l := tb.Layout()
+	tb.Columns[0].Width, tb.Columns[1].Hidden = 55, true
+	tb.SortBy(1, true)
+	tb.SetLayout(l)
+	if tb.Layout() != l {
+		t.Fatalf("layout did not round-trip:\n%s\n%s", l, tb.Layout())
+	}
+	tb.SetLayout("not json") // ignored
+	if tb.Layout() != l {
+		t.Fatal("bad layout changed the table")
+	}
+	tb.autosize(0)
+	if w := tb.Columns[0].Width; w < 24 || w >= 100 {
+		t.Fatalf("autosize width %d", w)
+	}
+}
+
+func TestTableKeys(t *testing.T) {
+	data := make([]string, 100)
+	for i := range data {
+		data[i] = "r"
+	}
+	tb := &Table{Columns: []Column{{Title: "N"}}, Len: func() int { return len(data) }, Cell: func(r, c int) string { return data[r] }}
+	s := NewSim(Config{Root: tblView{tb}}, 300, 300)
+	s.Click(50, 40) // focus the table
+	s.Key(scEnd)
+	if tb.Cursor() != 99 {
+		t.Fatalf("End %d", tb.Cursor())
+	}
+	s.Key(scPageUp)
+	c := tb.Cursor()
+	if c >= 99 || c < 80 {
+		t.Fatalf("PageUp %d", c)
+	}
+	s.Key(scHome)
+	if tb.Cursor() != 0 {
+		t.Fatalf("Home %d", tb.Cursor())
+	}
+	s.Key(scPageDown)
+	if tb.Cursor() <= 0 {
+		t.Fatal("PageDown did not move")
+	}
+	from := tb.Cursor() // the anchor
+	s.Key(scEnd, "shift")
+	if got := len(tb.Selected()); got != 100-from {
+		t.Fatalf("Shift+End selected %d", got)
+	}
+	s.Key(scHome, "ctrl")
+	if tb.Cursor() != 0 {
+		t.Fatalf("Ctrl+Home %d", tb.Cursor())
+	}
+}
+
+func TestTableLarge(t *testing.T) {
+	const n = 50000
+	tb := &Table{
+		Columns: []Column{{Title: "Name"}, {Title: "N"}},
+		Len:     func() int { return n },
+		Cell: func(r, c int) string {
+			if c == 0 {
+				return "proc" + strconv.Itoa((r*7919)%n)
+			}
+			return strconv.Itoa(r)
+		},
+	}
+	s := NewSim(Config{Root: tblView{tb}}, 600, 400)
+	t0 := time.Now()
+	tb.SortBy(0, false)
+	tb.SortBy(1, true)
+	tb.SetFilter("proc4")
+	tb.SetFilter("")
+	s.Key(scEnd)
+	if d := time.Since(t0); d > 3*time.Second {
+		t.Fatalf("50k rows: sort, sort, filter, filter, End took %v", d)
+	} else {
+		t.Logf("50k rows: %v", d)
 	}
 }
