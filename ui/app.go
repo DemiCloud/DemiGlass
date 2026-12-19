@@ -19,6 +19,7 @@ type App struct {
 	theme                 Theme
 	fontRegular, fontBold *opentype.Font // Settings.Font and FontBold; nil is the built-in
 	square                bool           // Settings.Rounded is false: corners are square
+	skew                  time.Duration  // Sim.Advance: time added to now()
 
 	follow            bool // FollowSystem is on
 	sysDark, sysLight Theme
@@ -78,7 +79,7 @@ type App struct {
 }
 
 func (a *App) say(msg string, isErr bool) {
-	a.message, a.msgErr, a.msgAt, a.dirty = msg, isErr, time.Now(), true
+	a.message, a.msgErr, a.msgAt, a.dirty = msg, isErr, a.now(), true
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
@@ -108,3 +109,6 @@ type tabStop struct {
 	fn  func()
 	fld *Field
 }
+
+// now is the time the UI sees; Sim.Advance moves it forward.
+func (a *App) now() time.Time { return time.Now().Add(a.skew) }

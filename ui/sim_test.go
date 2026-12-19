@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // A menu with a submenu, driven by what it shows.
 func TestSimMenu(t *testing.T) {
@@ -38,5 +41,15 @@ func TestSimPNG(t *testing.T) {
 	s := NewSim(Config{}, 200, 100)
 	if err := s.PNG(t.TempDir() + "/f.png"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSimAdvance(t *testing.T) {
+	s := NewSim(Config{}, 100, 100)
+	a := s.App()
+	t0 := a.now()
+	s.Advance(time.Hour)
+	if d := a.now().Sub(t0); d < time.Hour || d > time.Hour+time.Minute {
+		t.Fatalf("now moved %v, want about 1h", d)
 	}
 }
