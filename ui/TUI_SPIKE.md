@@ -47,9 +47,32 @@ keyboard and wheel scrolling, field typing.
   runes untouched); check, radio and slider thumb use reverse video; carets,
   underlines and the selected-tab mark are cell attributes. Brackets appear
   only in the `[x]`/`(•)` boxes themselves.
-- Still open: switch, link underline, group, scrollview, splitter, modal,
-  toast, statusbar and the app tooltip still use px literals (see the
-  allowlist in `metrics_test.go`).
+- FIXED (phase 3, driven on the real `examples/shell` via `CellSim`; tests in
+  `examples/shell/tui_test.go` and `tui_controls_test.go`):
+  - Table: blank rows and missing headers. Root cause was half-cell offsets
+    (shell uses `c.Px(36)` and `Inset(8px)`): text rounded a tie up, fills
+    round it down (a fill covers the cells whose centre it covers), so odd-row
+    stripes erased the row above and header text fell outside its clip. Rule
+    now: `nearestCell` and `midCell` round ties down, matching fills. Also
+    fixed the invisible sort arrow, expander hit zone and similar one-row
+    drifts. Sort arrow, last-column alignment (+-1 for the arrow slot) and the
+    scrollbar thumb are asserted.
+  - Large containers (list, tree, table, text area) show focus on the selected
+    row or caret only: `App.panel` (no tint) plus `App.rowFocus`. ScrollView
+    has no cell focus mark (its 1px frame draws nothing); left as is.
+  - Spin: up and down arrows sit side by side (`▴▾`); `upHit` keeps clicks
+    working in both modes.
+  - Switch: Metrics `SwitchW` and a `toggle` primitive, `[ ●]` on, `[● ]`
+    off, reverse video on keyboard focus. Pixel output unchanged.
+  - GroupBox frame (`groupFrame`, box-drawing lines), Splitter divider
+    (`divider`), Link underline and ScrollView/StatusBar insets now go through
+    primitives or `either`, so cell mode gets cell-sized values.
+- Still open: modal, toast, the app tooltip and the table/widgets px
+  literals (see the allowlist in `metrics_test.go`). The lint now also counts
+  `deco(n)`, `either(n, ..)` and `hair()`, so its total (224) is higher than
+  the old px-only figure (149): the extra were hidden, not new. Migrated files
+  swap `px` for `either` where the value only needs a cell-sized twin; the
+  count falls only when a value becomes a Metrics field or a primitive.
 - Padding (`px(8)`, `toolbarH` 44, `statusH` 28, `ControlH` 32) is not cell
   aligned, so spacing is uneven.
 - Font sizes collapse to one 16px line height.

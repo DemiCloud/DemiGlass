@@ -63,7 +63,7 @@ func (s *ScrollView) Draw(c *Canvas, r Rect) Rect {
 	c.PushClip(r)
 	w := r.W
 	if s.ContentH > r.H {
-		w = max(w-a.px(10), 0)
+		w = max(w-a.either(10, cellW), 0)
 	}
 	return Rect{r.X, r.Y - s.Top, w, s.ContentH}
 }
@@ -72,7 +72,7 @@ func (s *ScrollView) Draw(c *Canvas, r Rect) Rect {
 func (s *ScrollView) End(c *Canvas) {
 	a := c.a
 	r := s.rect
-	c.Scrollbar(r.X+r.W-a.px(6), r.Y, r.H, int(s.Top), int(r.H), int(s.ContentH))
+	c.Scrollbar(r.X+r.W-a.either(6, cellW), r.Y, r.H, int(s.Top), int(r.H), int(s.ContentH))
 	c.PopClip()
 	if s.focused {
 		b := max(a.px(1), 1)
@@ -97,13 +97,13 @@ func (s *ScrollView) Event(e Event) bool {
 	if a == nil {
 		return false
 	}
-	line, page := a.px(40), max(s.rect.H*9/10, 1)
+	line, page := a.either(40, 3*cellH), max(s.rect.H*9/10, 1)
 	switch e.Kind {
 	case EventWheel:
 		if a.popup != nil || !s.Visible(e.X, e.Y) || e.Wheel == 0 || s.maxTop() == 0 {
 			return false
 		}
-		s.scrollBy(-e.Wheel * a.px(48))
+		s.scrollBy(-e.Wheel * a.either(48, 3*cellH))
 		return true
 	case EventKey:
 		if !s.focused || a.popup != nil {
