@@ -36,9 +36,8 @@ keyboard and wheel scrolling, field typing.
 
 ## What looks wrong
 
-- Row heights: list rows 32px and table rows 24px are not multiples of 16, so
-  rows are separated by blank lines and table rows land unevenly (carol is
-  detached from Bob).
+- FIXED (phase 1): row heights. Cell mode uses Metrics: list and table rows
+  are one cell, the scrollbar is one cell wide, controls are one row.
 - 1px borders and focus rings vanish: `outline` is two nested fills that
   quantize to the same cells. Field and list borders and the focus ring are
   invisible, so keyboard focus is not visible at all.
@@ -50,10 +49,11 @@ keyboard and wheel scrolling, field typing.
   aligned, so spacing is uneven.
 - Font sizes collapse to one 16px line height.
 - Terminals send no key-up, so Alt-release menu activation cannot work.
-- Typing "hi!" into a Field yields "hi": the shifted symbol is lost somewhere
-  (not chased).
-- Focus is learned at draw time (`a.stop`, `l.focused`), so input batched in
-  the same frame as a Tab is ignored. Tests need short sleeps.
+- FIXED (phase 1): typing "hi!" into a Field. The text was always correct;
+  the 1px caret fill was painted as a box-drawing rune over the last
+  character because the Field text origin was not cell aligned.
+- FIXED (phase 1): input batched after a Tab was ignored. Focus is now an
+  identity (`App.focusKey`) and a Tab redraws, so tests need no sleeps.
 
 ## State extraction candidates
 
