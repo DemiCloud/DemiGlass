@@ -149,6 +149,10 @@ func (p *popup) step(from, d int) int {
 // popupKey handles a key while a menu is open: Up, Down, Left, Right,
 // Enter, Esc and F10, and a letter, as a hotkey (with alt, one of the bar).
 func (a *App) popupKey(sc int32, alt bool) {
+	if a.popup.cal != nil {
+		a.popup.cal.key(a, sc)
+		return
+	}
 	var par *popup
 	p := a.popup
 	for p.child != nil {

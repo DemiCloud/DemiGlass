@@ -501,6 +501,7 @@ type popup struct {
 	moved   time.Time           // when the pointer last moved
 	holdAt  time.Time           // when a row switch was first put off for a heading pointer
 	mn      bool                // labels have "&" hotkey markers
+	cal     *calendar           // a DatePicker's calendar, drawn and keyed in place of the list
 }
 
 // openPopup opens a dropdown under a button at x, y.
@@ -531,7 +532,11 @@ func (a *App) drawPopup() {
 	}
 	a.layer = layerPopup
 	a.onClick(0, 0, a.w, a.h, func(bool) { a.popup = nil }) // outside closes
-	a.drawPopupLevel(a.popup)
+	if a.popup.cal != nil {
+		a.popup.cal.draw(a)
+	} else {
+		a.drawPopupLevel(a.popup)
+	}
 	a.layer = layerPage
 }
 

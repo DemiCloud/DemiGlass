@@ -400,6 +400,9 @@ func (a *App) Run() error {
 		if a.message != "" && !a.msgErr && a.now().Sub(a.msgAt) > 6*time.Second {
 			a.message, a.dirty = "", true
 		}
+		if a.expireToasts() {
+			a.dirty = true
+		}
 		if a.dirty {
 			a.draw()
 		}
@@ -674,5 +677,6 @@ func (a *App) render() {
 	a.layer = layerPage
 
 	a.drawPopup()
+	a.drawToasts()
 	a.drawTooltip()
 }

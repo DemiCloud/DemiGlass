@@ -1,0 +1,77 @@
+package ui
+
+import "time"
+
+const (
+	toastFor = 3 * time.Second // how long a toast stays
+	toastMax = 3               // most shown at once; a newer one pushes out the oldest
+)
+
+type toast struct {
+	text string
+	at   time.Time
+}
+
+// Toast shows text in a small box at the bottom right of the window, above
+// the status bar, for about three seconds. Up to three stack, newest at the
+// bottom. Call it on the UI goroutine (see Post).
+func (a *App) Toast(text string) {
+	a.toasts = append(a.toasts, toast{text, a.now()})
+	if len(a.toasts) > toastMax {
+		a.toasts = a.toasts[len(a.toasts)-toastMax:]
+	}
+	a.dirty = true
+}
+
+// expireToasts drops the toasts that have run their time and reports whether
+// any went.
+func (a *App) expireToasts() bool {
+	now, n := a.now(), 0
+	for _, t := range a.toasts {
+		if now.Sub(t.at) < toastFor {
+			a.toasts[n] = t
+			n++
+		}
+	}
+	gone := n != len(a.toasts)
+	a.toasts = a.toasts[:n]
+	return gone
+}
+
+// drawToasts draws the live toasts over everything but the tooltip.
+func (a *App) drawToasts() {
+	a.expireToasts()
+	if len(a.toasts) == 0 {
+		return
+	}
+	th := a.theme
+	pad, gap := a.px(12), a.px(8)
+	rad, b := a.px(6), max(a.px(1), 1)
+	lh := a.lineHeight(13, false)
+	maxW := min(a.px(320), a.w-2*a.px(12))
+	y := a.h - a.px(statusH) - a.px(12)
+	sh := th.Shadow
+	if sh.A == 0 {
+		sh = RGBA{0, 0, 0, 20}
+	}
+	for i := len(a.toasts) - 1; i >= 0; i-- { // newest at the bottom
+		lines := a.wrap(a.toasts[i].text, maxW-2*pad, 13)
+		w := int32(0)
+		for _, l := range lines {
+			w = max(w, a.textWidth(l, 13, false))
+		}
+		w += 2 * pad
+		h := int32(len(lines))*lh + 2*a.px(8)
+		x, top := a.w-a.px(12)-w, y-h
+		for k := int32(1); k <= 3; k++ {
+			s := a.px(float64(k))
+			a.round(x-s, top-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
+		}
+		a.round(x-b, top-b, w+2*b, h+2*b, rad, th.Line)
+		a.round(x, top, w, h, rad, th.Popup)
+		for j, l := range lines {
+			a.text(l, x+pad, top+a.px(8)+int32(j)*lh, 13, false, th.Text)
+		}
+		y = top - gap
+	}
+}
