@@ -67,3 +67,29 @@ func TestCheckedFnIsLive(t *testing.T) {
 		t.Error("CheckedFn change not seen")
 	}
 }
+
+func TestMenuKeepOpen(t *testing.T) {
+	n := 0
+	root := &menuHost{items: []MenuItem{
+		{Label: "Closes", Radio: true, Do: func() { n++ }},
+		{Label: "Stays", Radio: true, KeepOpen: true, Do: func() { n += 10 }},
+	}}
+	s := NewSim(Config{Root: root}, 400, 300)
+	root.open = func() { s.App().openItems(20, 20, root.items, nil) }
+	root.open()
+	s.Frame()
+	if err := s.ClickText("Stays"); err != nil || s.App().popup == nil || n != 10 {
+		t.Fatalf("KeepOpen item: err %v, open %v, n %d", err, s.App().popup != nil, n)
+	}
+	if err := s.ClickText("Closes"); err != nil || s.App().popup != nil || n != 11 {
+		t.Fatalf("plain radio item: err %v, open %v, n %d", err, s.App().popup != nil, n)
+	}
+}
+
+type menuHost struct {
+	items []MenuItem
+	open  func()
+}
+
+func (h *menuHost) Draw(c *Canvas, r Rect) {}
+func (h *menuHost) Event(e Event) bool     { return false }

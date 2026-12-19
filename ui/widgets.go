@@ -472,6 +472,7 @@ type popup struct {
 	checked map[int]bool        // items with a check mark
 	checkFn map[int]func() bool // live check state, over checked
 	radio   map[int]bool        // checked items that show a dot instead
+	keep    map[int]bool        // items that leave the menu open when chosen
 	owner   *MenuBar            // the menu bar it belongs to, if any
 	tab     Rect                // a menu bar menu's label, drawn joined to the popup
 	kb      int                 // the item the keyboard is on + 1; 0 for none

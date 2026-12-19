@@ -51,9 +51,9 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 			{Label: "&Grid", Checked: s.grid, Do: func() { s.grid = !s.grid }},
 			{Separator: true},
 			{Label: "&Theme", Sub: []ui.MenuItem{
-				{Label: "&System", Radio: true, CheckedFn: s.app.Following, Do: func() { s.app.FollowSystem(ui.DarkTheme(), ui.LightTheme()) }},
-				{Label: "&Dark", Radio: true, CheckedFn: func() bool { return !s.app.Following() && s.app.Dark() }, Do: func() { s.app.SetTheme(ui.DarkTheme()) }},
-				{Label: "&Light", Radio: true, CheckedFn: func() bool { return !s.app.Following() && !s.app.Dark() }, Do: func() { s.app.SetTheme(ui.LightTheme()) }},
+				{Label: "&System", Radio: true, KeepOpen: true, CheckedFn: s.app.Following, Do: func() { s.app.FollowSystem(ui.DarkTheme(), ui.LightTheme()) }},
+				{Label: "&Dark", Radio: true, KeepOpen: true, CheckedFn: func() bool { return !s.app.Following() && s.app.Dark() }, Do: func() { s.app.SetTheme(ui.DarkTheme()) }},
+				{Label: "&Light", Radio: true, KeepOpen: true, CheckedFn: func() bool { return !s.app.Following() && !s.app.Dark() }, Do: func() { s.app.SetTheme(ui.LightTheme()) }},
 			}},
 			{Label: "&More", Sub: []ui.MenuItem{{Label: "Nothing", Disabled: true}, {Label: "Hello"}}},
 		}},
