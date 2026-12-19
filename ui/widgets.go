@@ -591,8 +591,7 @@ func (a *App) drawPopupLevel(p *popup) {
 			a.textRight(keys, x+w-a.px(14), iy+(ih-lh)/2, 12, false, a.theme.Faint)
 		}
 		if hasSub {
-			al := a.lineHeight(8, false)
-			a.textRight("▶", x+w-a.px(14), iy+(ih-al)/2, 8, false, a.theme.Muted)
+			a.arrowRight(x+w-a.px(14), iy+ih/2, a.theme.Muted)
 			a.onClick(x, iy, w, ih, func(bool) { open() })
 		} else {
 			a.onClick(x, iy, w, ih, func(bool) {
@@ -604,6 +603,15 @@ func (a *App) drawPopupLevel(p *popup) {
 	}
 	if p.child != nil {
 		a.drawPopupLevel(p.child)
+	}
+}
+
+// arrowRight fills a small right-pointing triangle whose tip is at x, centred on cy.
+func (a *App) arrowRight(x, cy int32, c RGBA) {
+	tw, th := max(a.px(4), 3), max(a.px(9), 5)
+	for i := int32(0); i < tw; i++ {
+		h := th * (tw - i) / tw
+		a.fill(x-tw+i, cy-h/2, 1, h, c)
 	}
 }
 
