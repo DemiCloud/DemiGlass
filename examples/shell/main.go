@@ -32,6 +32,9 @@ type shell struct {
 	tree   ui.Tree
 	spin   ui.Spin
 	sw     ui.Switch
+	date   ui.DatePicker
+	group  ui.GroupBox
+	scroll ui.ScrollView
 	bar    ui.StatusBar
 	status string
 	tbl    ui.Table
@@ -92,6 +95,30 @@ func (s *shell) drawSplit(c *ui.Canvas, r ui.Rect) {
 		sel = s.tree.Selected.Text
 	}
 	s.status = fmt.Sprintf("selected %s, spin %.1f", sel, s.spin.Value)
+}
+
+// drawOverview shows GroupBox, DatePicker, Toast and ScrollView.
+func (s *shell) drawOverview(c *ui.Canvas, r ui.Rect) {
+	t := c.Theme()
+	s.group.Title = "Schedule"
+	in := s.group.Draw(c, ui.Rect{X: r.X + c.Px(16), Y: r.Y + c.Px(16), W: c.Px(260), H: c.Px(130)})
+	s.date.Placeholder = "Pick a date"
+	s.date.Draw(c, in.X, in.Y, c.Px(180))
+	c.Button("Toast", in.X, in.Y+c.Px(48), 0, func() {
+		if s.date.Value.IsZero() {
+			c.Toast("No date chosen")
+		} else {
+			c.Toast("Booked " + s.date.Value.Format("Mon 2 Jan 2006"))
+		}
+	})
+	view := ui.Rect{X: r.X + c.Px(300), Y: r.Y + c.Px(16), W: c.Px(240), H: c.Px(200)}
+	s.scroll.ContentH = c.Px(30 * 24)
+	body := s.scroll.Draw(c, view)
+	for i := 0; i < 30; i++ {
+		c.Text(fmt.Sprintf("Scrolling line %d", i+1), body.X+c.Px(8), body.Y+c.Px(float64(i*24+4)), 13, false, t.Text)
+	}
+	s.scroll.End(c)
+	s.status = "Ctrl+Tab switches tabs"
 }
 
 // drawControls shows Radio, Slider, Progress and List on the Settings tab.
@@ -160,8 +187,7 @@ func (s *shell) drawPage(c *ui.Canvas, r ui.Rect) {
 			s.drawControls(c, body)
 			return
 		}
-		c.Text("Page: "+s.tabs.Titles[s.tabs.Selected], body.X+c.Px(16), body.Y+c.Px(16), 13, false, t.Text)
-		s.status = "Ctrl+Tab switches tabs"
+		s.drawOverview(c, body)
 		return
 	}
 	if s.page == 1 {
@@ -239,6 +265,9 @@ func (s *shell) Event(e ui.Event) bool {
 		return true
 	}
 	if s.page == 2 && s.tabs.Event(e) {
+		return true
+	}
+	if s.page == 2 && s.tabs.Selected == 0 && (s.date.Event(e) || s.scroll.Event(e)) {
 		return true
 	}
 	if s.page == 2 && s.tabs.Selected == 2 && (s.split.Event(e) || s.tree.Event(e) || s.spin.Event(e) || s.sw.Event(e)) {

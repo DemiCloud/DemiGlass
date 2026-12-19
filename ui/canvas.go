@@ -139,6 +139,9 @@ func (c *Canvas) OpenPopup(x, y, w int32, items []string, current int, pick func
 // Say shows msg in the status bar; an error stays until replaced.
 func (c *Canvas) Say(msg string, isErr bool) { c.a.say(msg, isErr) }
 
+// Toast shows text as a transient notification, see App.Toast.
+func (c *Canvas) Toast(text string) { c.a.Toast(text) }
+
 // CaptionButtons draws a borderless window's minimize, maximize (or
 // restore) and close buttons at the right of r, the title bar, and returns
 // the x where they start: HitTest should not answer HitDrag from there on.
