@@ -543,9 +543,11 @@ func (p *popup) heading(mx, my int32) bool {
 	if c.W == 0 || p.anchor == [2]int32{} {
 		return false
 	}
-	ex := c.X // the near edge: the left, or the right when it opened leftward
-	if c.X < p.drawR.X {
-		ex = c.X + c.W
+	// The cone ends at the parent's own edge, not the submenu's: the two
+	// overlap a little, and a pointer in that sliver is still on its way.
+	ex := p.drawR.X + p.drawR.W
+	if c.X < p.drawR.X { // opened leftward
+		ex = p.drawR.X
 	}
 	ax, ay := p.anchor[0], p.anchor[1]
 	// Start the cone a little behind the pointer so that a mostly-downward
