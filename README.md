@@ -6,6 +6,8 @@ Windows (Win32) and Linux (Wayland and X11) have native backends and build to a 
 
 On Linux the backend is chosen at start: Wayland if `WAYLAND_DISPLAY` is set, else X11. `DEMIGLASS_BACKEND=wayland` or `x11` forces one. Wayland has fractional scaling, file drop and the five basic dead accents, but no input method, horizontal wheel or raise, and the clipboard is text only.
 
+An app can open more windows with `App.NewWindow`: modeless, each with its own widget tree, sharing one UI lock so callbacks never run concurrently (`Config.OnClose` and `OnResize`, `App.PostAll`). Not yet positioned or owned by the parent.
+
 > **Unstable.** Pre-1.0: the API changes without notice and without backwards compatibility until v1.0.
 
 - Repo: https://github.com/DemiCloud/DemiGlass

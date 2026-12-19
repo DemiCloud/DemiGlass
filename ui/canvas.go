@@ -100,12 +100,18 @@ func (t *TextArea) grab(a *App) { a.focusArea, a.focus = t, nil }
 func (f *Field) grab(a *App)    { a.focus, a.focusArea = f, nil }
 
 // Focus gives the keyboard to t (a *Field or *TextArea); nil takes it away.
-func (c *Canvas) Focus(t Focusable) {
+func (c *Canvas) Focus(t Focusable) { c.a.Focus(t) }
+
+// Focus gives the keyboard to t (a *Field or *TextArea); nil takes it away.
+// Call it on the UI goroutine: from an event handler or callback, or from
+// inside App.Post. The next frame shows the caret.
+func (a *App) Focus(t Focusable) {
 	if t == nil {
-		c.a.focus, c.a.focusArea = nil, nil
-		return
+		a.focus, a.focusArea = nil, nil
+	} else {
+		t.grab(a)
 	}
-	t.grab(c.a)
+	a.dirty = true
 }
 
 // App is the window's App, for opening modals.

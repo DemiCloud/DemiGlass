@@ -8,10 +8,20 @@ import (
 	"io"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/DemiCloud/DemiGlass/ui"
 )
+
+// tsv joins rows of cells into tab separated lines.
+func tsv(rows [][]string) string {
+	var b strings.Builder
+	for _, r := range rows {
+		b.WriteString(strings.Join(r, "\t") + "\n")
+	}
+	return b.String()
+}
 
 type shell struct {
 	app    *ui.App
@@ -263,7 +273,7 @@ func (s *shell) drawTable(c *ui.Canvas, r ui.Rect) {
 					return nil
 				}
 				return []ui.MenuItem{
-					{Label: "Copy", Do: func() { s.app.SetClipboard(s.tbl.TSV()) }},
+					{Label: "Copy", Do: func() { s.app.SetClipboard(tsv(s.tbl.Rows(true))) }},
 					{Label: "Select all", Do: s.tbl.SelectAll},
 				}
 			},
