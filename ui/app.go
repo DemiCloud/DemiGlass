@@ -63,8 +63,9 @@ type App struct {
 	clips          []Rect
 	focus          *Field
 	focusArea      *TextArea
-	stops          []tabStop // the controls Tab visits, in draw order
-	kb             int       // index+1 of the keyboard-focused stop, 0 none
+	stops          []tabStop   // the controls Tab visits, in draw order
+	focusKey       any         // key of the keyboard-focused stop, nil none
+	stopN          map[any]int // how often each stop key was used this frame
 	areaUnderMouse *TextArea
 	menuAt         func()
 	rightClicking  bool
@@ -123,6 +124,7 @@ type tabStop struct {
 	r   Rect
 	fn  func()
 	fld *Field
+	key any // identity that survives a redraw
 }
 
 // now is the time the UI sees; Sim.Advance moves it forward.

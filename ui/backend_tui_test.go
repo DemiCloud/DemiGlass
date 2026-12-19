@@ -168,7 +168,6 @@ func TestTUIListKeysAndWheel(t *testing.T) {
 	r.lacks("Item 11")
 	r.scr.InjectKey(tcell.KeyTab, 0, 0) // the button is the first stop
 	r.scr.InjectKey(tcell.KeyTab, 0, 0)
-	time.Sleep(100 * time.Millisecond) // the list learns it has focus when it is drawn
 	r.scr.InjectKey(tcell.KeyEnd, 0, 0)
 	r.has("Item 11")
 	r.lacks("Item 0\n")

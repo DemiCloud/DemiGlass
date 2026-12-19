@@ -643,7 +643,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	}
 	t.layout()
 	t.clamp()
-	on := a.stop(r, nil, nil)
+	on := a.stop(t, r, nil, nil)
 	if on {
 		t.focused = true
 	} else if t.kbOn {

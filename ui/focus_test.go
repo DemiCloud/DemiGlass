@@ -26,25 +26,25 @@ func TestTabWalks(t *testing.T) {
 		t.Fatalf("stops %d", len(s.App().stops))
 	}
 	s.Key(scTab)
-	if s.App().kb != 1 {
-		t.Fatalf("kb %d", s.App().kb)
+	if kbIdx(s.App()) != 1 {
+		t.Fatalf("kb %d", kbIdx(s.App()))
 	}
 	s.Key(scTab)
 	s.Key(scTab)
-	if s.App().kb != 3 || s.App().focus != v.f {
-		t.Fatalf("kb %d focus %v", s.App().kb, s.App().focus)
+	if kbIdx(s.App()) != 3 || s.App().focus != v.f {
+		t.Fatalf("kb %d focus %v", kbIdx(s.App()), s.App().focus)
 	}
 	s.Key(scTab)
-	if s.App().kb != 1 || s.App().focus != nil {
-		t.Fatalf("no wrap: kb %d", s.App().kb)
+	if kbIdx(s.App()) != 1 || s.App().focus != nil {
+		t.Fatalf("no wrap: kb %d", kbIdx(s.App()))
 	}
 	s.Key(scTab, "shift")
-	if s.App().kb != 3 {
-		t.Fatalf("shift+tab kb %d", s.App().kb)
+	if kbIdx(s.App()) != 3 {
+		t.Fatalf("shift+tab kb %d", kbIdx(s.App()))
 	}
 	s.Key(scTab, "shift")
-	if s.App().kb != 2 {
-		t.Fatalf("shift+tab kb %d", s.App().kb)
+	if kbIdx(s.App()) != 2 {
+		t.Fatalf("shift+tab kb %d", kbIdx(s.App()))
 	}
 }
 
@@ -81,13 +81,13 @@ func TestClickClearsKb(t *testing.T) {
 	s, _ := newFocusSim()
 	s.Key(scTab)
 	s.Click(250, 180)
-	if s.App().kb != 0 {
-		t.Fatalf("kb %d", s.App().kb)
+	if kbIdx(s.App()) != 0 {
+		t.Fatalf("kb %d", kbIdx(s.App()))
 	}
 	s.Key(scTab)
 	s.Key(scEscape)
-	if s.App().kb != 0 {
-		t.Fatalf("escape kb %d", s.App().kb)
+	if kbIdx(s.App()) != 0 {
+		t.Fatalf("escape kb %d", kbIdx(s.App()))
 	}
 }
 
@@ -147,3 +147,6 @@ type tabsOnly struct{ tb *Tabs }
 
 func (v *tabsOnly) Draw(c *Canvas, r Rect) { v.tb.Draw(c, r) }
 func (v *tabsOnly) Event(e Event) bool     { return v.tb.Event(e) }
+
+// kbIdx is the 1-based place of the keyboard-focused stop, 0 for none.
+func kbIdx(a *App) int { return a.stopIndex() + 1 }

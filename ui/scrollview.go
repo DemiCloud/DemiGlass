@@ -53,7 +53,7 @@ func (s *ScrollView) Draw(c *Canvas, r Rect) Rect {
 	a := c.a
 	s.app, s.rect = a, r
 	s.clamp()
-	on := a.stop(r, nil, nil)
+	on := a.stop(s, r, nil, nil)
 	if on {
 		s.focused = true
 	} else if s.kbOn {

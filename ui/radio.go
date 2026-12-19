@@ -42,7 +42,7 @@ func (r *Radio) Draw(c *Canvas, x, y, w int32) int32 {
 	h := r.rowH * int32(len(r.Items))
 	r.rect = Rect{x, y, w, h}
 	if !r.Disabled && len(r.Items) > 0 {
-		on := a.stop(r.rect, nil, nil)
+		on := a.stop(r, r.rect, nil, nil)
 		if on {
 			r.focused = true
 		} else if r.kbOn {

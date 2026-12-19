@@ -39,7 +39,7 @@ func (e *Expander) Draw(c *Canvas, x, y, w int32) int32 {
 	th := a.theme
 	h := a.uy(a.metrics().ControlH)
 	e.rect = Rect{x, y, w, h}
-	on := a.stop(e.rect, nil, nil)
+	on := a.stop(e, e.rect, nil, nil)
 	if on {
 		e.focused = true
 	} else if e.kbOn {

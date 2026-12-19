@@ -44,7 +44,7 @@ func (s *Switch) Draw(c *Canvas, x, y int32) int32 {
 	}
 	s.rect = Rect{x, y, w, h}
 	if !s.Disabled {
-		on := a.stop(s.rect, nil, nil)
+		on := a.stop(s, s.rect, nil, nil)
 		if on {
 			s.focused = true
 		} else if s.kbOn {

@@ -80,7 +80,7 @@ func (s *Splitter) Draw(c *Canvas, r Rect) (Rect, Rect) {
 		pb = Rect{r.X, r.Y + n + d, r.W, s.avail - n}
 	}
 
-	on := a.stop(s.div, nil, nil)
+	on := a.stop(s, s.div, nil, nil)
 	if on {
 		s.focused = true
 	} else if s.kbOn {
