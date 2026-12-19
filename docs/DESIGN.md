@@ -1,4 +1,4 @@
-# demi-ui design
+# DemiGlass design
 
 Status: **unstable**. Nothing here is a compatibility promise before v1.0. Rename, move or delete freely.
 

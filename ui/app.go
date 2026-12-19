@@ -1,4 +1,4 @@
-// Package ui is the seed of demi-ui's widget toolkit (UNSTABLE, see README).
+// Package ui is the seed of DemiGlass's widget toolkit (UNSTABLE, see README).
 // Ported from doszer internal/gui via AproPoEs; the exported API is not designed yet (docs/DESIGN.md).
 package ui
 
@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DemiCloud/demi-ui/sdl"
+	"github.com/DemiCloud/DemiGlass/sdl"
 
 	"golang.org/x/image/font"
 )

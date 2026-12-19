@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/DemiCloud/demi-ui/sdl"
+	"github.com/DemiCloud/DemiGlass/sdl"
 )
 
 // textArea is an editable multi-line text in the monospaced face: a

@@ -14,7 +14,7 @@ import (
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 
-	"github.com/DemiCloud/demi-ui/sdl"
+	"github.com/DemiCloud/DemiGlass/sdl"
 )
 
 // rgba is a colour.
