@@ -188,8 +188,8 @@ func (p *cellPainter) slider(track Rect, cx int32, trackC, fillC, border, inside
 		switch {
 		case x == tc:
 			knob := '•' // sits nearer the line's height than ●
-			if p.nerd {
-				knob = nfCircle
+			if p.ext {
+				knob = extCircle
 			}
 			p.put(x, row, knob, border)
 			if k := p.at(x, row); k != nil && focus {
@@ -249,33 +249,34 @@ func (p *cellPainter) toggle(r Rect, on bool, track, knob color.NRGBA, focus boo
 			}
 		}
 		p.put(x, row, run, knob)
-		if p.nerd {
-			p.nerdToggleCell(x, row, c0, c1, on, track, knob, edgeL, edgeR)
+		if p.ext {
+			p.extToggleCell(x, row, c0, c1, on, track, knob, edgeL, edgeR)
 		}
 	}
 }
 
-// Nerd Font glyphs: a filled circle and the Powerline half circles.
+// Extended glyphs, beyond plain Unicode (private-use code points that Nerd
+// Fonts provide): a filled circle and half circles for rounded ends.
 const (
-	nfCircle = ''
-	nfCapL   = ''
-	nfCapR   = ''
+	extCircle = ''
+	extCapL   = ''
+	extCapR   = ''
 )
 
-// nerdToggleCell redraws one cell of a switch with rounded ends and a round
+// extToggleCell redraws one cell of a switch with rounded ends and a round
 // knob; the caps draw the track colour over what lay under the switch.
-func (p *cellPainter) nerdToggleCell(x, row, c0, c1 int, on bool, track, knob, edgeL, edgeR color.NRGBA) {
+func (p *cellPainter) extToggleCell(x, row, c0, c1 int, on bool, track, knob, edgeL, edgeR color.NRGBA) {
 	k := p.at(x, row)
 	if k == nil {
 		return
 	}
 	switch {
 	case x == c0:
-		k.r, k.fg, k.bg, k.attr = nfCapL, track, edgeL, 0
+		k.r, k.fg, k.bg, k.attr = extCapL, track, edgeL, 0
 	case x == c1-1:
-		k.r, k.fg, k.bg, k.attr = nfCapR, track, edgeR, 0
+		k.r, k.fg, k.bg, k.attr = extCapR, track, edgeR, 0
 	case (on && x == c1-2) || (!on && x == c0+1):
-		k.r, k.fg = nfCircle, knob
+		k.r, k.fg = extCircle, knob
 	}
 }
 
