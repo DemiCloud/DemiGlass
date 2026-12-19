@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"strings"
+	"time"
 
 	"golang.org/x/image/font"
 )
@@ -163,3 +164,10 @@ type nullView struct{}
 
 func (nullView) Draw(*Canvas, Rect) {}
 func (nullView) Event(Event) bool   { return false }
+
+// Advance moves the app's clock forward by d, so timeouts (status messages,
+// the menu's aim delay) fire without waiting, and draws a frame.
+func (s *Sim) Advance(d time.Duration) {
+	s.a.skew += d
+	s.Frame()
+}

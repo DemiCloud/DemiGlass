@@ -11,25 +11,25 @@ func TestAim(t *testing.T) {
 		return &popup{drawR: parent, child: &popup{drawR: child}, origin: prev, last: cur, moved: time.Now()}
 	}
 	p := mk(Rect{0, 0, 200, 90}, Rect{198, 0, 150, 90}, [2]int32{100, 15}, [2]int32{130, 35})
-	if !p.aim() {
+	if !p.aim(time.Now()) {
 		t.Error("diagonal move toward the submenu should be aimed")
 	}
-	if mk(p.drawR, p.child.drawR, [2]int32{100, 15}, [2]int32{100, 45}).aim() {
+	if mk(p.drawR, p.child.drawR, [2]int32{100, 15}, [2]int32{100, 45}).aim(time.Now()) {
 		t.Error("straight down is not aimed")
 	}
-	if mk(p.drawR, p.child.drawR, [2]int32{130, 35}, [2]int32{100, 15}).aim() {
+	if mk(p.drawR, p.child.drawR, [2]int32{130, 35}, [2]int32{100, 15}).aim(time.Now()) {
 		t.Error("moving back left is not aimed")
 	}
 	p.moved = time.Now().Add(-time.Second)
-	if p.aim() {
+	if p.aim(time.Now()) {
 		t.Error("a stopped pointer is not aimed")
 	}
 	// Submenu opened leftward (near the right screen edge).
 	q := mk(Rect{400, 0, 200, 90}, Rect{252, 0, 150, 90}, [2]int32{500, 15}, [2]int32{470, 35})
-	if !q.aim() {
+	if !q.aim(time.Now()) {
 		t.Error("leftward: diagonal move toward the submenu should be aimed")
 	}
-	if mk(q.drawR, q.child.drawR, [2]int32{470, 35}, [2]int32{500, 15}).aim() {
+	if mk(q.drawR, q.child.drawR, [2]int32{470, 35}, [2]int32{500, 15}).aim(time.Now()) {
 		t.Error("leftward: a move away is not aimed")
 	}
 }

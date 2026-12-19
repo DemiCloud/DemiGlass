@@ -11,7 +11,7 @@ package ui
 // One window is one connection to the server, so windows need no registry.
 //
 // Limits: no input method (no XIM or IME: dead keys and compose sequences
-// make no text; keysyms map to Unicode directly), no cursor shapes, no
+// make no text; keysyms map to Unicode directly), no
 // horizontal wheel, no MIT-SHM (frames go over the socket), and the clipboard
 // is lost when the window closes (there is no clipboard manager handoff).
 

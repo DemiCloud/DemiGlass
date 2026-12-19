@@ -552,10 +552,10 @@ const (
 )
 
 // aim reports whether the pointer is on its way to p's open submenu.
-func (p *popup) aim() bool {
+func (p *popup) aim(now time.Time) bool {
 	c := p.child.drawR
 	o, cur := p.origin, p.last
-	if c.W == 0 || o == [2]int32{} || o == cur || time.Since(p.moved) > aimStop {
+	if c.W == 0 || o == [2]int32{} || o == cur || now.Sub(p.moved) > aimStop {
 		return false
 	}
 	// The near edge is the parent's own edge: the two overlap a little.
@@ -679,25 +679,26 @@ func (a *App) drawPopupLevel(p *popup) {
 			p.child.kb = p.child.step(0, 1)
 		}
 		hover := a.mx >= x && a.mx < x+w && a.my >= iy && a.my < iy+ih
+		now := a.now()
 		if cur := [2]int32{a.mx, a.my}; cur != p.last {
-			if time.Since(p.moved) > aimStop { // a fresh move starts from where it rested
+			if now.Sub(p.moved) > aimStop { // a fresh move starts from where it rested
 				p.origin, p.holdAt = p.last, time.Time{}
 			}
-			p.last, p.moved = cur, time.Now()
+			p.last, p.moved = cur, now
 		}
 		if hover && p.child != nil {
 			if p.childOf != i && a.cfg.Log != nil {
-				a.logf("aim", "row=%d cur=%v origin=%v rest=%dms aim=%v held=%v", i, p.last, p.origin, time.Since(p.moved).Milliseconds(), p.aim(), !p.holdAt.IsZero())
+				a.logf("aim", "row=%d cur=%v origin=%v rest=%dms aim=%v held=%v", i, p.last, p.origin, now.Sub(p.moved).Milliseconds(), p.aim(now), !p.holdAt.IsZero())
 			}
 			c := p.child.drawR
 			if a.mx >= c.X && a.mx < c.X+c.W && a.my >= c.Y && a.my < c.Y+c.H {
 				hover = false // over the submenu, where it overlaps this one
-			} else if p.childOf != i && p.aim() && (p.holdAt.IsZero() || time.Since(p.holdAt) < aimMax) {
+			} else if p.childOf != i && p.aim(now) && (p.holdAt.IsZero() || now.Sub(p.holdAt) < aimMax) {
 				if p.holdAt.IsZero() {
-					p.holdAt = time.Now()
+					p.holdAt = now
 				}
 				hover = false // on its way to the submenu: not choosing this row
-			} else if p.childOf != i && !p.holdAt.IsZero() && time.Since(p.moved) > aimStop {
+			} else if p.childOf != i && !p.holdAt.IsZero() && now.Sub(p.moved) > aimStop {
 				p.holdAt = time.Time{}
 			}
 		}

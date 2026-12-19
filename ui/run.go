@@ -397,7 +397,7 @@ func (a *App) Run() error {
 	for !a.quit {
 		b.wait(100*time.Millisecond, a.event)
 		a.drain()
-		if a.message != "" && !a.msgErr && time.Since(a.msgAt) > 6*time.Second {
+		if a.message != "" && !a.msgErr && a.now().Sub(a.msgAt) > 6*time.Second {
 			a.message, a.dirty = "", true
 		}
 		if a.dirty {
