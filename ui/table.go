@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"sort"
 	"strconv"
 	"strings"
@@ -54,6 +55,7 @@ type Table struct {
 	OnMenu      func(row int) []MenuItem  // right click on a row (-1 for empty space): the items to show
 	NoStripes   bool                      // plain rows
 	Placeholder string                    // shown when no rows are
+	Key         func(row int) string      // optional: a row's identity, so the selection and cursor follow a row when the data changes
 
 	filter   string
 	order    []int // shown rows: indexes into the app's data
@@ -64,6 +66,10 @@ type Table struct {
 	inited   bool
 	colOrder []int
 	sel      map[int]bool
+	snapKeys map[string]bool // Key of each selected row at the last selection change
+	snapCur  string
+	snapAnc  string
+	snapped  bool
 	cur, anc int // cursor and range anchor rows; -1 for none
 	top      int // first shown row (place in order)
 	scrollX  int32
@@ -104,6 +110,7 @@ func (t *Table) Refresh() {
 	if t.Len != nil {
 		n = t.Len()
 	}
+	t.remapSel(n)
 	t.n = n
 	f := strings.ToLower(strings.TrimSpace(t.filter))
 	t.order = t.order[:0]
@@ -124,6 +131,7 @@ func (t *Table) Refresh() {
 	if t.anc >= n {
 		t.anc = -1
 	}
+	t.snap()
 	t.clamp()
 }
 
@@ -243,6 +251,43 @@ func (t *Table) ColumnOrder() []int {
 	return append([]int(nil), t.colOrder...)
 }
 
+type tableLayout struct {
+	Order  []int  `json:"order"`
+	Widths []int  `json:"widths"`
+	Hidden []bool `json:"hidden"`
+	Sort   int    `json:"sort"`
+	Desc   bool   `json:"desc"`
+}
+
+// Layout is the column order, widths, visibility and sort as a string to
+// save; SetLayout restores it.
+func (t *Table) Layout() string {
+	t.init()
+	l := tableLayout{Order: t.ColumnOrder(), Sort: t.sortCol, Desc: t.sortDesc}
+	for _, c := range t.Columns {
+		l.Widths = append(l.Widths, colWidth(c))
+		l.Hidden = append(l.Hidden, c.Hidden)
+	}
+	b, _ := json.Marshal(l)
+	return string(b)
+}
+
+// SetLayout restores a Layout; one that does not fit the columns is ignored.
+func (t *Table) SetLayout(s string) {
+	t.init()
+	var l tableLayout
+	if json.Unmarshal([]byte(s), &l) != nil || len(l.Widths) != len(t.Columns) || len(l.Hidden) != len(t.Columns) {
+		return
+	}
+	for i := range t.Columns {
+		t.Columns[i].Width, t.Columns[i].Hidden = max(l.Widths[i], 24), l.Hidden[i]
+	}
+	t.SetColumnOrder(l.Order)
+	if l.Sort < len(t.Columns) {
+		t.SortBy(l.Sort, l.Desc)
+	}
+}
+
 // SetColumnOrder restores an order from ColumnOrder; one that does not name
 // every column once is ignored.
 func (t *Table) SetColumnOrder(o []int) {
@@ -315,7 +360,53 @@ func (t *Table) ScrollTo(row int) {
 	}
 }
 
+// snap records the identity of the selected rows (when Key is set).
+func (t *Table) snap() {
+	if t.Key == nil {
+		return
+	}
+	t.snapKeys = make(map[string]bool, len(t.sel))
+	for r := range t.sel {
+		if r >= 0 && r < t.n {
+			t.snapKeys[t.Key(r)] = true
+		}
+	}
+	t.snapCur, t.snapAnc = "", ""
+	if t.cur >= 0 && t.cur < t.n {
+		t.snapCur = t.Key(t.cur)
+	}
+	if t.anc >= 0 && t.anc < t.n {
+		t.snapAnc = t.Key(t.anc)
+	}
+	t.snapped = true
+}
+
+// remapSel finds the rows of the last snapshot in the data as it now is.
+func (t *Table) remapSel(n int) {
+	if t.Key == nil || !t.snapped || (len(t.snapKeys) == 0 && t.snapCur == "" && t.snapAnc == "") {
+		return
+	}
+	rows := make(map[string]int, n)
+	for r := 0; r < n; r++ {
+		rows[t.Key(r)] = r
+	}
+	t.sel = make(map[int]bool, len(t.snapKeys))
+	for k := range t.snapKeys {
+		if r, ok := rows[k]; ok {
+			t.sel[r] = true
+		}
+	}
+	t.cur, t.anc = -1, -1
+	if r, ok := rows[t.snapCur]; ok && t.snapCur != "" {
+		t.cur = r
+	}
+	if r, ok := rows[t.snapAnc]; ok && t.snapAnc != "" {
+		t.anc = r
+	}
+}
+
 func (t *Table) changed() {
+	t.snap()
 	if t.OnSelect != nil {
 		t.OnSelect()
 	}
@@ -476,19 +567,18 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 		pad := a.px(8)
 		room := cp.w - 2*pad
 		sorted := t.sortCol == cp.idx
-		if sorted {
-			room -= a.px(12)
+		resv := int32(0) // the arrow's room is always kept, so the label does not move
+		if !t.Columns[cp.idx].NoSort {
+			resv = a.px(12)
 		}
+		room -= resv
 		s := c.Ellipsize(t.Columns[cp.idx].Title, room, 13, true)
 		tx := x + pad
 		switch t.Columns[cp.idx].Align {
 		case AlignRight:
-			tx = x + cp.w - pad - c.TextWidth(s, 13, true)
-			if sorted {
-				tx -= a.px(12)
-			}
+			tx = x + cp.w - pad - resv - c.TextWidth(s, 13, true)
 		case AlignCenter:
-			tx = x + (cp.w-c.TextWidth(s, 13, true))/2
+			tx = x + (cp.w-resv-c.TextWidth(s, 13, true))/2
 		}
 		c.Text(s, tx, r.Y+(t.hdrH-c.LineHeight(13, true))/2, 13, true, th.Muted)
 		if sorted {
@@ -652,6 +742,10 @@ func (t *Table) down(e Event) bool {
 			return true
 		}
 		t.dragCol, t.dragX, t.moved = k, e.X, false
+		if edge && e.Clicks >= 2 {
+			t.autosize(t.cols[k].idx)
+			return true
+		}
 		if edge {
 			t.mode, t.dragW = tblResize, t.cols[k].w
 		} else {
@@ -773,6 +867,24 @@ func (t *Table) up(e Event) bool {
 		}
 	}
 	return true
+}
+
+// autosize fits column col to its widest title or cell (of the first 2000
+// shown rows), within 24 and 600 logical pixels.
+func (t *Table) autosize(col int) {
+	c := &Canvas{t.app}
+	pad := t.app.px(8)
+	w := c.TextWidth(t.Columns[col].Title, 13, true)
+	if !t.Columns[col].NoSort {
+		w += t.app.px(12)
+	}
+	for _, r := range t.order[:min(len(t.order), 2000)] {
+		w = max(w, c.TextWidth(t.Cell(r, col), 13, false))
+	}
+	lw := int(float64(w+2*pad)/t.app.scale + .5)
+	t.Columns[col].Width = min(max(lw, 24), 600)
+	t.layout()
+	t.clamp()
 }
 
 func (t *Table) sortClick(col int) {
