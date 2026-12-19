@@ -37,6 +37,7 @@ type DialogButton struct {
 	Label   string
 	Do      func() // may be nil
 	Default bool   // Enter presses it; drawn in the accent colour
+	Danger  bool   // a destructive action: drawn in the danger colour, over Default
 	Cancel  bool   // Esc presses it
 	Keep    bool   // the dialog stays open after Do
 }
@@ -119,19 +120,22 @@ func (d *Dialog) Draw(c *Canvas, r Rect) {
 	y := p.Y + p.H - pad - bh
 	x := p.X + pad
 	for _, b := range d.Left {
-		x += a.button(b.Label, x, y, boolStyle(b.Default), func() { d.press(b) }) + gap
+		x += a.button(b.Label, x, y, b.style(), func() { d.press(b) }) + gap
 	}
 	x = p.X + p.W - pad - bw(d.Right) + gap
 	for _, b := range d.Right {
-		x += a.button(b.Label, x, y, boolStyle(b.Default), func() { d.press(b) }) + gap
+		x += a.button(b.Label, x, y, b.style(), func() { d.press(b) }) + gap
 	}
 }
 
-func boolStyle(def bool) int {
-	if def {
+func (b DialogButton) style() int {
+	switch {
+	case b.Danger:
+		return btnDanger
+	case b.Default:
 		return btnAccent
 	}
-	return 0
+	return btnNormal
 }
 
 // Event implements View: the body first, then Enter for the default button

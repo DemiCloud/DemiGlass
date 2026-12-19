@@ -116,6 +116,8 @@ func New(cfg Config) *App {
 	a := &App{cfg: cfg, theme: DefaultTheme(), dirty: true, ratio: 1}
 	if cfg.Theme != nil {
 		a.theme = *cfg.Theme
+	} else {
+		a.FollowSystem(DarkTheme(), LightTheme()) // the default; SetTheme or Config.Theme overrides
 	}
 	return a
 }

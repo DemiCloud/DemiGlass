@@ -57,6 +57,7 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 	c.Field(&s.log, x, y+c.Px(40), c.Px(300))
 	c.Button("About", x, y+c.Px(84), ui.ButtonAccent, func() { s.about() })
 	c.Button("Copy", x+c.Px(90), y+c.Px(84), 0, func() { s.app.SetClipboard(s.name.Text) })
+	c.Button("Delete", x+c.Px(180), y+c.Px(84), ui.ButtonDanger, func() { c.Status("deleted nothing") })
 	c.Status("ready")
 }
 
