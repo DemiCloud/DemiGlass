@@ -33,7 +33,7 @@ type Metrics struct {
 func PixelMetrics() Metrics {
 	return Metrics{
 		ControlH: 32, RowH: 24, HeaderH: 26, ToolbarH: 44, StatusH: 28, MenuBarH: 28,
-		Pad: 8, Gap: 8, PadSmall: 4, ScrollW: 4, ScrollHit: 12, ScrollInset: 6,
+		Pad: 8, Gap: 6, PadSmall: 4, ScrollW: 4, ScrollHit: 12, ScrollInset: 6,
 		ThumbMin: 24, CheckSize: 20, TabH: 30, TabPad: 14, ArrowW: 12,
 	}
 }
@@ -43,7 +43,7 @@ func CompactMetrics() Metrics {
 	m := PixelMetrics()
 	m.ControlH, m.RowH, m.HeaderH = 26, 20, 22
 	m.ToolbarH, m.StatusH, m.MenuBarH = 36, 24, 24
-	m.Pad, m.Gap, m.PadSmall = 6, 6, 3
+	m.Pad, m.Gap, m.PadSmall = 6, 5, 3
 	m.TabH, m.TabPad = 26, 10
 	return m
 }
@@ -125,3 +125,6 @@ func (a *App) scrollHit() int32 { return a.ux(a.metrics().ScrollHit) }
 func (a *App) scrollOff() int32 { return a.ux(a.metrics().ScrollInset) }
 func (a *App) thumbMinV() int32 { return a.uy(a.metrics().ThumbMin) }
 func (a *App) thumbMinH() int32 { return a.ux(a.metrics().ThumbMin) }
+
+func (a *App) toolbarH() int32 { return a.uy(a.metrics().ToolbarH) }
+func (a *App) statusH() int32  { return a.uy(a.metrics().StatusH) }

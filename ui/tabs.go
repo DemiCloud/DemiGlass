@@ -60,12 +60,12 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 	a := c.a
 	t.app = a
 	th := a.theme
-	h := a.px(30)
+	h := a.uy(a.metrics().TabH)
 	t.bar = Rect{r.X, r.Y, r.W, h}
 	if len(t.Titles) > 0 {
 		t.Selected = min(max(t.Selected, 0), len(t.Titles)-1)
 	}
-	pad := a.px(14)
+	pad := a.ux(a.metrics().TabPad)
 	want := make([]int32, len(t.Titles))
 	var total int32
 	for i, s := range t.Titles {
