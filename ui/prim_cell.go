@@ -187,9 +187,11 @@ func (p *cellPainter) slider(track Rect, cx int32, trackC, fillC, border, inside
 	for x := c0; x < max(c1, c0+1); x++ {
 		switch {
 		case x == tc:
-			p.put(x, row, '●', border)
+			// a full block: a round glyph sits off-centre in its cell
+			p.put(x, row, '█', border)
 			if k := p.at(x, row); k != nil && focus {
-				k.attr |= attrRev
+				k.r, k.attr = '█', 0
+				k.fg = fillC
 			}
 		case x < tc:
 			p.put(x, row, '━', fillC)
@@ -229,11 +231,11 @@ func (p *cellPainter) toggle(r Rect, on bool, track, knob color.NRGBA, focus boo
 		case x == c1-1:
 			run = ']'
 		case on && x == c1-2, !on && x == c0+1:
-			run = '•'
+			run = '█' // a full block: a round glyph sits off-centre in its cell
 		}
 		if k := p.at(x, row); k != nil {
 			k.bg, k.attr = track, 0
-			if focus {
+			if focus && run != '█' {
 				k.attr = attrRev
 			}
 		}
