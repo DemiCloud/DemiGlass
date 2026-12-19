@@ -30,7 +30,9 @@ type App struct {
 	scale float64
 	frame int
 	dirty bool
-	quit  bool
+
+	cursor, curSet Cursor // the shape the page asked for this frame, and the one applied
+	quit           bool
 
 	faces map[faceKey]font.Face
 	texts map[textKey]*texture

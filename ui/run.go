@@ -537,6 +537,10 @@ func (a *App) event(e Event) {
 func (a *App) draw() {
 	a.render()
 	a.pnt.present()
+	if a.drv != nil && a.cursor != a.curSet {
+		a.drv.setCursor(a.cursor)
+		a.curSet = a.cursor
+	}
 	if a.frame%300 == 0 {
 		a.evict()
 	}
@@ -545,6 +549,7 @@ func (a *App) draw() {
 func (a *App) render() {
 	a.frame++
 	a.dirty = false
+	a.cursor = CursorArrow
 	a.hits = a.hits[:0]
 	a.selHits = a.selHits[:0]
 	a.areaUnderMouse = nil

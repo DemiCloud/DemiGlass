@@ -42,6 +42,13 @@ func TestTableSort(t *testing.T) {
 	if got := tb.order; !reflect.DeepEqual(got, []int{3, 0, 2, 1}) {
 		t.Fatalf("name desc %v", got)
 	}
+	s.Click(50, 13) // third click: neutral
+	if got := tb.order; !reflect.DeepEqual(got, []int{0, 1, 2, 3}) {
+		t.Fatalf("name neutral %v", got)
+	}
+	if c, _ := tb.SortState(); c != -1 {
+		t.Fatalf("sort col %d", c)
+	}
 	s.Click(150, 13) // Size: numbers as numbers, text last
 	if got := tb.order; !reflect.DeepEqual(got, []int{1, 2, 0, 3}) {
 		t.Fatalf("size asc %v", got)
@@ -196,5 +203,21 @@ func TestTableWheel(t *testing.T) {
 	s.Frame()
 	if tb.Shown() != 10 || tb.Cursor() != -1 {
 		t.Fatalf("shown %d cursor %d", tb.Shown(), tb.Cursor())
+	}
+}
+
+func TestTableResizeCursor(t *testing.T) {
+	s, _ := newTblSim(t)
+	s.Move(99, 13) // the Name column's right edge
+	if s.App().cursor != CursorResizeH {
+		t.Fatal("no resize cursor over the edge")
+	}
+	s.Move(50, 13)
+	if s.App().cursor != CursorArrow {
+		t.Fatal("resize cursor away from the edge")
+	}
+	s.Move(99, 100) // the same x, in the rows
+	if s.App().cursor != CursorArrow {
+		t.Fatal("resize cursor over a row")
 	}
 }
