@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/DemiCloud/DemiGlass/ui"
 )
 
 func TestShellExpanderHitsItsText(t *testing.T) {
@@ -66,5 +68,24 @@ func TestShellSpinBothArrows(t *testing.T) {
 	sim.Click(down, r)
 	if s.spin.Value != 1.5 {
 		t.Errorf("down arrow twice: value %v, want 1.5", s.spin.Value)
+	}
+}
+
+func TestShellSwitchOnOff(t *testing.T) {
+	s, sim := realShell(2)
+	r := rowOf(sim, "Notifications")
+	if r < 0 || !strings.Contains(sim.Line(r), "[ ●]") {
+		t.Fatalf("switch should read on: %q", sim.Line(r))
+	}
+	c := colOf(sim, r, "[ ●]")
+	sim.Click(c+1, r)
+	if s.sw.On || !strings.Contains(sim.Line(r), "[● ]") {
+		t.Errorf("after click: On=%v line %q", s.sw.On, sim.Line(r))
+	}
+	for i := 0; i < 40 && !sim.Reverse(c, r); i++ {
+		sim.Key(ui.KeyTab)
+	}
+	if !sim.Reverse(c, r) {
+		t.Errorf("switch never shows reverse video when tabbed to")
 	}
 }

@@ -215,3 +215,28 @@ func (p *cellPainter) tabMark(r Rect, c color.NRGBA, focus bool) {
 		}
 	})
 }
+
+// toggle is a switch: [ ●] on, [● ] off, the track coloured, reverse video
+// when it has the keyboard.
+func (p *cellPainter) toggle(r Rect, on bool, track, knob color.NRGBA, focus bool) {
+	c0, c1 := nearestCell(r.X, cellW), max(nearestCell(r.X+r.W, cellW), nearestCell(r.X, cellW)+3)
+	row := midCell(r.Y+r.H/2, cellH)
+	for x := c0; x < c1; x++ {
+		run := ' '
+		switch {
+		case x == c0:
+			run = '['
+		case x == c1-1:
+			run = ']'
+		case on && x == c1-2, !on && x == c0+1:
+			run = '●'
+		}
+		if k := p.at(x, row); k != nil {
+			k.bg, k.attr = track, 0
+			if focus {
+				k.attr = attrRev
+			}
+		}
+		p.put(x, row, run, knob)
+	}
+}

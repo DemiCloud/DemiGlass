@@ -37,10 +37,11 @@ func (s *Switch) Draw(c *Canvas, x, y int32) int32 {
 	s.app = a
 	th := a.theme
 	h := a.uy(a.metrics().ControlH)
-	tw, th2 := a.px(36), a.px(20)
+	tw, th2 := a.ux(a.metrics().SwitchW), a.either(20, cellH)
+	gap := a.either(10, cellW)
 	w := tw
 	if s.Label != "" {
-		w += a.px(10) + c.TextWidth(s.Label, 13, false)
+		w += gap + c.TextWidth(s.Label, 13, false)
 	}
 	s.rect = Rect{x, y, w, h}
 	if !s.Disabled {
@@ -69,20 +70,9 @@ func (s *Switch) Draw(c *Canvas, x, y int32) int32 {
 	case c.Hovered(s.rect):
 		track, knob = th.Muted, th.Surface
 	}
-	if s.kbOn && !s.Disabled {
-		g := a.px(2)
-		a.round(x-g, ty-g, tw+2*g, th2+2*g, (th2+2*g)/2, th.Accent)
-		a.round(x, ty, tw, th2, th2/2, th.Background)
-	}
-	a.round(x, ty, tw, th2, th2/2, track)
-	d := th2 - 2*a.px(3)
-	kx := x + a.px(3)
-	if s.On {
-		kx = x + tw - a.px(3) - d
-	}
-	a.round(kx, ty+a.px(3), d, d, d/2, knob)
+	a.toggle(Rect{x, ty, tw, th2}, s.On, track, knob, s.kbOn && !s.Disabled)
 	if s.Label != "" {
-		c.Text(s.Label, x+tw+a.px(10), y+(h-c.LineHeight(13, false))/2, 13, false, tcol)
+		c.Text(s.Label, x+tw+gap, y+(h-c.LineHeight(13, false))/2, 13, false, tcol)
 	}
 	return w
 }
