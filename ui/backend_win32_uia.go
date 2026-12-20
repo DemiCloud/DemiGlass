@@ -334,12 +334,18 @@ func initVtables() {
 					} else {
 						setVariant(ret, vtBSTR, comBstr(n.Name))
 					}
-				case 30008: // HasKeyboardFocus
-					setVariant(ret, vtBool, b2v(!root && n.Focused))
+				case 30008: // HasKeyboardFocus (the window's is the host's to answer)
+					if !root {
+						setVariant(ret, vtBool, b2v(n.Focused))
+					}
 				case 30009: // IsKeyboardFocusable
-					setVariant(ret, vtBool, b2v(!root && n.Role != RoleText && !n.Disabled))
+					if !root {
+						setVariant(ret, vtBool, b2v(n.Role != RoleText && !n.Disabled))
+					}
 				case 30010: // IsEnabled
-					setVariant(ret, vtBool, b2v(!n.Disabled))
+					if !root {
+						setVariant(ret, vtBool, b2v(!n.Disabled))
+					}
 				case 30011: // AutomationId
 					if !root {
 						setVariant(ret, vtBSTR, comBstr("dg"+itoa(o.idx)))
