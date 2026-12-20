@@ -61,15 +61,11 @@ type App struct {
 
 	page  page
 	layer int
-	hits  []hit
 	clips []Rect
 	focusState
-	pre              preedit // text an input method is composing
-	imeRect, imeSent Rect    // where the caret is this frame, and where the driver was told
-	imeOn, imeSet    bool    // a text widget has the caret this frame, and the driver was told
-	menuAt           func()
-	rightClicking    bool
-	mx, my           int32
+	imeState
+	pointerState
+	menuAt func()
 
 	selectState
 

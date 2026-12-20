@@ -59,3 +59,14 @@ func (a *App) syncIME() {
 	a.drv.setIME(a.imeOn, a.imeRect)
 	a.imeSet, a.imeSent = a.imeOn, a.imeRect
 }
+
+// imeState is the input method's side of an App: the pending composition and
+// where the caret is, so the driver can place the candidate window.
+type imeState struct {
+	pre              preedit // text an input method is composing
+	imeRect, imeSent Rect    // where the caret is this frame, and where the driver was told
+	imeOn, imeSet    bool    // a text widget has the caret this frame, and the driver was told
+}
+
+// beginIME starts a frame: no text widget has the caret yet.
+func (s *imeState) beginIME() { s.imeOn = false }

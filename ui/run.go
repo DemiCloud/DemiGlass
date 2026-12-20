@@ -786,9 +786,9 @@ func (a *App) render() {
 	a.frame++
 	a.dirty = false
 	a.cursor = CursorArrow
-	a.imeOn = false
+	a.beginIME()
 	a.beginFrame()
-	a.hits = a.hits[:0]
+	a.beginPointer()
 	a.a11yBegin()
 	a.beginSelect()
 	a.layer = layerPage

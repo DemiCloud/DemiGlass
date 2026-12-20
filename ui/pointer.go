@@ -1,0 +1,12 @@
+package ui
+
+// pointerState is the mouse as the frame sees it: where it is, and the
+// regions drawn this frame that a click can land on.
+type pointerState struct {
+	mx, my        int32
+	rightClicking bool
+	hits          []hit
+}
+
+// beginPointer starts a frame: regions are drawn afresh.
+func (p *pointerState) beginPointer() { p.hits = p.hits[:0] }
