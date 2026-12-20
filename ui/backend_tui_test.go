@@ -161,6 +161,25 @@ func TestTUILabelAndButton(t *testing.T) {
 	}
 }
 
+// A live switch to the high-contrast theme repaints the terminal in white on
+// black.
+func TestTUIHighContrast(t *testing.T) {
+	r := newTUIRig(t, newTUIForm(), 80, 30)
+	r.has("Name the new project")
+	r.a.Post(func() { r.a.SetTheme(HighContrastTheme()) })
+	x, y := r.find("Name the new project")
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		cells, w, _ := r.scr.GetContents()
+		fg, bg, _ := cells[y*w+x].Style.Decompose()
+		if fg.TrueColor() == tcell.NewRGBColor(255, 255, 255) && bg.TrueColor() == tcell.NewRGBColor(0, 0, 0) {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("label not white on black; screen:\n%s", r.text())
+}
+
 func TestTUIListKeysAndWheel(t *testing.T) {
 	f := newTUIForm()
 	r := newTUIRig(t, f, 80, 30)
