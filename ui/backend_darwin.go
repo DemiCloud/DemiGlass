@@ -4,8 +4,8 @@ package ui
 
 // The Cocoa backend: AppKit through the Objective-C runtime, loaded at run
 // time by purego (no cgo). It is a driver under the software painter. See
-// COCOA_DESIGN.md. It has not been run on a Mac: it was written against the
-// documentation and only cross-compiled.
+// COCOA_DESIGN.md. It can't be tested on the Linux dev machine, only
+// cross-compiled there.
 //
 // Cmd is reported as Event.Ctrl, so every Ctrl+key shortcut is Cmd+key here.
 // The physical Control key is not reported.
