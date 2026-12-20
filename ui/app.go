@@ -105,16 +105,16 @@ func (a *App) drawTooltip() {
 	if a.tip == "" {
 		return
 	}
-	tw := a.textWidth(a.tip, 12, false) + a.px(16)
-	th := a.lineHeight(12, false) + a.px(10)
-	x := max(min(a.mx+a.px(12), a.w-tw-a.px(4)), a.px(2))
-	y := a.my + a.px(18)
+	tw := a.textWidth(a.tip, 12, false) + a.either(16, 2*cellW)
+	th := a.lineHeight(12, false) + a.either(10, 0)
+	x := max(min(a.mx+a.either(12, cellW), a.w-tw-a.either(4, 0)), a.either(2, 0))
+	y := a.my + a.either(18, cellH)
 	if y+th > a.h {
-		y = a.my - th - a.px(6)
+		y = a.my - th - a.either(6, 0)
 	}
-	a.round(x-a.px(1), y-a.px(1), tw+a.px(2), th+a.px(2), a.px(5), a.theme.Line)
-	a.round(x, y, tw, th, a.px(5), a.theme.Popup)
-	a.text(a.tip, x+a.px(8), y+a.px(5), 12, false, a.theme.Text)
+	a.round(x-a.deco(1), y-a.deco(1), tw+a.deco(2), th+a.deco(2), a.deco(5), a.theme.Line)
+	a.round(x, y, tw, th, a.deco(5), a.theme.Popup)
+	a.text(a.tip, x+a.either(8, cellW), y+a.either(5, 0), 12, false, a.theme.Text)
 	a.tip = ""
 }
 

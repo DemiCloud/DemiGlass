@@ -93,31 +93,48 @@ func (d *Dialog) Draw(c *Canvas, r Rect) {
 	if bs.W == 0 || bs.H == 0 {
 		bs = Size{360, 120}
 	}
-	pad, gap := a.px(16), a.px(8)
+	// In a terminal the title gets a blank row above and below it.
+	pad, gap := a.either(16, 2*cellW), a.either(8, cellW)
+	padY := a.either(16, cellH)
 	bh := a.uy(a.metrics().ControlH)
-	title := a.px(40)
+	title := a.either(40, 3*cellH)
+	bodyW, bodyH := a.px(float64(bs.W)), a.px(float64(bs.H))
+	if a.cell { // whole cells
+		bodyW, bodyH = (bodyW+cellW-1)/cellW*cellW, (bodyH+cellH-1)/cellH*cellH
+	}
 	bw := func(g []DialogButton) (w int32) {
 		for _, b := range g {
 			w += a.buttonW(b.Label) + gap
 		}
 		return
 	}
-	w := max(a.px(float64(bs.W))+2*pad, bw(d.Left)+bw(d.Right)+2*pad)
+	w := max(bodyW+2*pad, bw(d.Left)+bw(d.Right)+2*pad)
 	w = min(w, r.W-2*gap)
-	h := title + a.px(float64(bs.H)) + pad + bh + pad
+	h := title + bodyH + padY + bh + padY
 	h = min(h, r.H-2*gap)
+	if a.cell { // on the cell grid
+		w, h = w/cellW*cellW, h/cellH*cellH
+	}
 	p := Rect{r.X + (r.W-w)/2, r.Y + (r.H-h)/2, w, h}
-	a.round(p.X-a.px(1), p.Y-a.px(1), p.W+a.px(2), p.H+a.px(2), a.px(10), a.theme.Line)
-	a.round(p.X, p.Y, p.W, p.H, a.px(10), a.theme.Popup)
+	if a.cell {
+		p.X, p.Y = p.X/cellW*cellW, p.Y/cellH*cellH
+	}
+	bd, rad := a.hair(), a.deco(10) // none in a terminal: the fill alone sets the panel apart
+	a.round(p.X-bd, p.Y-bd, p.W+2*bd, p.H+2*bd, rad, a.theme.Line)
+	a.round(p.X, p.Y, p.W, p.H, rad, a.theme.Popup)
 	a.clipHit(p.X, p.Y, p.W, p.H, func(bool) {}) // a click on the panel is not on the backdrop
-	a.text(d.Title, p.X+pad, p.Y+(title-a.lineHeight(14, true))/2+a.px(2), 14, true, a.theme.Text)
+	ty := p.Y + (title-a.lineHeight(14, true))/2 + a.px(2)
+	if a.cell {
+		ty = p.Y + cellH
+	}
+	a.text(d.Title, p.X+pad, ty, 14, true, a.theme.Text)
 	if d.Body != nil {
-		br := Rect{p.X + pad, p.Y + title, p.W - 2*pad, p.H - title - bh - 2*pad}
+		br := Rect{p.X + pad, p.Y + title, p.W - 2*pad, p.H - title - bh - 2*padY}
 		c.PushClip(br)
 		d.Body.Draw(c, br)
 		c.PopClip()
 	}
-	y := p.Y + p.H - pad - bh
+	y := p.Y + p.H - padY - bh
 	x := p.X + pad
 	for _, b := range d.Left {
 		x += a.button(b.Label, x, y, b.style(), func() { d.press(b) }) + gap

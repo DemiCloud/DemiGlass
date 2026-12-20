@@ -45,11 +45,11 @@ func (a *App) drawToasts() {
 		return
 	}
 	th := a.theme
-	pad, gap := a.px(12), a.px(8)
-	rad, b := a.px(6), max(a.px(1), 1)
+	pad, gap := a.either(12, cellW), a.either(8, 0)
+	rad, b := a.deco(6), a.hair()
 	lh := a.lineHeight(13, false)
-	maxW := min(a.px(320), a.w-2*a.px(12))
-	y := a.h - a.statusH() - a.px(12)
+	maxW := min(a.px(320), a.w-2*a.either(12, cellW))
+	y := a.h - a.statusH() - a.either(12, 0)
 	sh := th.Shadow
 	if sh.A == 0 {
 		sh = RGBA{0, 0, 0, 20}
@@ -61,16 +61,16 @@ func (a *App) drawToasts() {
 			w = max(w, a.textWidth(l, 13, false))
 		}
 		w += 2 * pad
-		h := int32(len(lines))*lh + 2*a.px(8)
-		x, top := a.w-a.px(12)-w, y-h
-		for k := int32(1); k <= 3; k++ {
+		h := int32(len(lines))*lh + 2*a.either(8, 0)
+		x, top := a.w-a.either(12, cellW)-w, y-h
+		for k := int32(1); k <= 3 && !a.cell; k++ {
 			s := a.px(float64(k))
 			a.round(x-s, top-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
 		}
 		a.round(x-b, top-b, w+2*b, h+2*b, rad, th.Line)
 		a.round(x, top, w, h, rad, th.Popup)
 		for j, l := range lines {
-			a.text(l, x+pad, top+a.px(8)+int32(j)*lh, 13, false, th.Text)
+			a.text(l, x+pad, top+a.either(8, 0)+int32(j)*lh, 13, false, th.Text)
 		}
 		y = top - gap
 	}
