@@ -247,6 +247,7 @@ func unknownMethods(k int) []uintptr {
 				return hrNoInterface
 			}
 			j := o.queryOf(guidAt(riid))
+			uiaLog("QI node %d %v -> %d", o.idx, guidAt(riid), j)
 			if j < 0 {
 				comPut(out, 0)
 				return hrNoInterface
@@ -280,6 +281,7 @@ func initVtables() {
 
 		simple := append(unk(ifSimple),
 			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_ProviderOptions
+				uiaLog("ProviderOptions")
 				comPut(ret, 1) // ProviderOptions_ServerSideProvider
 				return hrOK
 			}),
@@ -363,6 +365,7 @@ func initVtables() {
 				return hrOK
 			}),
 			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_HostRawElementProvider
+				uiaLog("HostRawElementProvider")
 				o := comSelf(this, ifSimple)
 				comPut(ret, 0)
 				if o != nil && o.idx < 0 {
@@ -375,6 +378,7 @@ func initVtables() {
 		frag := append(unk(ifFragment),
 			syscall.NewCallback(func(this, dir, ret uintptr) uintptr { // Navigate
 				o := comSelf(this, ifFragment)
+				uiaLog("Navigate dir %d", int32(dir))
 				comPut(ret, 0)
 				if o == nil {
 					return hrOK
@@ -411,6 +415,7 @@ func initVtables() {
 				return hrOK
 			}),
 			syscall.NewCallback(func(this, ret uintptr) uintptr { // GetRuntimeId
+				uiaLog("GetRuntimeId")
 				o := comSelf(this, ifFragment)
 				comPut(ret, 0)
 				if o == nil || o.idx < 0 {
@@ -428,6 +433,7 @@ func initVtables() {
 				return hrOK
 			}),
 			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_BoundingRectangle
+				uiaLog("BoundingRectangle")
 				o := comSelf(this, ifFragment)
 				*(*[4]float64)(comPtr(ret)) = [4]float64{}
 				if o != nil && o.idx < 0 { // the window: its client area on screen
@@ -456,6 +462,7 @@ func initVtables() {
 			}),
 			syscall.NewCallback(func(this uintptr) uintptr { return hrNotSupported }), // SetFocus
 			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_FragmentRoot
+				uiaLog("FragmentRoot")
 				o := comSelf(this, ifFragment)
 				comPut(ret, 0)
 				if o != nil {
