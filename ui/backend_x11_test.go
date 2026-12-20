@@ -10,6 +10,23 @@ import (
 	"time"
 )
 
+func TestXftDPIOf(t *testing.T) {
+	for _, c := range []struct {
+		db   string
+		want float64
+	}{
+		{"", 96},
+		{"Xft.antialias:\t1\nXft.dpi:\t144\nXft.hinting: 1", 144},
+		{"Xft.dpi: 120.5", 120.5},
+		{"Xft.dpi: 5", 96},
+		{"Xft.dpi: junk", 96},
+	} {
+		if got := xftDPIOf(c.db); got != c.want {
+			t.Errorf("xftDPIOf(%q) = %v, want %v", c.db, got, c.want)
+		}
+	}
+}
+
 func TestX11Present(t *testing.T) {
 	if os.Getenv("DEMIGLASS_TEST_WINDOWS") == "" { // it shows a real window and takes focus
 		t.Skip("set DEMIGLASS_TEST_WINDOWS=1 to open a real window")

@@ -173,6 +173,8 @@ func (b *x11Backend) open(o windowOpts) (err error) {
 		return err
 	}
 	b.win = wid
+	// Xft.dpi lives on the root window: watch it so a DPI change applies live.
+	xproto.ChangeWindowAttributes(c, b.root, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange})
 	if b.gc, err = xproto.NewGcontextId(c); err != nil {
 		return err
 	}
@@ -274,18 +276,34 @@ func (b *x11Backend) pixelFormat(setup *xproto.SetupInfo, scr *xproto.ScreenInfo
 // xftDPI is Xft.dpi of the server's resource database, else 96.
 func (b *x11Backend) xftDPI() float64 {
 	r, err := xproto.GetProperty(b.c, false, b.root, b.a.resourceManager, xproto.AtomString, 0, 1<<14).Reply()
-	if err == nil {
-		for _, l := range strings.Split(string(r.Value), "\n") {
-			if v, ok := strings.CutPrefix(l, "Xft.dpi:"); ok {
-				var d float64
-				v = strings.TrimSpace(v)
-				if n, _ := parseFloat(v, &d); n > 0 && d >= 48 && d <= 960 {
-					return d
-				}
+	if err != nil {
+		return 96
+	}
+	return xftDPIOf(string(r.Value))
+}
+
+// xftDPIOf is the Xft.dpi line of an X resource database, else 96.
+func xftDPIOf(db string) float64 {
+	for _, l := range strings.Split(db, "\n") {
+		if v, ok := strings.CutPrefix(l, "Xft.dpi:"); ok {
+			var d float64
+			v = strings.TrimSpace(v)
+			if n, _ := parseFloat(v, &d); n > 0 && d >= 48 && d <= 960 {
+				return d
 			}
 		}
 	}
 	return 96
+}
+
+// refreshDPI re-reads Xft.dpi and reports whether the scale changed.
+func (b *x11Backend) refreshDPI() bool {
+	s := b.xftDPI() / 96
+	if s == b.dpiScale {
+		return false
+	}
+	b.dpiScale = s
+	return true
 }
 
 // parseFloat reads a decimal number; it reports how many bytes it used.
@@ -657,6 +675,14 @@ func (b *x11Backend) wait(timeout time.Duration, handle func(Event)) {
 			if ev.Window == b.win && (int32(ev.Width) != b.cw || int32(ev.Height) != b.ch) {
 				b.cw, b.ch = int32(ev.Width), int32(ev.Height)
 				resized = true
+			}
+		case xproto.PropertyNotifyEvent:
+			if ev.Window == b.root && ev.Atom == b.a.resourceManager { // xrdb or a settings daemon changed Xft.dpi
+				if b.refreshDPI() {
+					resized = true
+				}
+			} else {
+				b.process(ev)
 			}
 		default:
 			b.process(ev)
