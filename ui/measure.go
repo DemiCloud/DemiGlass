@@ -142,3 +142,27 @@ func (e *Expander) Measure(c *Canvas) (w, h Span) {
 	gw := a.ux(a.metrics().GlyphW) + a.padX()
 	return Span{Min: gw + c.TextWidth("M…", 13, true), Pref: gw + c.TextWidth(e.Title, 13, true)}, exact(c.control())
 }
+
+// Measure reports a text field's size: one row, as narrow as FieldSpan.
+func (f *Field) Measure(c *Canvas) (w, h Span) { return c.FieldSpan() }
+
+// scrollSpan is the room a scrolling region (a list, tree, table or text
+// area) needs: a few rows tall at least, and room for a dozen when there is
+// space. It scrolls, so it never needs more.
+func (c *Canvas) scrollSpan() (w, h Span) {
+	m := c.a.metrics()
+	row := c.a.uy(m.RowH)
+	return Span{Min: c.a.ux(m.FieldMinW), Pref: c.a.ux(m.PopupW)}, Span{Min: 3 * row, Pref: 12 * row}
+}
+
+// Measure reports a list's size; see scrollSpan.
+func (l *List) Measure(c *Canvas) (w, h Span) { return c.scrollSpan() }
+
+// Measure reports a tree's size; see scrollSpan.
+func (t *Tree) Measure(c *Canvas) (w, h Span) { return c.scrollSpan() }
+
+// Measure reports a table's size; see scrollSpan.
+func (t *Table) Measure(c *Canvas) (w, h Span) { return c.scrollSpan() }
+
+// Measure reports a text area's size; see scrollSpan.
+func (t *TextArea) Measure(c *Canvas) (w, h Span) { return c.scrollSpan() }

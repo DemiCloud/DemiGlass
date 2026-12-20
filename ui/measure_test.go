@@ -32,6 +32,11 @@ func TestMeasure(t *testing.T) {
 		"radio":  &Radio{Items: []string{"a", "b"}},
 		"prog":   &Progress{},
 		"exp":    &Expander{Title: "More"},
+		"field":  &Field{},
+		"list":   &List{},
+		"tree":   &Tree{},
+		"table":  &Table{},
+		"area":   NewTextArea(""),
 	} {
 		w, h := m.Measure(c)
 		ok(name, w, h)
