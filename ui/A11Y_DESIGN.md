@@ -48,3 +48,10 @@ Invoke patterns run `Node.Invoke` on the UI goroutine via `Post`.
 focus; `Toast` calls it. On Windows it raises `EVENT_SYSTEM_ALERT` on a
 reserved child id (`alertChild`, far above node indexes, which shift between
 frames) whose name is the text and whose role is `ROLE_SYSTEM_ALERT`.
+
+## Regions, expanders, splitters
+
+`Canvas.Region(r, name)` folds the text lines drawn inside r into one node
+(name, with the lines as its value) instead of one stop per line. `Expander`
+records a button that reports expanded or collapsed; `Splitter` records a
+`RoleSplitter` (MSAA separator) whose value is the divider position.

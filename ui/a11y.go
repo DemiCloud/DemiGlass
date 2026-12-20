@@ -1,6 +1,9 @@
 package ui
 
-import "sync"
+import (
+	"strings"
+	"sync"
+)
 
 // Role is what a control is, as a screen reader says it.
 type Role int
@@ -20,21 +23,24 @@ const (
 	RoleRadio
 	RoleSwitch
 	RoleColumnHeader
-	RoleCustom // a focusable control with no better role
-	RoleAlert  // a live message, spoken when it appears (see App.Announce)
+	RoleCustom   // a focusable control with no better role
+	RoleSplitter // a draggable divider; Value is its position
+	RoleAlert    // a live message, spoken when it appears (see App.Announce)
 )
 
 // Node describes one control for assistive technology (see A11Y_DESIGN.md).
 type Node struct {
-	Role     Role
-	Name     string
-	Value    string
-	R        Rect
-	Focused  bool
-	Checked  bool
-	Disabled bool
-	Selected bool
-	Invoke   func() // default action, run on the UI goroutine; nil if none
+	Role       Role
+	Name       string
+	Value      string
+	R          Rect
+	Focused    bool
+	Checked    bool
+	Disabled   bool
+	Selected   bool
+	Expandable bool // has a disclosed state; Expanded says which
+	Expanded   bool
+	Invoke     func() // default action, run on the UI goroutine; nil if none
 }
 
 // a11yState is the accessibility tree: the frame being drawn and the last
@@ -46,7 +52,47 @@ type a11yState struct {
 	last []Node
 	seq  int // bumped when last changes
 	br   *a11yBridge
-	foc  int // index of the focused node in last, -1 none
+	regs []a11yRegion // text regions recorded this frame
+	foc  int          // index of the focused node in last, -1 none
+}
+
+type a11yRegion struct {
+	r    Rect
+	name string
+}
+
+// Region marks r as one block of text for a screen reader: the lines drawn
+// inside it become a single node, named name, whose value is the lines
+// joined by newlines, instead of one stop per line.
+func (c *Canvas) Region(r Rect, name string) {
+	if c.a.ax.on {
+		c.a.ax.regs = append(c.a.ax.regs, a11yRegion{r, name})
+	}
+}
+
+// mergeRegions folds the text nodes inside each region into one.
+func mergeRegions(in []Node, regs []a11yRegion) []Node {
+	for _, g := range regs {
+		var out []Node
+		var lines []string
+		at := -1
+		for _, n := range in {
+			if n.Role == RoleText && n.R.X >= g.r.X && n.R.Y >= g.r.Y && n.R.X+n.R.W <= g.r.X+g.r.W && n.R.Y+n.R.H <= g.r.Y+g.r.H {
+				if at < 0 {
+					at = len(out)
+					out = append(out, Node{})
+				}
+				lines = append(lines, n.Name)
+				continue
+			}
+			out = append(out, n)
+		}
+		if at >= 0 {
+			out[at] = Node{Role: RoleText, Name: g.name, Value: strings.Join(lines, "\n"), R: g.r}
+		}
+		in = out
+	}
+	return in
 }
 
 // a11yBridge joins an App to a backend's accessibility provider.
@@ -83,7 +129,7 @@ func (a *App) note(n Node) {
 }
 
 // a11yBegin starts a frame's tree.
-func (a *App) a11yBegin() { a.ax.cur = a.ax.cur[:0] }
+func (a *App) a11yBegin() { a.ax.cur, a.ax.regs = a.ax.cur[:0], a.ax.regs[:0] }
 
 // a11yEnd publishes the frame: plain text inside a control is dropped.
 func (a *App) a11yEnd() {
@@ -97,6 +143,7 @@ func (a *App) a11yEnd() {
 		}
 		out = append(out, n)
 	}
+	out = mergeRegions(out, a.ax.regs)
 	out = a.a11yFocusFallback(out)
 	a.ax.mu.Lock()
 	a.ax.last = out

@@ -143,6 +143,7 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 		return []ui.MenuItem{{Label: "Top", Do: func() { s.scroll.Top = 0 }}, {Label: "Toast", Do: func() { c.Toast("From the context menu") }}}
 	})
 	body := s.scroll.Draw(c, view)
+	c.Region(view, "Scrolling lines")
 	for i := 0; i < 30; i++ {
 		c.SelectableText("scroll", i, fmt.Sprintf("Scrolling line %d", i+1), body.X+c.Cols(8, 1), body.Y+int32(i)*row+(row-c.LineHeight(13, false))/2, 13, false, t.Text)
 	}

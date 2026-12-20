@@ -121,3 +121,16 @@ func TestAnnounce(t *testing.T) {
 		t.Fatalf("announcements = %q", got)
 	}
 }
+
+func TestMergeRegions(t *testing.T) {
+	in := []Node{
+		{Role: RoleButton, Name: "ok", R: Rect{0, 0, 10, 10}},
+		{Role: RoleText, Name: "one", R: Rect{0, 20, 50, 10}},
+		{Role: RoleText, Name: "two", R: Rect{0, 30, 50, 10}},
+		{Role: RoleText, Name: "out", R: Rect{0, 200, 50, 10}},
+	}
+	got := mergeRegions(in, []a11yRegion{{Rect{0, 15, 100, 40}, "Lines"}})
+	if len(got) != 3 || got[1].Name != "Lines" || got[1].Value != "one\ntwo" || got[2].Name != "out" {
+		t.Fatalf("got %+v", got)
+	}
+}

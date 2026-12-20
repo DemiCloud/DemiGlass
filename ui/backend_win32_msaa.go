@@ -146,6 +146,8 @@ func msaaRole(r Role) uintptr {
 		return 0x19
 	case RoleText:
 		return 0x29
+	case RoleSplitter:
+		return 0x15
 	case RoleAlert:
 		return 0x08
 	}
@@ -166,7 +168,14 @@ func msaaState(n Node) uintptr {
 	if n.Checked {
 		s |= 0x10
 	}
-	if !n.Disabled && (n.Invoke != nil || n.Role == RoleEdit) {
+	if n.Expandable {
+		if n.Expanded {
+			s |= 0x200
+		} else {
+			s |= 0x400
+		}
+	}
+	if !n.Disabled && (n.Invoke != nil || n.Role == RoleEdit || n.Role == RoleSplitter) {
 		s |= 0x100000 // focusable
 	}
 	return s

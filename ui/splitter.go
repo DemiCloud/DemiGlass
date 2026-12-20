@@ -1,5 +1,7 @@
 package ui
 
+import "strconv"
+
 // Splitter lays out two panes with a divider between them that the user can
 // drag. Vertical puts the panes side by side (a vertical divider); otherwise
 // A is above B. Pos is where the divider sits, as a fraction of the room
@@ -91,6 +93,7 @@ func (s *Splitter) Draw(c *Canvas, r Rect) (Rect, Rect) {
 	}
 	s.kbOn = on
 
+	a.note(Node{Role: RoleSplitter, Name: "Splitter", Value: strconv.Itoa(int(s.pos()*100+.5)) + "%", R: s.div, Focused: s.kbOn})
 	hover := !s.drag && c.Hovered(s.div) && a.popup == nil
 	if s.drag || hover {
 		a.cursor = s.cursor()
