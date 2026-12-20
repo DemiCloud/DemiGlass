@@ -14,6 +14,7 @@ func realGallery(tab int) (*gallery, *ui.CellSim) {
 	s := &gallery{}
 	sim := ui.NewCellSim(ui.Config{Root: lazy{s}}, gridCols, gridRows)
 	s.app = sim.App()
+	s.app.SetTheme(ui.DarkTheme()) // the thumb check assumes a dark track, whatever the system theme is
 	s.page, s.tabs.Selected = 2, tab
 	sim.Frame()
 	return s, sim
