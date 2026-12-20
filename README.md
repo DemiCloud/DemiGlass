@@ -2,20 +2,29 @@
 
 Small cross-platform desktop GUI toolkit for Go. No cgo.
 
-Windows (Win32) and Linux (Wayland and X11) have native backends and build to a single static binary. macOS has an experimental Cocoa backend (pure Go through purego) that has never been run on a Mac. See [Backend design](https://github.com/DemiCloud/DemiGlass/wiki/Backend-Design).
+## Platforms
 
-Build with `-tags tui` and set `DEMIGLASS_BACKEND=tui` (or run with no display at all) to run the same widget tree in a terminal. This backend is experimental. It draws with plain Unicode by default. `DEMIGLASS_GLYPHS=extended` adds rounded switches and progress bars and round knobs. We use a few extra glyphs for that, and one place to get fonts that have them is [Nerd Fonts](https://www.nerdfonts.com/); set your terminal to such a font first, or they show as empty boxes. On the Linux console, dumb terminals and non-UTF-8 terminals it draws ASCII stand-ins (force it with `DEMIGLASS_GLYPHS=ascii`). Bracketed paste arrives as one text event, SIGTERM and SIGHUP restore the terminal, F10 (or `Config.MenuKey`) opens the menu bar, and Ctrl+Z suspends the program like a shell job (outside text fields, where it is undo).
+- **Windows** (Win32) and **Linux** (Wayland, X11): native backends, one static binary. Linux picks Wayland if `WAYLAND_DISPLAY` is set, else X11; `DEMIGLASS_BACKEND=wayland|x11` forces one.
+- **Terminal** (experimental): build with `-tags tui` and set `DEMIGLASS_BACKEND=tui` (or have no display) to run the same widget tree in a terminal.
+- **macOS**: experimental Cocoa backend (pure Go via purego), never run on a Mac.
 
-On Linux the backend is chosen at start: Wayland if `WAYLAND_DISPLAY` is set, else X11. `DEMIGLASS_BACKEND=wayland` or `x11` forces one. Wayland has fractional scaling, file drop and the five basic dead accents, but no input method (Windows has one: text fields show the composition inline and the candidate list follows the caret), horizontal wheel or raise, and the clipboard is text only.
+See [Backend design](https://github.com/DemiCloud/DemiGlass/wiki/Backend-Design).
 
-An app can open more windows with `App.NewWindow`: modeless, each with its own widget tree, sharing one UI lock so callbacks never run concurrently (`Config.OnClose` and `OnResize`, `App.PostAll`). Not yet positioned or owned by the parent.
+Known gaps: Wayland has no input method, horizontal wheel or raise, and a text-only clipboard. Extra windows (`App.NewWindow`) are modeless and not yet positioned or owned by their parent.
 
-> **Unstable.** Pre-1.0: the API changes without notice and without backwards compatibility until v1.0.
+### Terminal notes
 
-- Repo: https://github.com/DemiCloud/DemiGlass
-- Wiki: https://github.com/DemiCloud/DemiGlass/wiki
-- Design and requirements: [wiki](https://github.com/DemiCloud/DemiGlass/wiki/Design)
+- Plain Unicode by default. `DEMIGLASS_GLYPHS=extended` adds rounded switches, progress bars and round knobs; it needs a font with those glyphs, such as a [Nerd Font](https://www.nerdfonts.com/), or they show as boxes. `DEMIGLASS_GLYPHS=ascii` forces ASCII (automatic on the Linux console and non-UTF-8 terminals).
+- F10 (or `Config.MenuKey`) opens the menu bar. Ctrl+Z suspends like a shell job, except in text fields, where it is undo. SIGTERM and SIGHUP restore the terminal.
 
+## Accessibility and input
+
+- **Screen readers:** Windows exposes the widget tree through MSAA (roles, names, descriptions from tooltips, focus). `App.Announce` speaks a live message, and toasts use it. A `StatusSection` with `Live: true` announces each change. `sim` can inspect the tree in tests (`Nodes`, `FindNode`, `Invoke`, `Tree`).
+- **IME:** Windows shows the composition inline in fields and text areas, with the candidate list at the caret.
+
+> **Unstable.** Pre-1.0: the API changes without notice or backwards compatibility.
+
+Links: [repo](https://github.com/DemiCloud/DemiGlass), [wiki](https://github.com/DemiCloud/DemiGlass/wiki), [design](https://github.com/DemiCloud/DemiGlass/wiki/Design).
 Used by (or planned for): AproPoEs, doszer, net-scope.
 
 ## Widgets

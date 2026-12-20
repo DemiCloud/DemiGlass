@@ -7,6 +7,7 @@ type StatusSection struct {
 	Align   Align   // of the text inside the cell
 	OnClick func()  // makes the cell a button
 	Tip     string  // tooltip
+	Live    bool    // a screen reader speaks the text whenever it changes
 }
 
 // StatusBar is a strip of sections along the bottom of the window. Draw it
@@ -20,6 +21,7 @@ type StatusSection struct {
 // colour for an error, until the next Say.
 type StatusBar struct {
 	Sections []StatusSection
+	last     []string // each Live section's text as last announced
 }
 
 // Height is the bar's height in pixels.
@@ -66,6 +68,18 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 			text = a.message
 			if a.msgErr {
 				col = th.Error
+			}
+		}
+		if sec.Live {
+			if len(s.last) != n {
+				s.last = make([]string, n)
+				for j, o := range s.Sections { // the first frame is not news
+					s.last[j] = o.Text
+				}
+			}
+			if text != s.last[i] {
+				s.last[i] = text
+				a.Announce(text)
 			}
 		}
 		if sec.OnClick != nil {

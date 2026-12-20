@@ -122,6 +122,32 @@ func TestAnnounce(t *testing.T) {
 	}
 }
 
+type liveBarView struct{ bar *StatusBar }
+
+func (v *liveBarView) Draw(c *Canvas, r Rect) {
+	h := v.bar.Height(c)
+	v.bar.Draw(c, Rect{r.X, r.Y + r.H - h, r.W, h})
+}
+func (v *liveBarView) Event(Event) bool { return false }
+
+func TestStatusBarLive(t *testing.T) {
+	bar := &StatusBar{Sections: []StatusSection{{Text: "Ready", Live: true}, {Text: "quiet"}}}
+	s := NewSim(Config{Root: &liveBarView{bar}}, 400, 300)
+	var got []string
+	a := s.App()
+	a.ax.on = true
+	a.ax.br = &a11yBridge{alert: func(t string) { got = append(got, t) }}
+	s.Frame()
+	s.Frame()
+	bar.Sections[0].Text = "Saved"
+	bar.Sections[1].Text = "still quiet"
+	s.Frame()
+	s.Frame()
+	if len(got) != 1 || got[0] != "Saved" {
+		t.Fatalf("announcements = %q", got)
+	}
+}
+
 func TestMergeRegions(t *testing.T) {
 	in := []Node{
 		{Role: RoleButton, Name: "ok", R: Rect{0, 0, 10, 10}},
