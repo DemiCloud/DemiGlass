@@ -104,6 +104,7 @@ type uiaProvider struct {
 	mu   sync.Mutex
 	objs map[int]*uiaObj // by idx; the window is -1
 	ma   *msaaObj        // the MSAA client object, made on demand
+	foc  atomic.Int32    // node the last focus event named, plus one
 }
 
 var (
@@ -594,6 +595,7 @@ func (p *uiaProvider) focusChanged(i int) {
 	// The WinEvent route reaches MSAA clients (NVDA, JAWS, Narrator's legacy
 	// path); child ids are 1-based, the window itself is 0.
 	const eventObjectFocus = 0x8005
+	p.foc.Store(int32(i + 1))
 	call(pNotifyWinEvent, eventObjectFocus, p.hwnd(), objidClient, uintptr(i+1))
 	if call(pUiaClientsListen) == 0 {
 		return

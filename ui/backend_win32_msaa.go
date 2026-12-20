@@ -287,7 +287,12 @@ func initMsaa() {
 				setVariant(ret, 0, 0)
 				return hrInvalid
 			}
-			setVariant(ret, vtI4, msaaState(n))
+			st := msaaState(n)
+			if int32(id) == m.p.foc.Load() {
+				st |= 0x4 | 0x100000
+			}
+			uiaLog("msaa state child %d -> %#x", id, st)
+			setVariant(ret, vtI4, st)
 			return hrOK
 		}),
 		// get_accHelp
@@ -302,6 +307,10 @@ func initMsaa() {
 			setVariant(ret, 0, 0)
 			uiaLog("msaa accFocus")
 			if m == nil {
+				return hrOK
+			}
+			if f := m.p.foc.Load(); f > 0 {
+				setVariant(ret, vtI4, uintptr(f))
 				return hrOK
 			}
 			nodes, _ := m.p.br.nodes()
