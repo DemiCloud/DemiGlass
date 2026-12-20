@@ -192,6 +192,8 @@ func (t *Tree) Draw(c *Canvas, r Rect) {
 			c.Fill(rr, th.SurfaceHover)
 		}
 		x := in.X + pad + int32(row.depth)*indent
+		n := row.n
+		a.note(Node{Role: RoleListItem, Name: n.Text, R: rr, Focused: t.kbOn && n == t.Selected, Selected: n == t.Selected, Invoke: func() { t.Select(n) }})
 		if len(row.n.Children) > 0 {
 			kind := glyphDiscloseShut
 			if row.n.Open {

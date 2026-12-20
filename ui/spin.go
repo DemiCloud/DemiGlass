@@ -195,6 +195,7 @@ func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
 	if s.editing {
 		txt = s.buf
 	}
+	a.note(Node{Role: RoleEdit, Value: txt, R: s.rect, Focused: s.kbOn && !s.Disabled, Disabled: s.Disabled})
 	txt = c.Ellipsize(txt, w-aw-2*pad, 13, false)
 	lh := c.LineHeight(13, false)
 	ty := y + (h-lh)/2

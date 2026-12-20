@@ -720,6 +720,14 @@ func (a *App) mnText(text string, at int, under bool, x, y int32, c RGBA) {
 }
 
 // drawPopupLevel draws one popup, then its open submenu over it.
+// noteMenuItem tells a screen reader about one row of a popup menu.
+func (a *App) noteMenuItem(p *popup, label string, r Rect, focused, off bool, invoke func(), checked ...bool) {
+	if p.mn {
+		label, _, _ = mnemonic(label)
+	}
+	a.note(Node{Role: RoleMenuItem, Name: label, R: r, Focused: focused, Disabled: off, Checked: len(checked) > 0 && checked[0], Invoke: invoke})
+}
+
 func (a *App) drawPopupLevel(p *popup) {
 	sep := 0
 	for _, it := range p.items {
@@ -779,6 +787,7 @@ func (a *App) drawPopupLevel(p *popup) {
 		}
 		if p.off[i] {
 			label, keys, _ := strings.Cut(it, "\t")
+			a.noteMenuItem(p, label, Rect{x, iy, w, ih}, false, true, nil)
 			a.itemText(p, label, x+indent, iy+(ih-lh)/2, a.theme.Faint)
 			if keys != "" {
 				a.textRight(keys, x+w-tail, iy+(ih-lh)/2, 12, false, a.theme.Faint)
@@ -826,6 +835,17 @@ func (a *App) drawPopupLevel(p *popup) {
 		}
 		if hover && p.lastM != [2]int32{a.mx, a.my} {
 			p.lastM, p.kb = [2]int32{a.mx, a.my}, i+1 // the mouse moved: it picks the item
+		}
+		{
+			label, _, _ := strings.Cut(it, "\t")
+			i := i
+			var inv func()
+			if hasSub {
+				inv = open
+			} else {
+				inv = func() { a.choose(p, i) }
+			}
+			a.noteMenuItem(p, label, Rect{x, iy, w, ih}, p.kb == i+1, false, inv, p.isChecked(i))
 		}
 		if hover || p.kb == i+1 || (hasSub && p.childOf == i) {
 			a.highlight(x+a.deco(4), iy, w-a.deco(8), ih, a.deco(3), a.theme.Highlight)

@@ -84,3 +84,25 @@ func TestA11yFocusFallback(t *testing.T) {
 	}
 	t.Fatalf("focused tab is not a node: %+v", n)
 }
+
+type listOnly struct{ l *List }
+
+func (v *listOnly) Draw(c *Canvas, r Rect) { v.l.Draw(c, r) }
+func (v *listOnly) Event(e Event) bool     { return v.l.Event(e) }
+
+func TestA11yListRows(t *testing.T) {
+	l := &List{Items: []string{"Alice", "Bob"}, Selected: 1}
+	s := NewSim(Config{Root: &listOnly{l}}, 300, 200)
+	s.App().a11yEnable()
+	s.Frame()
+	n, _ := s.App().a11yNodes()
+	got := 0
+	for _, x := range n {
+		if x.Role == RoleListItem && x.Selected == (x.Name == "Bob") && (x.Name == "Alice" || x.Name == "Bob") {
+			got++
+		}
+	}
+	if got != 2 {
+		t.Fatalf("want 2 list rows, got %d: %+v", got, n)
+	}
+}

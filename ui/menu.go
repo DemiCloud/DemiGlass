@@ -269,6 +269,7 @@ func (b *MenuBar) Draw(c *Canvas, r Rect) {
 		}
 		a.mnText(label, at, under, lr.X+a.ux(mt.LabelPad), lr.Y+(lr.H-lh)/2, a.theme.Text)
 		i := i
+		a.note(Node{Role: RoleMenuItem, Name: label, R: lr, Focused: i == cur, Invoke: func() { b.show(i) }})
 		a.clipHit(lr.X, lr.Y, lr.W, lr.H, func(bool) { b.show(i) })
 	}
 }
