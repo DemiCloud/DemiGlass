@@ -145,6 +145,7 @@ func (c *clickCounter) count(btn uint8, x, y int32, t time.Time) uint8 {
 
 // waylandBackend is one top-level window.
 type waylandBackend struct {
+	tray *sni // the notification-area icon, or nil
 	conn *wlConn
 	// dial connects to the compositor; nil is wlDial. Tests set it.
 	dial func() (*wlConn, error)
@@ -367,6 +368,7 @@ func (b *waylandBackend) roundtrip() error {
 }
 
 func (b *waylandBackend) close() {
+	sniSet(&b.tray, nil, nil)
 	b.mu.Lock()
 	b.live = false
 	if b.efd > 0 {
@@ -1483,4 +1485,11 @@ func wlProbe() bool {
 	}
 	c.close()
 	return true
+}
+
+func (b *waylandBackend) setTray(t *Tray, post func(func())) bool { return sniSet(&b.tray, t, post) }
+
+// hide takes the window off the screen.
+func (b *waylandBackend) hide() {
+	b.minimize() // a Wayland client cannot unmap its window and map it again
 }

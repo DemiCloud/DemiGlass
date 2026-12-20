@@ -47,6 +47,7 @@ type x11Atoms struct {
 
 // x11Backend is one top-level window.
 type x11Backend struct {
+	tray   *sni // the notification-area icon, or nil
 	c      *xgb.Conn
 	win    xproto.Window
 	root   xproto.Window
@@ -388,6 +389,7 @@ func (b *x11Backend) setIcon(src image.Image) {
 }
 
 func (b *x11Backend) close() {
+	sniSet(&b.tray, nil, nil)
 	b.live.Store(false)
 	if b.c != nil {
 		if b.win != 0 {
@@ -1107,4 +1109,12 @@ func (b *x11Backend) convert(target xproto.Atom) ([]byte, bool) {
 			return nil, false
 		}
 	}
+}
+
+func (b *x11Backend) setTray(t *Tray, post func(func())) bool { return sniSet(&b.tray, t, post) }
+
+// hide takes the window off the screen and the taskbar.
+func (b *x11Backend) hide() {
+	b.shown = false
+	xproto.UnmapWindow(b.c, b.win)
 }
