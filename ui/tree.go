@@ -30,6 +30,7 @@ type Tree struct {
 	focused bool
 	kbOn    bool // had the Tab focus last frame
 	bar     barDrag
+	ta      typeahead
 }
 
 // treeRow is a node that is shown.
@@ -274,6 +275,16 @@ func (t *Tree) Event(e Event) bool {
 		}
 		t.top -= int(e.Wheel) * 3
 		t.clamp()
+		return true
+	case EventText:
+		if !t.focused || a.popup != nil {
+			return false
+		}
+		i := t.ta.find(a.now(), e.Text, t.index(t.Selected), len(t.rows), func(i int) string { return t.rows[i].n.Text })
+		if i < 0 {
+			return false
+		}
+		t.Select(t.rows[i].n)
 		return true
 	case EventKey:
 		if !t.focused || a.popup != nil || len(t.rows) == 0 {

@@ -65,12 +65,12 @@ func TestComboEditFreeTextAndEsc(t *testing.T) {
 	}
 }
 
-func TestComboNotEditableIgnoresTyping(t *testing.T) {
+func TestComboNotEditableDoesNotEdit(t *testing.T) {
 	s, cb, _ := newComboSim()
 	s.Click(40, 20)
 	s.Key(scEscape)
 	s.Type("g")
-	if cb.editing || cb.Text() != "" {
-		t.Fatal("typing must not edit a plain Combo")
+	if cb.editing || cb.Text() != "Gamma" {
+		t.Fatalf("typing must choose by prefix, not edit a plain Combo: %q", cb.Text())
 	}
 }

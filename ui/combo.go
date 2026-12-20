@@ -45,6 +45,7 @@ type Combo struct {
 	fresh   bool // the text is untouched, so typing replaces it
 	buf     string
 	match   []int // the Items the open list shows
+	ta      typeahead
 }
 
 // Select chooses item i; -1 clears the choice.
@@ -347,6 +348,14 @@ func (cb *Combo) Event(e Event) bool {
 		}
 		return in && cb.Editable
 	case EventText:
+		if !cb.Editable && cb.focused && a.popup == nil && !cb.Disabled {
+			i := cb.ta.find(a.now(), e.Text, cb.Selected, len(cb.Items), func(i int) string { return cb.Items[i] })
+			if i < 0 {
+				return false
+			}
+			cb.Select(i)
+			return true
+		}
 		if !cb.Editable || !cb.focused || a.popup != nil && !cb.isOpen() {
 			return false
 		}

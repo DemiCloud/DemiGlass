@@ -5,7 +5,8 @@ package ui
 //
 // Call Draw from the View's Draw and Event from its Event. A click chooses a
 // row and a double click (or Enter) activates it. Once the list has the
-// keyboard, Up, Down, PageUp, PageDown, Home and End move the choice.
+// keyboard, Up, Down, PageUp, PageDown, Home and End move the choice, and
+// typing the start of a row's text chooses it.
 type List struct {
 	Items      []string
 	Selected   int
@@ -19,6 +20,7 @@ type List struct {
 	focused bool
 	kbOn    bool // had the Tab focus last frame
 	bar     barDrag
+	ta      typeahead
 }
 
 // Select chooses row i, scrolls it into view, and reports it to OnChange.
@@ -173,6 +175,16 @@ func (l *List) Event(e Event) bool {
 		}
 		l.top -= int(e.Wheel) * 3
 		l.clamp()
+		return true
+	case EventText:
+		if !l.focused || a.popup != nil {
+			return false
+		}
+		i := l.ta.find(a.now(), e.Text, l.Selected, len(l.Items), func(i int) string { return l.Items[i] })
+		if i < 0 {
+			return false
+		}
+		l.Select(i)
 		return true
 	case EventKey:
 		if !l.focused || a.popup != nil || len(l.Items) == 0 {
