@@ -25,6 +25,7 @@ Known gaps: Wayland has no input method, horizontal wheel or raise, and a text-o
 - **Layout:** widgets report a `Measure` span (min, preferred, max) and one solver (`Fixed`, `Flex`, `Pref`, `Content` tracks) shares the space, so a date picker or a long translated label stays usable at large text sizes. Dialogs and popups never exceed the window.
 - **Dark/light:** an app that follows the OS tracks Windows' app mode and, on Linux, the XDG settings portal's color scheme (read over D-Bus, no cgo) and, on macOS, the system appearance (live, via the distributed notification center; untested, as it is only cross-compiled here).
 - **Text editing:** one shared core steps and deletes by grapheme cluster (emoji and combining marks are one character), Ctrl+arrows and Ctrl+Backspace/Delete work by word, and pasted text is cleaned of control characters and line endings. `Field.Password` draws bullets, blocks copy and cut, and hides the value from screen readers.
+- **Optional state binding:** widgets work on their own fields and callbacks; `Bind` ties one to a `Model` (`ui.NewValue`) so the model is the single source of truth, and `BindList` and `BindTable` show a `ListModel` (`ui.NewRows`) whose changes are reported by key, so selection stays on the same row. Models can be changed from any goroutine; subscribers run on the UI thread, once per frame.
 - **IME:** Windows shows the composition inline in fields and text areas, with the candidate list at the caret.
 
 > **Unstable.** Pre-1.0: the API changes without notice or backwards compatibility.
