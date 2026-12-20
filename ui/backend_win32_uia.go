@@ -286,7 +286,7 @@ func initVtables() {
 		simple := append(unk(ifSimple),
 			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_ProviderOptions
 				uiaLog("ProviderOptions")
-				comPut(ret, 1) // ProviderOptions_ServerSideProvider
+				comPut(ret, 0x101) // ServerSideProvider | UseComThreading: calls come back on our UI thread
 				return hrOK
 			}),
 			syscall.NewCallback(func(this, pattern, ret uintptr) uintptr { // GetPatternProvider
