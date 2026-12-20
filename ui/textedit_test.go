@@ -171,3 +171,18 @@ func TestCanvasIDTagsNextNode(t *testing.T) {
 		t.Fatalf("FindID = %+v %v, want the first OK button", n, ok)
 	}
 }
+
+func TestModalGivesBackKeyboardFocus(t *testing.T) {
+	s := NewSim(Config{Root: idView{}}, 200, 100)
+	s.Frame()
+	a := s.App()
+	a.focusKey = "k"
+	a.PushModal(idView{})
+	if a.focusKey != nil {
+		t.Fatal("modal inherits the page's keyboard focus")
+	}
+	a.PopModal()
+	if a.focusKey != "k" {
+		t.Errorf("focusKey = %v after the modal closed, want it back", a.focusKey)
+	}
+}
