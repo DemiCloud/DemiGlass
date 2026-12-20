@@ -6,8 +6,11 @@ import (
 	"image/color"
 	"os"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
+
+	"github.com/jezek/xgb/xproto"
 )
 
 func TestXftDPIOf(t *testing.T) {
@@ -24,6 +27,48 @@ func TestXftDPIOf(t *testing.T) {
 		if got := xftDPIOf(c.db); got != c.want {
 			t.Errorf("xftDPIOf(%q) = %v, want %v", c.db, got, c.want)
 		}
+	}
+}
+
+// TestX11LiveDPI changes Xft.dpi on the root window, as xrdb does, and expects
+// a resize event and the new scale. The window stays hidden; the property is
+// put back afterwards.
+func TestX11LiveDPI(t *testing.T) {
+	if os.Getenv("DEMIGLASS_TEST_WINDOWS") == "" {
+		t.Skip("set DEMIGLASS_TEST_WINDOWS=1 to open a real window")
+	}
+	if os.Getenv("DISPLAY") == "" {
+		t.Skip("no X display")
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	x := &x11Backend{}
+	b := newSoftBackend(x)
+	if err := b.open(windowOpts{title: "dpi", size: Size{200, 100}, minSize: Size{100, 50}}); err != nil {
+		t.Skipf("cannot open an X window: %v", err)
+	}
+	defer b.close()
+	set := func(v []byte) {
+		xproto.ChangeProperty(x.c, xproto.PropModeReplace, x.root, x.a.resourceManager, xproto.AtomString, 8, uint32(len(v)), v)
+		x.c.Sync()
+	}
+	old, _ := xproto.GetProperty(x.c, false, x.root, x.a.resourceManager, xproto.AtomString, 0, 1<<14).Reply()
+	var orig []byte
+	if old != nil {
+		orig = old.Value
+	}
+	defer set(orig)
+	want := 96.0
+	if x.dpiScale*96 == want {
+		want = 192
+	}
+	set([]byte("Xft.dpi:\t" + strconv.Itoa(int(want)) + "\n"))
+	resized := false
+	for i := 0; i < 5 && !resized; i++ {
+		b.wait(time.Second, func(e Event) { resized = resized || e.Kind == eventResize })
+	}
+	if _, _, _, _, dpi := b.size(); !resized || dpi != want/96 {
+		t.Fatalf("resized %v, scale %v, want %v", resized, dpi, want/96)
 	}
 }
 
