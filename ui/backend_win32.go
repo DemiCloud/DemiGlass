@@ -289,7 +289,8 @@ type win32Backend struct {
 	lastPt   point
 	nClicks  uint8
 
-	bgra   []byte // the last frame in BGRA, for WM_PAINT
+	uia    *uiaProvider // nil without an App
+	bgra   []byte       // the last frame in BGRA, for WM_PAINT
 	fw, fh int
 
 	m   msg
@@ -372,6 +373,9 @@ func (b *win32Backend) open(o windowOpts) (err error) {
 		return errors.New("ui: CreateWindowExW failed")
 	}
 	b.hwnd.Store(h)
+	if o.a11y != nil {
+		b.uia = newUIA(b.hwnd.Load, o.title, o.a11y)
+	}
 	if o.dark { // the title bar follows the theme; older Windows ignores it
 		dark := uint32(1)
 		call(pDwmSetWinAttr, h, 20, uintptr(unsafe.Pointer(&dark)), 4) // DWMWA_USE_IMMERSIVE_DARK_MODE
@@ -696,6 +700,12 @@ func (b *win32Backend) keyDown(vk uintptr) bool {
 
 func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 	switch m {
+	case wmGetObject:
+		if b.uia != nil {
+			if r, ok := b.uia.getObject(hwnd, wp, lp); ok {
+				return r
+			}
+		}
 	case wmClose:
 		b.push(Event{Kind: eventQuit})
 		return 0

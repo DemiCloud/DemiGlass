@@ -39,6 +39,8 @@ type windowOpts struct {
 	// frame lays out and draws one frame now. A driver whose OS runs its own
 	// loop during a resize may call it from there; nil for none.
 	frame func()
+	// a11y connects the window to assistive technology; nil for none.
+	a11y *a11yBridge
 }
 
 // driver is the window, its input and the OS services. Everything runs on

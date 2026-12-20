@@ -42,6 +42,23 @@ type a11yState struct {
 	mu   sync.Mutex
 	last []Node
 	seq  int // bumped when last changes
+	br   *a11yBridge
+	foc  int // index of the focused node in last, -1 none
+}
+
+// a11yBridge joins an App to a backend's accessibility provider.
+type a11yBridge struct {
+	enable func()               // a client connected: start recording (UI thread)
+	nodes  func() ([]Node, int) // the last whole frame (any thread)
+	post   func(fn func())      // run fn on the UI goroutine (any thread)
+	focus  func(i int)          // set by the backend: the focused node changed (UI thread)
+}
+
+// newBridge makes the App's side of the bridge.
+func (a *App) newBridge() *a11yBridge {
+	a.ax.br = &a11yBridge{enable: a.a11yEnable, nodes: a.a11yNodes, post: a.Post}
+	a.ax.foc = -1
+	return a.ax.br
 }
 
 // note records a node for this frame when a screen reader is listening.
@@ -71,6 +88,18 @@ func (a *App) a11yEnd() {
 	a.ax.last = out
 	a.ax.seq++
 	a.ax.mu.Unlock()
+	f := -1
+	for i, n := range out {
+		if n.Focused {
+			f = i
+		}
+	}
+	if f != a.ax.foc {
+		a.ax.foc = f
+		if f >= 0 && a.ax.br != nil && a.ax.br.focus != nil {
+			a.ax.br.focus(f)
+		}
+	}
 }
 
 // inControl reports whether r lies inside a recorded non-text node.

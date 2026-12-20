@@ -367,6 +367,7 @@ func (a *App) open() (backend, error) {
 		title: a.cfg.Title, size: size, minSize: ms,
 		borderless: a.cfg.Borderless, maximized: a.cfg.Maximized, icon: a.cfg.Icon,
 		dark: luminance(a.theme.Background) < 0.5,
+		a11y: a.newBridge(),
 		frame: func() { // from the window procedure, inside wait, where the lock is not held
 			a.with(func() {
 				if a.drv != nil && !a.quit {

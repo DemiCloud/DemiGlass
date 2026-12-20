@@ -1,0 +1,554 @@
+//go:build windows
+
+package ui
+
+// A UI Automation provider for the Win32 window (see A11Y_DESIGN.md): COM
+// objects built from Go callbacks, answering WM_GETOBJECT. The tree is the
+// App's last whole frame, a flat list of children under the window.
+//
+// Limits: ElementProviderFromPoint takes doubles, which a Go callback cannot
+// read, so it answers nothing and clients walk the tree instead.
+
+import (
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+const (
+	wmGetObject = 0x003D
+
+	uiaRootObjectID = -25
+
+	hrOK           = 0
+	hrNoInterface  = 0x80004002
+	hrNotSupported = 0x80040204
+	hrUnavailable  = 0x80040201
+
+	uiaInvokePattern = 10000
+	uiaValuePattern  = 10002
+	uiaTogglePattern = 10015
+
+	uiaFocusChangedEvent = 20005
+
+	vtI4   = 3
+	vtBSTR = 8
+	vtBool = 11
+)
+
+var (
+	uiacore  = windows.NewLazySystemDLL("uiautomationcore.dll")
+	oleaut32 = windows.NewLazySystemDLL("oleaut32.dll")
+
+	pUiaReturnProvider  = uiacore.NewProc("UiaReturnRawElementProvider")
+	pUiaHostFromHwnd    = uiacore.NewProc("UiaHostProviderFromHwnd")
+	pUiaRaiseEvent      = uiacore.NewProc("UiaRaiseAutomationEvent")
+	pUiaClientsListen   = uiacore.NewProc("UiaClientsAreListening")
+	pSysAllocStringLen  = oleaut32.NewProc("SysAllocStringLen")
+	pSafeArrayCreateVec = oleaut32.NewProc("SafeArrayCreateVector")
+	pSafeArrayAccess    = oleaut32.NewProc("SafeArrayAccessData")
+	pSafeArrayUnaccess  = oleaut32.NewProc("SafeArrayUnaccessData")
+	pClientToScreen     = user32.NewProc("ClientToScreen")
+)
+
+type comGUID struct {
+	d1 uint32
+	d2 uint16
+	d3 uint16
+	d4 [8]byte
+}
+
+var (
+	iidUnknown  = comGUID{0, 0, 0, [8]byte{0xC0, 0, 0, 0, 0, 0, 0, 0x46}}
+	iidSimple   = comGUID{0xd6dd68d1, 0x86fd, 0x4332, [8]byte{0x86, 0x66, 0x9a, 0xbe, 0xde, 0xa2, 0xd2, 0x4c}}
+	iidFragment = comGUID{0xf7063da8, 0x8359, 0x439c, [8]byte{0x92, 0x97, 0xbb, 0xc5, 0x29, 0x9a, 0x7d, 0x87}}
+	iidFragRoot = comGUID{0x620ce2a5, 0xab8f, 0x40a9, [8]byte{0x86, 0xcb, 0xde, 0x3c, 0x75, 0x59, 0x9b, 0x58}}
+	iidInvoke   = comGUID{0x54fcb24b, 0xe18e, 0x47a2, [8]byte{0xb4, 0xd3, 0xec, 0xcb, 0xe7, 0x75, 0x99, 0xa2}}
+	iidToggle   = comGUID{0x56d00bd0, 0xc4f4, 0x433c, [8]byte{0xa8, 0x36, 0x1a, 0x52, 0xa5, 0x7e, 0x08, 0x92}}
+	iidValue    = comGUID{0xc7935180, 0x6fb3, 0x4201, [8]byte{0xb1, 0x74, 0x7d, 0xf7, 0x3a, 0xdb, 0xf6, 0x4a}}
+)
+
+// The interfaces an element implements, in the order of its vtable slots.
+const (
+	ifSimple = iota
+	ifFragment
+	ifRoot
+	ifInvoke
+	ifToggle
+	ifValue
+	ifCount
+)
+
+// uiaObj is one element: a COM object with a vtable pointer per interface.
+// idx is the node's index in the frame, or -1 for the window.
+type uiaObj struct {
+	vt   [ifCount]uintptr
+	refs atomic.Int32
+	p    *uiaProvider
+	idx  int
+}
+
+// uiaProvider serves one window.
+type uiaProvider struct {
+	hwnd  func() uintptr
+	title string
+	br    *a11yBridge
+
+	mu   sync.Mutex
+	objs map[int]*uiaObj // by idx; the window is -1
+}
+
+var (
+	uiaMu    sync.Mutex
+	uiaByPtr = map[uintptr]*uiaObj{} // an object's address to the object
+	uiaOnce  sync.Once
+	vtabs    [ifCount][]uintptr // the vtables; globals never move
+)
+
+// ptr turns an address a COM caller gave us into a pointer.
+func comPtr(u uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&u)) }
+
+func comPut(at uintptr, v uintptr) {
+	if at != 0 {
+		*(*uintptr)(comPtr(at)) = v
+	}
+}
+
+func (p *uiaProvider) obj(idx int) *uiaObj {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if o := p.objs[idx]; o != nil {
+		return o
+	}
+	o := &uiaObj{p: p, idx: idx}
+	o.refs.Store(1) // the provider's own reference keeps it alive
+	for i := range o.vt {
+		o.vt[i] = uintptr(unsafe.Pointer(&vtabs[i][0]))
+	}
+	uiaMu.Lock()
+	uiaByPtr[uintptr(unsafe.Pointer(o))] = o
+	uiaMu.Unlock()
+	if p.objs == nil {
+		p.objs = map[int]*uiaObj{}
+	}
+	p.objs[idx] = o
+	return o
+}
+
+// iface is the address of o's interface k.
+func (o *uiaObj) iface(k int) uintptr {
+	return uintptr(unsafe.Pointer(o)) + uintptr(k)*unsafe.Sizeof(uintptr(0))
+}
+
+// self finds the object a callback's this belongs to.
+func comSelf(this uintptr, k int) *uiaObj {
+	uiaMu.Lock()
+	defer uiaMu.Unlock()
+	return uiaByPtr[this-uintptr(k)*unsafe.Sizeof(uintptr(0))]
+}
+
+// node returns the node o stands for and whether it still exists.
+func (o *uiaObj) node() (Node, bool) {
+	if o.idx < 0 {
+		return Node{Role: RoleText}, true
+	}
+	nodes, _ := o.p.br.nodes()
+	if o.idx >= len(nodes) {
+		return Node{}, false
+	}
+	return nodes[o.idx], true
+}
+
+func guidAt(riid uintptr) comGUID { return *(*comGUID)(comPtr(riid)) }
+
+// queryOf says which interface of o answers an IID, or -1.
+func (o *uiaObj) queryOf(g comGUID) int {
+	switch g {
+	case iidUnknown, iidSimple:
+		return ifSimple
+	case iidFragment:
+		return ifFragment
+	case iidFragRoot:
+		if o.idx < 0 {
+			return ifRoot
+		}
+	case iidInvoke:
+		return ifInvoke
+	case iidToggle:
+		return ifToggle
+	case iidValue:
+		return ifValue
+	}
+	return -1
+}
+
+func comBstr(s string) uintptr {
+	u := windows.StringToUTF16(s)
+	u = u[:len(u)-1]
+	var p *uint16
+	if len(u) > 0 {
+		p = &u[0]
+	}
+	return call(pSysAllocStringLen, uintptr(unsafe.Pointer(p)), uintptr(len(u)))
+}
+
+func setVariant(v uintptr, vt uint16, val uintptr) {
+	*(*[2]uint64)(comPtr(v)) = [2]uint64{}
+	*(*uint16)(comPtr(v)) = vt
+	*(*uintptr)(comPtr(v + 8)) = val
+}
+
+func controlType(r Role) int {
+	switch r {
+	case RoleButton:
+		return 50000
+	case RoleCheckBox, RoleSwitch:
+		return 50002
+	case RoleEdit:
+		return 50004
+	case RoleLink:
+		return 50005
+	case RoleListItem:
+		return 50007
+	case RoleMenuItem:
+		return 50011
+	case RoleProgress:
+		return 50012
+	case RoleRadio:
+		return 50013
+	case RoleSlider:
+		return 50015
+	case RoleTab:
+		return 50019
+	}
+	return 50020 // text
+}
+
+func b2v(b bool) uintptr {
+	if b {
+		return 0xFFFF // VARIANT_TRUE as a 16-bit value
+	}
+	return 0
+}
+
+// unknownMethods are the three IUnknown slots of interface k.
+func unknownMethods(k int) []uintptr {
+	return []uintptr{
+		syscall.NewCallback(func(this, riid, out uintptr) uintptr {
+			o := comSelf(this, k)
+			if o == nil {
+				return hrNoInterface
+			}
+			j := o.queryOf(guidAt(riid))
+			if j < 0 {
+				comPut(out, 0)
+				return hrNoInterface
+			}
+			o.refs.Add(1)
+			comPut(out, o.iface(j))
+			return hrOK
+		}),
+		syscall.NewCallback(func(this uintptr) uintptr {
+			if o := comSelf(this, k); o != nil {
+				return uintptr(o.refs.Add(1))
+			}
+			return 1
+		}),
+		syscall.NewCallback(func(this uintptr) uintptr {
+			if o := comSelf(this, k); o != nil {
+				if n := o.refs.Add(-1); n > 0 {
+					return uintptr(n)
+				}
+				o.refs.Store(1) // the provider keeps its objects
+			}
+			return 1
+		}),
+	}
+}
+
+// initVtables builds the shared vtables once.
+func initVtables() {
+	uiaOnce.Do(func() {
+		unk := unknownMethods
+
+		simple := append(unk(ifSimple),
+			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_ProviderOptions
+				comPut(ret, 1) // ProviderOptions_ServerSideProvider
+				return hrOK
+			}),
+			syscall.NewCallback(func(this, pattern, ret uintptr) uintptr { // GetPatternProvider
+				o := comSelf(this, ifSimple)
+				comPut(ret, 0)
+				if o == nil || o.idx < 0 {
+					return hrOK
+				}
+				n, ok := o.node()
+				if !ok {
+					return hrOK
+				}
+				k := -1
+				switch int32(pattern) {
+				case uiaInvokePattern:
+					if n.Invoke != nil && n.Role != RoleCheckBox && n.Role != RoleSwitch {
+						k = ifInvoke
+					}
+				case uiaTogglePattern:
+					if n.Invoke != nil && (n.Role == RoleCheckBox || n.Role == RoleSwitch) {
+						k = ifToggle
+					}
+				case uiaValuePattern:
+					if n.Role == RoleEdit {
+						k = ifValue
+					}
+				}
+				if k >= 0 {
+					o.refs.Add(1)
+					comPut(ret, o.iface(k))
+				}
+				return hrOK
+			}),
+			syscall.NewCallback(func(this, id, ret uintptr) uintptr { // GetPropertyValue
+				o := comSelf(this, ifSimple)
+				setVariant(ret, 0, 0)
+				if o == nil {
+					return hrOK
+				}
+				n, ok := o.node()
+				if !ok {
+					return hrUnavailable
+				}
+				root := o.idx < 0
+				switch int32(id) {
+				case 30003: // ControlType
+					if root {
+						setVariant(ret, vtI4, 50032)
+					} else {
+						setVariant(ret, vtI4, uintptr(controlType(n.Role)))
+					}
+				case 30005: // Name
+					if root {
+						setVariant(ret, vtBSTR, comBstr(o.p.title))
+					} else {
+						setVariant(ret, vtBSTR, comBstr(n.Name))
+					}
+				case 30008: // HasKeyboardFocus
+					setVariant(ret, vtBool, b2v(!root && n.Focused))
+				case 30009: // IsKeyboardFocusable
+					setVariant(ret, vtBool, b2v(!root && n.Role != RoleText && !n.Disabled))
+				case 30010: // IsEnabled
+					setVariant(ret, vtBool, b2v(!n.Disabled))
+				case 30011: // AutomationId
+					if !root {
+						setVariant(ret, vtBSTR, comBstr("dg"+itoa(o.idx)))
+					}
+				case 30012, 30024: // ClassName, FrameworkId
+					setVariant(ret, vtBSTR, comBstr("DemiGlass"))
+				case 30016, 30017: // IsControlElement, IsContentElement
+					setVariant(ret, vtBool, b2v(true))
+				}
+				return hrOK
+			}),
+			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_HostRawElementProvider
+				o := comSelf(this, ifSimple)
+				comPut(ret, 0)
+				if o != nil && o.idx < 0 {
+					call(pUiaHostFromHwnd, o.p.hwnd(), ret)
+				}
+				return hrOK
+			}),
+		)
+
+		frag := append(unk(ifFragment),
+			syscall.NewCallback(func(this, dir, ret uintptr) uintptr { // Navigate
+				o := comSelf(this, ifFragment)
+				comPut(ret, 0)
+				if o == nil {
+					return hrOK
+				}
+				nodes, _ := o.p.br.nodes()
+				to := -2
+				switch int32(dir) {
+				case 0: // parent
+					if o.idx >= 0 {
+						to = -1
+					}
+				case 1: // next sibling
+					if o.idx >= 0 && o.idx+1 < len(nodes) {
+						to = o.idx + 1
+					}
+				case 2: // previous sibling
+					if o.idx > 0 {
+						to = o.idx - 1
+					}
+				case 3: // first child
+					if o.idx < 0 && len(nodes) > 0 {
+						to = 0
+					}
+				case 4: // last child
+					if o.idx < 0 && len(nodes) > 0 {
+						to = len(nodes) - 1
+					}
+				}
+				if to != -2 {
+					t := o.p.obj(to)
+					t.refs.Add(1)
+					comPut(ret, t.iface(ifFragment))
+				}
+				return hrOK
+			}),
+			syscall.NewCallback(func(this, ret uintptr) uintptr { // GetRuntimeId
+				o := comSelf(this, ifFragment)
+				comPut(ret, 0)
+				if o == nil || o.idx < 0 {
+					return hrOK // the window's id comes from its host
+				}
+				sa := call(pSafeArrayCreateVec, vtI4, 0, 2)
+				if sa == 0 {
+					return hrOK
+				}
+				var data uintptr
+				call(pSafeArrayAccess, sa, uintptr(unsafe.Pointer(&data)))
+				*(*[2]int32)(comPtr(data)) = [2]int32{3, int32(o.idx + 1)} // UiaAppendRuntimeId
+				call(pSafeArrayUnaccess, sa)
+				comPut(ret, sa)
+				return hrOK
+			}),
+			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_BoundingRectangle
+				o := comSelf(this, ifFragment)
+				*(*[4]float64)(comPtr(ret)) = [4]float64{}
+				if o == nil || o.idx < 0 {
+					return hrOK
+				}
+				n, ok := o.node()
+				if !ok {
+					return hrUnavailable
+				}
+				pt := point{n.R.X, n.R.Y}
+				call(pClientToScreen, o.p.hwnd(), uintptr(unsafe.Pointer(&pt)))
+				*(*[4]float64)(comPtr(ret)) = [4]float64{float64(pt.x), float64(pt.y), float64(n.R.W), float64(n.R.H)}
+				return hrOK
+			}),
+			syscall.NewCallback(func(this, ret uintptr) uintptr { // GetEmbeddedFragmentRoots
+				comPut(ret, 0)
+				return hrOK
+			}),
+			syscall.NewCallback(func(this uintptr) uintptr { return hrNotSupported }), // SetFocus
+			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_FragmentRoot
+				o := comSelf(this, ifFragment)
+				comPut(ret, 0)
+				if o != nil {
+					r := o.p.obj(-1)
+					r.refs.Add(1)
+					comPut(ret, r.iface(ifRoot))
+				}
+				return hrOK
+			}),
+		)
+
+		root := append(unk(ifRoot),
+			// ElementProviderFromPoint(double x, double y, **ret): the
+			// doubles are in registers a Go callback cannot see, so the
+			// answer is nothing; the result pointer is the third argument.
+			syscall.NewCallback(func(this, a1, ret uintptr) uintptr {
+				comPut(ret, 0)
+				return hrOK
+			}),
+			syscall.NewCallback(func(this, ret uintptr) uintptr { // GetFocus
+				o := comSelf(this, ifRoot)
+				comPut(ret, 0)
+				if o == nil {
+					return hrOK
+				}
+				nodes, _ := o.p.br.nodes()
+				for i, n := range nodes {
+					if n.Focused {
+						t := o.p.obj(i)
+						t.refs.Add(1)
+						comPut(ret, t.iface(ifFragment))
+					}
+				}
+				return hrOK
+			}),
+		)
+
+		act := func(k int) uintptr {
+			return syscall.NewCallback(func(this uintptr) uintptr { // Invoke, Toggle
+				o := comSelf(this, k)
+				if o == nil {
+					return hrUnavailable
+				}
+				n, ok := o.node()
+				if !ok || n.Invoke == nil {
+					return hrUnavailable
+				}
+				o.p.br.post(n.Invoke)
+				return hrOK
+			})
+		}
+		invoke := append(unk(ifInvoke), act(ifInvoke))
+
+		toggle := append(unk(ifToggle), act(ifToggle),
+			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_ToggleState
+				o := comSelf(this, ifToggle)
+				comPut(ret, 0)
+				if o != nil {
+					if n, ok := o.node(); ok && n.Checked {
+						comPut(ret, 1)
+					}
+				}
+				return hrOK
+			}),
+		)
+
+		value := append(unk(ifValue),
+			syscall.NewCallback(func(this, v uintptr) uintptr { return hrNotSupported }), // SetValue
+			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_Value
+				o := comSelf(this, ifValue)
+				s := ""
+				if o != nil {
+					if n, ok := o.node(); ok {
+						s = n.Value
+					}
+				}
+				comPut(ret, comBstr(s))
+				return hrOK
+			}),
+			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_IsReadOnly
+				*(*int32)(comPtr(ret)) = -1
+				return hrOK
+			}),
+		)
+
+		vtabs = [ifCount][]uintptr{simple, frag, root, invoke, toggle, value}
+	})
+}
+
+// newUIA connects window hwnd (read through the function, as it is only
+// known after open) to the bridge.
+func newUIA(hwnd func() uintptr, title string, br *a11yBridge) *uiaProvider {
+	initVtables()
+	p := &uiaProvider{hwnd: hwnd, title: title, br: br}
+	br.focus = p.focusChanged
+	return p
+}
+
+// getObject answers WM_GETOBJECT; ok is false when the message is not for UI Automation.
+func (p *uiaProvider) getObject(hwnd, wp, lp uintptr) (uintptr, bool) {
+	if int32(lp) != uiaRootObjectID {
+		return 0, false
+	}
+	p.br.enable()
+	r := p.obj(-1)
+	return call(pUiaReturnProvider, hwnd, wp, lp, r.iface(ifSimple)), true
+}
+
+// focusChanged tells clients the keyboard focus moved to node i.
+func (p *uiaProvider) focusChanged(i int) {
+	if call(pUiaClientsListen) == 0 {
+		return
+	}
+	call(pUiaRaiseEvent, p.obj(i).iface(ifSimple), uiaFocusChangedEvent)
+}
