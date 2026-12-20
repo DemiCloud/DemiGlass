@@ -360,7 +360,7 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 		// Pending IME text sits in the caret's line and is underlined.
 		pn := 0
 		if focused && i == t.row && !t.ReadOnly && a.composing() {
-			pr := []rune(a.pre.text)
+			pr := []rune(a.ime.pre.text)
 			pn = len(pr)
 			r = append(r[:ccol:ccol], append(pr, r[ccol:]...)...)
 		}
@@ -370,7 +370,7 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 		if focused && i == t.row && !t.ReadOnly {
 			ci, ch := ccol, lh-a.deco(2)
 			if pn > 0 {
-				ci += utf8.RuneCountInString(a.pre.text[:a.pre.cur])
+				ci += utf8.RuneCountInString(a.ime.pre.text[:a.ime.pre.cur])
 			}
 			cr := Rect{tx + cw*int32(ci-t.left), ly, a.hair(), ch}
 			a.caret(cr, a.theme.Accent)

@@ -15,8 +15,9 @@ type preedit struct {
 	cur  int // the IME's cursor, a byte offset in text
 }
 
-// setPreedit makes s, with the cursor at byte offset cur, the pending text.
-func (a *App) setPreedit(s string, cur int) {
+// setPreedit makes s, with the cursor at byte offset cur, the pending text,
+// and reports whether it changed.
+func (m *inputMethod) setPreedit(s string, cur int) bool {
 	if s == "" {
 		cur = 0
 	}
@@ -24,17 +25,55 @@ func (a *App) setPreedit(s string, cur int) {
 	for cur < len(s) && !utf8.RuneStart(s[cur]) {
 		cur++
 	}
-	if p := (preedit{s, cur}); p != a.pre {
-		a.pre = p
+	p := preedit{s, cur}
+	if p == m.pre {
+		return false
+	}
+	m.pre = p
+	return true
+}
+
+// at records that a text widget has the caret, spanning r (the pending text,
+// or just the caret).
+func (m *inputMethod) at(r Rect) { m.rect, m.on = r, true }
+
+// composing reports whether an input method has pending text.
+func (m *inputMethod) composing() bool { return m.pre.text != "" }
+
+// sync tells d where the caret is, once per change, and drops pending text
+// when no text widget has focus. d may be nil.
+func (m *inputMethod) sync(d driver) {
+	if !m.on {
+		m.pre = preedit{}
+	}
+	if d == nil || m.on == m.set && (!m.on || m.rect == m.sent) {
+		return
+	}
+	d.setIME(m.on, m.rect)
+	m.set, m.sent = m.on, m.rect
+}
+
+// begin starts a frame: no text widget has the caret yet.
+func (m *inputMethod) begin() { m.on = false }
+
+// inputMethod is the input method's side of an App: the pending composition
+// and where the caret is, so the driver can place the candidate window. It
+// holds no *App.
+type inputMethod struct {
+	pre        preedit // text an input method is composing
+	rect, sent Rect    // where the caret is this frame, and where the driver was told
+	on, set    bool    // a text widget has the caret this frame, and the driver was told
+}
+
+// setPreedit makes s, with the cursor at byte offset cur, the pending text.
+func (a *App) setPreedit(s string, cur int) {
+	if a.ime.setPreedit(s, cur) {
 		a.dirty = true
 	}
 }
 
-// imeAt records that a text widget has the caret, spanning r (the pending
-// text, or just the caret).
-func (a *App) imeAt(r Rect) {
-	a.imeRect, a.imeOn = r, true
-}
+// imeAt records that a text widget has the caret, spanning r.
+func (a *App) imeAt(r Rect) { a.ime.at(r) }
 
 // imeMark underlines the pending text spanning r and returns r, at least as
 // wide as a caret, for imeAt.
@@ -45,28 +84,7 @@ func (a *App) imeMark(r Rect, c RGBA) Rect {
 }
 
 // composing reports whether an input method has pending text.
-func (a *App) composing() bool { return a.pre.text != "" }
+func (a *App) composing() bool { return a.ime.composing() }
 
-// syncIME tells the driver where the caret is, once per change, and drops
-// pending text when no text widget has focus.
-func (a *App) syncIME() {
-	if !a.imeOn {
-		a.pre = preedit{}
-	}
-	if a.win.drv == nil || a.imeOn == a.imeSet && (!a.imeOn || a.imeRect == a.imeSent) {
-		return
-	}
-	a.win.drv.setIME(a.imeOn, a.imeRect)
-	a.imeSet, a.imeSent = a.imeOn, a.imeRect
-}
-
-// imeState is the input method's side of an App: the pending composition and
-// where the caret is, so the driver can place the candidate window.
-type imeState struct {
-	pre              preedit // text an input method is composing
-	imeRect, imeSent Rect    // where the caret is this frame, and where the driver was told
-	imeOn, imeSet    bool    // a text widget has the caret this frame, and the driver was told
-}
-
-// beginIME starts a frame: no text widget has the caret yet.
-func (s *imeState) beginIME() { s.imeOn = false }
+// syncIME tells the driver where the caret is, once per change.
+func (a *App) syncIME() { a.ime.sync(a.win.drv) }

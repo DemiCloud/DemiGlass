@@ -38,7 +38,7 @@ type App struct {
 
 	frameState
 	focusState
-	imeState
+	ime inputMethod
 	pointerState
 
 	selectState

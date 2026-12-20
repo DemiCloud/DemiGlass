@@ -540,8 +540,8 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 		// goes where the IME's cursor is.
 		txt, cur, ps, pe := f.Text, f.cur, f.cur, f.cur
 		if pre {
-			txt = f.Text[:f.cur] + a.pre.text + f.Text[f.cur:]
-			cur, pe = f.cur+a.pre.cur, f.cur+len(a.pre.text)
+			txt = f.Text[:f.cur] + a.ime.pre.text + f.Text[f.cur:]
+			cur, pe = f.cur+a.ime.pre.cur, f.cur+len(a.ime.pre.text)
 		}
 		// Scrolled so the caret stays in view.
 		cx := a.textWidth(f.shown(txt[:cur]), 13, false)

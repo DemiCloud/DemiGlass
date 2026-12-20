@@ -135,7 +135,7 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	ty := y + (h-lh)/2
 	pre := ""
 	if cb.editing && cb.Editable && a.composing() {
-		pre = a.pre.text
+		pre = a.ime.pre.text
 		if cb.fresh {
 			label = ""
 		}

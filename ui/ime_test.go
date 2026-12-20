@@ -7,8 +7,8 @@ func TestPreeditField(t *testing.T) {
 	s.Click(50, 25)
 	s.Type("ab")
 	s.Frame()
-	base := s.App().imeRect
-	if !s.App().imeOn {
+	base := s.App().ime.rect
+	if !s.App().ime.on {
 		t.Fatal("a focused field should take input methods")
 	}
 	s.Preedit("にほん", len("にほ"))
@@ -18,12 +18,12 @@ func TestPreeditField(t *testing.T) {
 	if v.f.Text != "ab" {
 		t.Fatalf("preedit must not change the text: %q", v.f.Text)
 	}
-	if r := s.App().imeRect; r.X < base.X || r.W < 3 {
+	if r := s.App().ime.rect; r.X < base.X || r.W < 3 {
 		t.Fatalf("candidate rect should span the preedit: %v after %v", r, base)
 	}
 	s.Type("日本")
 	if v.f.Text != "ab日本" || s.App().composing() {
-		t.Fatalf("commit: %q %v", v.f.Text, s.App().pre)
+		t.Fatalf("commit: %q %v", v.f.Text, s.App().ime.pre)
 	}
 	s.Preedit("x", 1)
 	s.Preedit("", 0)
@@ -51,8 +51,8 @@ func TestPreeditDroppedWhenFocusLeaves(t *testing.T) {
 	s.Preedit("か", 3)
 	s.Click(300, 300)
 	s.Frame()
-	if s.App().imeOn || s.App().composing() {
-		t.Fatalf("no text widget has focus: on %v pre %v", s.App().imeOn, s.App().pre)
+	if s.App().ime.on || s.App().composing() {
+		t.Fatalf("no text widget has focus: on %v pre %v", s.App().ime.on, s.App().ime.pre)
 	}
 }
 
@@ -60,7 +60,7 @@ func TestPreeditCursorSnapsToRune(t *testing.T) {
 	s, _, _ := newEditSim(t)
 	s.Click(50, 25)
 	s.Preedit("かな", 1) // inside the first rune
-	if got := s.App().pre.cur; got != 3 {
+	if got := s.App().ime.pre.cur; got != 3 {
 		t.Fatalf("cur = %d", got)
 	}
 }
@@ -81,7 +81,7 @@ func TestPreeditTextArea(t *testing.T) {
 	}
 	s.Type("hi")
 	s.Preedit("かな", 6)
-	if !s.App().imeOn || !s.App().composing() {
+	if !s.App().ime.on || !s.App().composing() {
 		t.Fatal("text area should take input methods")
 	}
 	if v.ta.Text() != "hi" {
@@ -98,7 +98,7 @@ func TestPreeditEditableCombo(t *testing.T) {
 	s.Click(40, 20)
 	s.Type("x")
 	s.Preedit("かな", 6)
-	if !s.App().imeOn || !s.Has("xかな") {
+	if !s.App().ime.on || !s.Has("xかな") {
 		t.Fatalf("combo should show the preedit: %v", s.Texts())
 	}
 	s.Type("仮")

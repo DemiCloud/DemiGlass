@@ -632,7 +632,7 @@ func (a *App) event(e Event) {
 	case EventPreedit:
 		a.setPreedit(e.Text, int(e.Cursor))
 	case EventText:
-		a.pre = preedit{}
+		a.ime.pre = preedit{}
 		s := e.Text
 		if a.give(Event{Kind: EventText, Text: s}) || a.popup != nil {
 			break
@@ -734,7 +734,7 @@ func (a *App) render() {
 	a.rd.frame++
 	a.dirty = false
 	a.win.beginFrame()
-	a.beginIME()
+	a.ime.begin()
 	a.beginFrame()
 	a.beginPointer()
 	a.a11yBegin()
