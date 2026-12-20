@@ -294,6 +294,14 @@ func (t *Table) Filter() string { return t.filter }
 // Shown is the number of rows passing the filter.
 func (t *Table) Shown() int { return len(t.order) }
 
+// ShownRows is the data row index of each shown row, in display order: the
+// current sort and filter applied. Row i of Rows(false) is data row
+// ShownRows()[i].
+func (t *Table) ShownRows() []int {
+	t.init()
+	return append([]int(nil), t.order...)
+}
+
 // SortBy sorts by column col, descending or not; col -1 restores the data's
 // own order.
 func (t *Table) SortBy(col int, desc bool) {

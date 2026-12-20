@@ -418,3 +418,29 @@ func TestTableLastEdgeIsEasyToHit(t *testing.T) {
 		t.Fatal("the table's right edge is too thin to grab")
 	}
 }
+
+func TestTableShownRows(t *testing.T) {
+	_, tb := newTblSim(t)
+	if got := tb.ShownRows(); !reflect.DeepEqual(got, []int{0, 1, 2, 3}) {
+		t.Fatal(got)
+	}
+	tb.SortBy(0, false)
+	if got := tb.ShownRows(); !reflect.DeepEqual(got, []int{1, 2, 0, 3}) {
+		t.Fatal(got)
+	}
+	tb.SetFilter("a")
+	got := tb.ShownRows()
+	rows := tb.Rows(false)
+	if len(got) != len(rows) {
+		t.Fatal(got, rows)
+	}
+	for i, r := range got {
+		if rows[i][0] != tblData[r][0] {
+			t.Fatal(i, r, rows[i])
+		}
+	}
+	got[0] = 99 // a copy: the table is unchanged
+	if tb.ShownRows()[0] == 99 {
+		t.Fatal("ShownRows aliases the table's order")
+	}
+}
