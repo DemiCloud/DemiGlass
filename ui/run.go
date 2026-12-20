@@ -627,6 +627,12 @@ func (a *App) event(e Event) {
 			return
 		}
 	}
+	if a.cell && (e.Kind == EventMouseDown || e.Kind == EventMouseUp || e.Kind == EventMouseMove) {
+		// A terminal reports modifiers on the mouse event itself, not as key
+		// presses. Terminals keep Shift+click for their own selection, so
+		// Alt+click extends a selection too.
+		shiftHeld, ctrlHeld = e.Shift || e.Alt, e.Ctrl
+	}
 	switch e.Kind {
 	case eventQuit:
 		a.quit = true

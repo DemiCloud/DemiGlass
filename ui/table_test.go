@@ -444,3 +444,33 @@ func TestTableShownRows(t *testing.T) {
 		t.Fatal("ShownRows aliases the table's order")
 	}
 }
+
+// In a terminal the modifiers ride on the mouse event, and Alt+click extends
+// like Shift+click (terminals keep Shift+click for their own selection).
+func TestTableCellModifierClicks(t *testing.T) {
+	tb := &Table{
+		Columns: []Column{{Title: "Name", Width: 100}},
+		Len:     func() int { return len(tblData) },
+		Cell:    func(r, c int) string { return tblData[r][c] },
+	}
+	s := NewCellSim(Config{Root: tblView{tb}}, 40, 10)
+	press := func(row int, ctrl, shift, alt bool) {
+		y := int32((1+row)*cellH + cellH/2)
+		s.App().event(Event{Kind: EventMouseDown, X: 40, Y: y, Button: 1, Clicks: 1, Ctrl: ctrl, Shift: shift, Alt: alt})
+		s.App().event(Event{Kind: EventMouseUp, X: 40, Y: y, Button: 1, Ctrl: ctrl, Shift: shift, Alt: alt})
+		s.Frame()
+	}
+	press(0, false, false, false)
+	press(2, false, false, true) // Alt extends from row 0
+	if got := tb.Selected(); !reflect.DeepEqual(got, []int{0, 1, 2}) {
+		t.Fatal("alt:", got)
+	}
+	press(3, true, false, false) // Ctrl adds
+	if got := tb.Selected(); !reflect.DeepEqual(got, []int{0, 1, 2, 3}) {
+		t.Fatal("ctrl:", got)
+	}
+	press(1, false, false, false) // plain selects one
+	if got := tb.Selected(); !reflect.DeepEqual(got, []int{1}) {
+		t.Fatal("plain:", got)
+	}
+}
