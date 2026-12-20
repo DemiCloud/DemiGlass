@@ -35,6 +35,7 @@ type tuiBackend struct {
 	wakec chan struct{}
 	sigc  chan os.Signal
 	out   []Event
+	ascii bool // draw plain ASCII stand-ins for box and symbol glyphs
 
 	pasting bool // inside a bracketed paste
 	paste   []rune
@@ -71,6 +72,7 @@ func (b *tuiBackend) open(o windowOpts) error {
 	scr.HideCursor()
 	scr.SetTitle(o.title)
 	b.scr = scr
+	b.ascii = asciiTerm(scr.CharacterSet())
 	b.evs, b.quit = make(chan tcell.Event, 64), make(chan struct{})
 	go func() {
 		for {
@@ -212,7 +214,11 @@ func (b *tuiBackend) present() {
 			}
 			s := " "
 			if k.r != 0 {
-				s = string(k.r)
+				r := k.r
+				if b.ascii {
+					r = asciiGlyph(r)
+				}
+				s = string(r)
 			}
 			b.scr.Put(x, y, s, st)
 		}
