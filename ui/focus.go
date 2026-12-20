@@ -60,3 +60,56 @@ func (f *focusState) endFrame() {
 		f.focus, f.focusArea = nil, nil
 	}
 }
+
+// key handles the focus-traversal keys. moved reports that the focus changed
+// and the frame should be redrawn; fn, when not nil, is the action of the
+// focused stop for Enter or Space.
+func (f *focusState) key(sc int32, ctrl, alt, shift bool) (moved bool, fn func()) {
+	if ctrl || alt || f.focusArea != nil {
+		return false, nil
+	}
+	switch {
+	case sc == scTab && shift:
+		return f.tabMove(-1), nil
+	case sc == scTab:
+		return f.tabMove(1), nil
+	case f.focusKey != nil && sc == scEscape:
+		f.focusKey = nil
+		return true, nil
+	case f.focusKey != nil && (sc == scReturn || sc == scKPEnter || sc == scSpace):
+		if i := f.stopIndex(); i >= 0 {
+			if s := f.stops[i]; s.fld == nil && s.fn != nil {
+				return false, s.fn
+			}
+		}
+	}
+	return false, nil
+}
+
+// tabMove moves the keyboard focus d stops, wrapping; a Field stop gets the
+// text focus, any other blurs it. It walks the stops of the last frame by
+// key, so it is right however many events came since.
+func (f *focusState) tabMove(d int) bool {
+	n := len(f.stops)
+	if n == 0 {
+		return false
+	}
+	i := f.stopIndex()
+	if i < 0 {
+		i = -1
+		if d < 0 {
+			i = n
+		}
+		if f.focus != nil {
+			for j, s := range f.stops {
+				if s.fld == f.focus {
+					i = j
+				}
+			}
+		}
+	}
+	i = (i + d + n) % n
+	f.focusKey = f.stops[i].key
+	f.focus, f.focusArea = f.stops[i].fld, nil
+	return true
+}
