@@ -64,7 +64,7 @@ func osFileDialog(_ uintptr, d FileDialog, save bool) (string, error) {
 	}
 	panel := objc.ID(objc.GetClass(cls)).Send(sel(ctor))
 	if panel == 0 {
-		return "", errors.New("ui: no "+cls)
+		return "", errors.New("ui: no " + cls)
 	}
 	if !save {
 		panel.Send(sel("setCanChooseFiles:"), true)
