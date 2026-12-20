@@ -570,6 +570,38 @@ func TestWaylandFractional(t *testing.T) {
 	}
 }
 
+// A new preferred_scale while the window is open (the user changed the
+// display scale) resizes: an event, and size() reports the new scale.
+func TestWaylandScaleChange(t *testing.T) {
+	sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := startFakeCompositor(t, sv[1], 80, 40, "wp_viewporter", "wp_fractional_scale_manager_v1")
+	b := &waylandBackend{dial: func() (*wlConn, error) { return newWlConn(sv[0]), nil }}
+	if err := b.open(windowOpts{title: "fake", size: Size{200, 100}, minSize: Size{50, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		b.close()
+		<-f.done
+	}()
+	b.show()
+	b.wait(100*time.Millisecond, func(Event) {})
+	if _, _, _, _, dpi := b.size(); dpi != 1.5 {
+		t.Fatalf("dpi = %v, want 1.5", dpi)
+	}
+	b.fracScaleEvent(0, &wlDecoder{b: []byte{240, 0, 0, 0}}) // 240/120 = 2x
+	resized := false
+	b.wait(100*time.Millisecond, func(e Event) { resized = resized || e.Kind == eventResize })
+	if !resized {
+		t.Error("no resize event")
+	}
+	if ww, wh, pw, ph, dpi := b.size(); dpi != 2 || ww != 160 || wh != 80 || pw != ww || ph != wh {
+		t.Errorf("size = %d %d %d %d %v, want 160x80 at 2", ww, wh, pw, ph, dpi)
+	}
+}
+
 func TestWlDeadKeys(t *testing.T) {
 	for _, c := range []struct {
 		dead, next rune
