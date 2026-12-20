@@ -19,6 +19,7 @@ const (
 	RoleLink
 	RoleRadio
 	RoleSwitch
+	RoleCustom // a focusable control with no better role
 )
 
 // Node describes one control for assistive technology (see A11Y_DESIGN.md).
@@ -84,6 +85,7 @@ func (a *App) a11yEnd() {
 		}
 		out = append(out, n)
 	}
+	out = a.a11yFocusFallback(out)
 	a.ax.mu.Lock()
 	a.ax.last = out
 	a.ax.seq++
@@ -126,4 +128,36 @@ func (a *App) a11yEnable() {
 		a.ax.on = true
 		a.dirty = true
 	}
+}
+
+// a11yFocusFallback makes sure the keyboard focus is somewhere in the tree:
+// when the focused tab stop is a control that records no node of its own
+// (tabs, tables, lists, sliders), a generic one named from the text inside
+// it stands in, so a screen reader still announces it.
+func (a *App) a11yFocusFallback(out []Node) []Node {
+	for _, n := range out {
+		if n.Focused {
+			return out
+		}
+	}
+	if a.focusKey == nil {
+		return out
+	}
+	for _, s := range a.stops {
+		if s.key != a.focusKey {
+			continue
+		}
+		var name string
+		for _, n := range a.ax.cur {
+			if n.Role == RoleText && n.Name != "" && n.R.X >= s.r.X && n.R.Y >= s.r.Y &&
+				n.R.X+n.R.W <= s.r.X+s.r.W && n.R.Y+n.R.H <= s.r.Y+s.r.H {
+				if name != "" {
+					name += " "
+				}
+				name += n.Name
+			}
+		}
+		return append(out, Node{Role: RoleCustom, Name: name, R: s.r, Focused: true, Invoke: s.fn})
+	}
+	return out
 }

@@ -225,6 +225,8 @@ func controlType(r Role) int {
 		return 50015
 	case RoleTab:
 		return 50019
+	case RoleCustom:
+		return 50025
 	}
 	return 50020 // text
 }

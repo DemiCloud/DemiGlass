@@ -52,3 +52,35 @@ func TestA11yFocus(t *testing.T) {
 		t.Fatal("no node focused after Tab")
 	}
 }
+
+func TestA11yFocusWalk(t *testing.T) {
+	s := NewSim(Config{Root: &a11yView{}}, 400, 300)
+	s.App().a11yEnable()
+	s.Frame()
+	for i := 0; i < 4; i++ {
+		s.Key(scTab)
+		n, _ := s.App().a11yNodes()
+		f := -1
+		for j, x := range n {
+			if x.Focused {
+				f = j
+			}
+		}
+		t.Logf("tab %d -> node %d", i+1, f)
+	}
+}
+
+func TestA11yFocusFallback(t *testing.T) {
+	tb := &Tabs{Titles: []string{"Alpha", "Beta"}}
+	s := NewSim(Config{Root: &tabsOnly{tb}}, 300, 200)
+	s.App().a11yEnable()
+	s.Frame()
+	s.Key(scTab)
+	n, _ := s.App().a11yNodes()
+	for _, x := range n {
+		if x.Focused && x.Role == RoleCustom && x.Name != "" {
+			return
+		}
+	}
+	t.Fatalf("no stand-in for the focused tab strip: %+v", n)
+}
