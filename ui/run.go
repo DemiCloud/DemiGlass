@@ -229,9 +229,7 @@ func (a *App) Post(fn func()) {
 	if a.closed.Load() {
 		return
 	}
-	a.postMu.Lock()
-	a.posts = append(a.posts, fn)
-	a.postMu.Unlock()
+	a.posts.push(fn)
 	if a.drv != nil {
 		a.drv.wake()
 	}
@@ -547,11 +545,7 @@ func luminance(c RGBA) float64 {
 
 // drain runs the posted functions.
 func (a *App) drain() {
-	a.postMu.Lock()
-	fns := a.posts
-	a.posts = nil
-	a.postMu.Unlock()
-	for _, fn := range fns {
+	for _, fn := range a.posts.take() {
 		fn()
 		a.dirty = true
 	}

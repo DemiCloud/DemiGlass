@@ -4,13 +4,22 @@ package ui
 
 import (
 	"strconv"
-	"sync"
 	"time"
 
 	"golang.org/x/image/font/opentype"
 )
 
 type page int
+
+// frameState is what one frame's drawing walks through: the page being drawn,
+// the layer and clip stack, and (for Sim) the text drawn so far.
+type frameState struct {
+	page  page
+	layer int
+	clips []Rect
+	rec   bool   // record drawn text in seen (Sim)
+	seen  []Seen // text drawn this frame, in order
+}
 
 // App is the window and its UI state. Create one with New.
 type App struct {
@@ -21,9 +30,8 @@ type App struct {
 	square                bool           // Settings.Rounded is false: corners are square
 	skew                  time.Duration  // Sim.Advance: time added to now()
 
-	pages  []pageEntry
-	postMu sync.Mutex
-	posts  []func()
+	pages []pageEntry
+	posts postQueue
 
 	windowState
 
@@ -34,17 +42,12 @@ type App struct {
 	tip         string
 	tipState
 
-	page  page
-	layer int
-	clips []Rect
+	frameState
 	focusState
 	imeState
 	pointerState
 
 	selectState
-
-	rec  bool   // record drawn text in seen (Sim)
-	seen []Seen // text drawn this frame, in order
 
 	overlayState
 	noticeState
