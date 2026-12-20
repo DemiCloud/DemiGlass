@@ -570,9 +570,11 @@ func newUIA(hwnd func() uintptr, title string, br *a11yBridge) *uiaProvider {
 	return p
 }
 
-// msaaOnly (DEMIGLASS_A11Y=msaa) withholds the UI Automation provider, so
-// clients see a legacy window and follow its MSAA events instead.
-var msaaOnly = os.Getenv("DEMIGLASS_A11Y") == "msaa"
+// msaaOnly withholds the UI Automation provider, so clients see a legacy
+// window and follow its MSAA events: NVDA drops those events for a window
+// that answers UI Automation, and never hears our UIA focus events. Set
+// DEMIGLASS_A11Y=uia to serve UI Automation anyway.
+var msaaOnly = os.Getenv("DEMIGLASS_A11Y") != "uia"
 
 // getObject answers WM_GETOBJECT; ok is false when the message is not for UI Automation.
 func (p *uiaProvider) getObject(hwnd, wp, lp uintptr) (uintptr, bool) {
