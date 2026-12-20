@@ -602,16 +602,24 @@ func (p *uiaProvider) focusChanged(i int) {
 	uiaLog("raise focus event for node %d: hr=%#x", i, hr)
 }
 
+var (
+	logMu   sync.Mutex
+	logFile *os.File
+	logInit bool
+)
+
 // uiaLog appends a line to the file named by DEMIGLASS_A11Y_LOG, if set.
+// The file stays open, so logging does not slow the calls it describes.
 func uiaLog(format string, args ...any) {
-	path := os.Getenv("DEMIGLASS_A11Y_LOG")
-	if path == "" {
-		return
+	logMu.Lock()
+	defer logMu.Unlock()
+	if !logInit {
+		logInit = true
+		if path := os.Getenv("DEMIGLASS_A11Y_LOG"); path != "" {
+			logFile, _ = os.OpenFile(path, os.O_TRUNC|os.O_CREATE|os.O_WRONLY, 0o644)
+		}
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return
+	if logFile != nil {
+		fmt.Fprintf(logFile, format+"\n", args...)
 	}
-	fmt.Fprintf(f, format+"\n", args...)
-	f.Close()
 }
