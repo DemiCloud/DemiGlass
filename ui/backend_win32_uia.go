@@ -428,7 +428,15 @@ func initVtables() {
 			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_BoundingRectangle
 				o := comSelf(this, ifFragment)
 				*(*[4]float64)(comPtr(ret)) = [4]float64{}
-				if o == nil || o.idx < 0 {
+				if o != nil && o.idx < 0 { // the window: its client area on screen
+					var rc [4]int32
+					call(pGetClientRect, o.p.hwnd(), uintptr(unsafe.Pointer(&rc)))
+					pt := point{}
+					call(pClientToScreen, o.p.hwnd(), uintptr(unsafe.Pointer(&pt)))
+					*(*[4]float64)(comPtr(ret)) = [4]float64{float64(pt.x), float64(pt.y), float64(rc[2]), float64(rc[3])}
+					return hrOK
+				}
+				if o == nil {
 					return hrOK
 				}
 				n, ok := o.node()

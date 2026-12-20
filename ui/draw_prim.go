@@ -294,14 +294,13 @@ func (a *App) progress(r Rect, frac float64, track, fill RGBA) {
 	}
 }
 
-// tabMark marks the selected tab in r: a bar across the top (and the bottom
-// when focused).
+// tabMark marks the selected tab in r: the contrast with its neighbours does
+// it, plus a bar along the bottom when it has the keyboard.
 func (a *App) tabMark(r Rect, c RGBA, focus bool) {
 	if sp := a.shapes(); sp != nil {
 		sp.tabMark(r, nrgba(c), focus)
 		return
 	}
-	a.fill(r.X, r.Y, r.W, a.px(1), c)
 	if focus {
 		a.fill(r.X, r.Y+r.H-a.px(1)-1, r.W, a.px(1), c)
 	}
