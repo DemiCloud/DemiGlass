@@ -32,6 +32,7 @@ const (
 type Node struct {
 	Role       Role
 	Name       string
+	ID         string // set by Canvas.ID; empty if none
 	Value      string
 	Describe   string // longer help, from a tooltip
 	R          Rect
@@ -47,7 +48,8 @@ type Node struct {
 // a11yState is the accessibility tree: the frame being drawn and the last
 // whole frame, which assistive technology reads from other threads.
 type a11yState struct {
-	on   bool // recording; set by a backend when a client connects
+	on   bool   // recording; set by a backend when a client connects
+	id   string // Canvas.ID, taken by the next recorded node
 	cur  []Node
 	mu   sync.Mutex
 	last []Node
@@ -139,14 +141,18 @@ func (a *App) Announce(text string) {
 
 // note records a node for this frame when a screen reader is listening.
 func (a *App) note(n Node) {
+	id := a.ax.id
+	a.ax.id = ""
 	if !a.ax.on {
 		return
 	}
+	n.ID = id
 	a.ax.cur = append(a.ax.cur, n)
 }
 
 // a11yBegin starts a frame's tree.
 func (a *App) a11yBegin() {
+	a.ax.id = ""
 	a.ax.cur, a.ax.regs, a.ax.tips = a.ax.cur[:0], a.ax.regs[:0], a.ax.tips[:0]
 }
 
@@ -265,4 +271,12 @@ func hitNode(nodes []Node, px, py int32) int {
 		}
 	}
 	return best
+}
+
+// uiaID is the AutomationId: the author's ID, else a position-based one.
+func uiaID(n Node, idx int) string {
+	if n.ID != "" {
+		return n.ID
+	}
+	return "dg" + itoa(idx)
 }

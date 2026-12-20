@@ -105,6 +105,10 @@ func (c *Canvas) Checkbox(x, y int32, on bool, label string, fn func()) int32 {
 	return c.a.checkbox(x, y, on, label, fn)
 }
 
+// ID names the next widget drawn, for tests (Sim.FindID) and assistive
+// technology (UIA AutomationId). Optional: widgets work without one.
+func (c *Canvas) ID(id string) { c.a.ax.id = id }
+
 // Field draws a single-line text field; a click focuses it.
 func (c *Canvas) Field(f *Field, x, y, w int32) { c.a.drawField(f, x, y, w) }
 

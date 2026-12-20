@@ -286,6 +286,9 @@ func (t *TextArea) keyRaw(sc int32, ctrl bool, page int) bool {
 // drawTextArea draws t in a box, keeping the caret in view, and places
 // the caret where a click lands.
 func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
+	if a.focusArea == t {
+		a.focusSeen = true
+	}
 	tcol := a.theme.Text
 	if t.Disabled {
 		focused, tcol = false, a.theme.Faint

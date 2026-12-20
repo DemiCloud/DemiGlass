@@ -207,6 +207,17 @@ func (s *Sim) FindNode(role Role, name string) (Node, bool) {
 	return Node{}, false
 }
 
+// FindID returns the topmost node tagged with Canvas.ID(id).
+func (s *Sim) FindID(id string) (Node, bool) {
+	n := s.Nodes()
+	for i := len(n) - 1; i >= 0; i-- {
+		if n[i].ID == id {
+			return n[i], true
+		}
+	}
+	return Node{}, false
+}
+
 // Invoke runs the default action of the node of role named name, as a screen
 // reader's "activate" would, and draws a frame.
 func (s *Sim) Invoke(role Role, name string) error {

@@ -124,3 +124,50 @@ func TestPasswordField(t *testing.T) {
 		t.Errorf("Ctrl+Backspace left %q", f.Text)
 	}
 }
+
+type optField struct {
+	f    *Field
+	show bool
+}
+
+func (v *optField) Draw(c *Canvas, r Rect) {
+	if v.show {
+		c.Field(v.f, r.X+10, r.Y+10, 120)
+	}
+}
+func (v *optField) Event(Event) bool { return false }
+
+func TestFocusDropsWhenFieldLeavesTree(t *testing.T) {
+	v := &optField{f: &Field{}, show: true}
+	s := NewSim(Config{Root: v}, 200, 100)
+	s.Frame()
+	s.App().focus = v.f
+	s.Frame()
+	if s.App().focus != v.f {
+		t.Fatal("focus lost while the field is drawn")
+	}
+	v.show = false
+	s.Frame()
+	if s.App().focus != nil {
+		t.Error("focus still points at a field that left the tree")
+	}
+}
+
+type idView struct{}
+
+func (idView) Draw(c *Canvas, r Rect) {
+	c.ID("save")
+	c.Button("OK", r.X+10, r.Y+10, 0, nil)
+	c.Button("OK", r.X+10, r.Y+50, 0, nil)
+}
+func (idView) Event(Event) bool { return false }
+
+func TestCanvasIDTagsNextNode(t *testing.T) {
+	s := NewSim(Config{Root: idView{}}, 200, 100)
+	s.App().a11yEnable()
+	s.Frame()
+	n, ok := s.FindID("save")
+	if !ok || n.Role != RoleButton || n.R.Y > 40 {
+		t.Fatalf("FindID = %+v %v, want the first OK button", n, ok)
+	}
+}

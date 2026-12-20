@@ -504,6 +504,9 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 
 // drawField draws f in a box and makes a click focus it.
 func (a *App) drawField(f *Field, x, y, w int32) {
+	if a.focus == f {
+		a.focusSeen = true
+	}
 	h := a.uy(a.metrics().ControlH)
 	focused := a.focus == f && !f.Disabled
 	border, tcol := a.theme.Line, a.theme.Text

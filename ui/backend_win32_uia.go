@@ -365,7 +365,7 @@ func initVtables() {
 					}
 				case 30011: // AutomationId
 					if !root {
-						setVariant(ret, vtBSTR, comBstr("dg"+itoa(o.idx)))
+						setVariant(ret, vtBSTR, comBstr(uiaID(n, o.idx)))
 					}
 				case 30012, 30024: // ClassName, FrameworkId
 					setVariant(ret, vtBSTR, comBstr("DemiGlass"))
