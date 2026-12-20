@@ -177,3 +177,62 @@ func (s *Sim) Advance(d time.Duration) {
 	s.a.skew += d
 	s.Frame()
 }
+
+// Nodes is the accessibility tree of the last frame, the same one a screen
+// reader reads. The first call starts recording it and draws a frame.
+func (s *Sim) Nodes() []Node {
+	if !s.a.ax.on {
+		s.a.a11yEnable()
+		s.Frame()
+	}
+	n, _ := s.a.a11yNodes()
+	return append([]Node(nil), n...)
+}
+
+// FindNode returns the topmost node of role whose name is name.
+func (s *Sim) FindNode(role Role, name string) (Node, bool) {
+	n := s.Nodes()
+	for i := len(n) - 1; i >= 0; i-- {
+		if n[i].Role == role && n[i].Name == name {
+			return n[i], true
+		}
+	}
+	return Node{}, false
+}
+
+// Invoke runs the default action of the node of role named name, as a screen
+// reader's "activate" would, and draws a frame.
+func (s *Sim) Invoke(role Role, name string) error {
+	n, ok := s.FindNode(role, name)
+	if !ok {
+		return fmt.Errorf("no role %d node %q; tree:\n%s", role, name, s.Tree())
+	}
+	if n.Invoke == nil {
+		return fmt.Errorf("node %q has no action", name)
+	}
+	n.Invoke()
+	s.Frame()
+	return nil
+}
+
+// Tree lists the accessibility tree, one node per line.
+func (s *Sim) Tree() string {
+	var b strings.Builder
+	for _, n := range s.Nodes() {
+		fmt.Fprintf(&b, "role=%d %q", n.Role, n.Name)
+		if n.Value != "" {
+			fmt.Fprintf(&b, " value=%q", n.Value)
+		}
+		if n.Focused {
+			b.WriteString(" focused")
+		}
+		if n.Checked {
+			b.WriteString(" checked")
+		}
+		if n.Disabled {
+			b.WriteString(" disabled")
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}

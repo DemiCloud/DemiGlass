@@ -134,3 +134,19 @@ func TestMergeRegions(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestSimNodes(t *testing.T) {
+	s := NewSim(Config{Root: &a11yView{}}, 400, 300)
+	if _, ok := s.FindNode(RoleButton, "Save"); !ok {
+		t.Fatal("no Save button")
+	}
+	if err := s.Invoke(RoleCheckBox, "Dark"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Invoke(RoleButton, "Nope"); err == nil {
+		t.Fatal("missing node should fail")
+	}
+	if s.Tree() == "" {
+		t.Fatal("empty tree")
+	}
+}
