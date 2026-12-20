@@ -35,7 +35,8 @@ type Config struct {
 	Hidden     bool       // stay hidden until App.Show
 	Log        io.Writer  // diagnostics, one line per decision; nil is off (or the file named by $DEMIGLASS_LOG)
 	MenuKey    int32      // key that opens a MenuBar's first menu; 0 is F10 (some terminals keep F10 for themselves)
-	Maximized  bool       // start maximized
+	Maximized  bool       // start maximized; with Size, for restoring state the app saved (Size is the restored size, so save it only while !App.Maximized)
+	Pos        *Point     // screen pixels of the window's top-left; nil, or a spot off every screen (a changed monitor layout), lets the OS place it (see App.Position for where it is honoured)
 	OnShow     func()     // called once, under the UI lock, after the first frame is drawn: widgets exist, so App.Focus works here
 	OnClose    func()     // called once, under the UI lock, when the window has closed
 	OnResize   func(Size) // called after the window's size changed, with its logical size
@@ -319,6 +320,20 @@ func (a *App) Maximized() bool {
 	return a.drv != nil && a.drv.maximized()
 }
 
+// Position reports the window's top-left on the screen, in pixels, for an app
+// that saves it (Config.Pos restores it). ok is false where the platform has
+// no such position: Wayland's compositor owns placement, and a terminal has
+// no window to place. (macOS reports points, untested.) On X11 the window manager may shift a new window by its
+// frame, so a restored position can drift a little. While the window is
+// maximized or minimized the position is not the restored one: save it only
+// when !Maximized.
+func (a *App) Position() (p Point, ok bool) {
+	if a.drv == nil {
+		return Point{}, false
+	}
+	return a.drv.position()
+}
+
 // Maximize maximizes the window.
 func (a *App) Maximize() {
 	if !a.onUI() {
@@ -391,7 +406,7 @@ func (a *App) open() (backend, error) {
 	}
 	opts := windowOpts{
 		title: a.cfg.Title, size: size, minSize: ms,
-		borderless: a.cfg.Borderless, maximized: a.cfg.Maximized, icon: a.cfg.Icon,
+		borderless: a.cfg.Borderless, maximized: a.cfg.Maximized, pos: a.cfg.Pos, icon: a.cfg.Icon,
 		dark: luminance(a.theme.Background) < 0.5,
 		a11y: a.newBridge(),
 		frame: func() { // from the window procedure, inside wait, where the lock is not held

@@ -152,6 +152,9 @@ func (d *cocoa) open(o windowOpts) error {
 		style |= 1 << 15 // full-size content view: the toolkit's own title bar sits under the native one
 	}
 	rect := cgRect{X: 200, Y: 200, W: float64(o.size.W), H: float64(o.size.H)}
+	if o.pos != nil && reachable(*o.pos, o.size.W, screenRects()) { // top-down screen pixels to AppKit's bottom-up points
+		rect.X, rect.Y = float64(o.pos.X), primaryHeight()-float64(o.pos.Y)-rect.H
+	}
 	w := d.send(d.class("NSWindow"), "alloc")
 	d.win = d.send(w, "initWithContentRect:styleMask:backing:defer:", rect, style, uint(2), false)
 	if d.win == 0 {
@@ -502,6 +505,35 @@ func (d *cocoa) minimize() {
 
 func (d *cocoa) maximized() bool {
 	return d.win != 0 && objc.Send[bool](d.win, d.sel("isZoomed"))
+}
+
+// screenRects lists the screens in top-down points from the primary's top-left.
+func screenRects() (rs []Rect) {
+	h := primaryHeight()
+	screens := objc.ID(objc.GetClass("NSScreen")).Send(objc.RegisterName("screens"))
+	n := int(objc.Send[uint](screens, objc.RegisterName("count")))
+	for i := range n {
+		s := screens.Send(objc.RegisterName("objectAtIndex:"), uint(i))
+		f := objc.Send[cgRect](s, objc.RegisterName("frame"))
+		rs = append(rs, Rect{int32(f.X), int32(h - f.Y - f.H), int32(f.W), int32(f.H)})
+	}
+	return rs
+}
+
+// primaryHeight is the height of the primary screen, which AppKit measures y up from.
+func primaryHeight() float64 {
+	screens := objc.ID(objc.GetClass("NSScreen")).Send(objc.RegisterName("screens"))
+	first := screens.Send(objc.RegisterName("objectAtIndex:"), uint(0))
+	return objc.Send[cgRect](first, objc.RegisterName("frame")).H
+}
+
+// position is the window's top-left, in points from the primary screen's top.
+func (d *cocoa) position() (Point, bool) {
+	if d.win == 0 {
+		return Point{}, false
+	}
+	f := objc.Send[cgRect](d.win, d.sel("frame"))
+	return Point{int32(f.X + .5), int32(primaryHeight() - f.Y - f.H + .5)}, true
 }
 
 func (d *cocoa) windowHandle() uintptr { return uintptr(d.win) }

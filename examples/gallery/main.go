@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -344,8 +345,52 @@ func (s *gallery) Event(e ui.Event) bool {
 	return false
 }
 
+// geometry is the window state -save-geometry keeps between runs.
+type geometry struct {
+	size ui.Size
+	max  bool
+	pos  *ui.Point
+}
+
+// geometryFile is gallery.geometry beside the executable.
+func geometryFile() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "gallery.geometry"
+	}
+	return filepath.Join(filepath.Dir(exe), "gallery.geometry")
+}
+
+func (g geometry) String() string {
+	s := fmt.Sprintf("size %d %d\nmax %t\n", g.size.W, g.size.H, g.max)
+	if g.pos != nil {
+		s += fmt.Sprintf("pos %d %d\n", g.pos.X, g.pos.Y)
+	}
+	return s
+}
+
+func loadGeometry(path string) (g geometry) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return g
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		var a, c int32
+		var m bool
+		if n, _ := fmt.Sscanf(l, "size %d %d", &a, &c); n == 2 {
+			g.size = ui.Size{W: a, H: c}
+		} else if n, _ := fmt.Sscanf(l, "max %t", &m); n == 1 {
+			g.max = m
+		} else if n, _ := fmt.Sscanf(l, "pos %d %d", &a, &c); n == 2 {
+			g.pos = &ui.Point{X: a, Y: c}
+		}
+	}
+	return g
+}
+
 func main() {
 	logPath := flag.String("log", "", "append diagnostics to `file`")
+	save := flag.Bool("save-geometry", false, "keep window size, position and maximized state in gallery.geometry")
 	flag.Parse()
 	var lw io.Writer
 	if *logPath != "" {
@@ -354,7 +399,7 @@ func main() {
 		}
 	}
 	s := &gallery{}
-	s.app = ui.New(ui.Config{
+	cfg := ui.Config{
 		Log:        lw,
 		Title:      "Gallery",
 		Size:       ui.Size{W: 640, H: 400},
@@ -368,8 +413,35 @@ func main() {
 			}
 			return ui.HitNormal
 		},
+	}
+	var saved geometry
+	path := geometryFile()
+	if *save {
+		saved = loadGeometry(path)
+		if saved.size.W > 0 && saved.size.H > 0 {
+			cfg.Size = saved.size
+		}
+		cfg.Maximized, cfg.Pos = saved.max, saved.pos
+	}
+	s.app = ui.New(cfg)
+	stop := s.app.Every(time.Second, func() {
+		s.ticks++
+		if !*save {
+			return
+		}
+		// While maximized the size and position are not the restored ones: keep the last.
+		g := saved
+		if g.max = s.app.Maximized(); !g.max {
+			g.size = s.app.Size()
+			if p, ok := s.app.Position(); ok {
+				g.pos = &p
+			}
+		}
+		if g.String() != saved.String() {
+			saved = g
+			os.WriteFile(path, []byte(g.String()), 0o644)
+		}
 	})
-	stop := s.app.Every(time.Second, func() { s.ticks++ })
 	defer stop()
 	s.app.Post(func() { s.app.Show() })
 	if err := s.app.Run(); err != nil {

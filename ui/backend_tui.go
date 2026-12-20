@@ -155,6 +155,7 @@ func (b *tuiBackend) maximize()                  {}
 func (b *tuiBackend) restore()                   {}
 func (b *tuiBackend) minimize()                  {}
 func (b *tuiBackend) maximized() bool            { return true }
+func (b *tuiBackend) position() (Point, bool)    { return Point{}, false }
 func (b *tuiBackend) windowHandle() uintptr      { return 0 }
 func (b *tuiBackend) setCursor(c Cursor)         {}
 

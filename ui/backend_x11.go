@@ -159,6 +159,9 @@ func (b *x11Backend) open(o windowOpts) (err error) {
 	cw, ch := int32(float64(o.size.W)*s), int32(float64(o.size.H)*s)
 	mw, mh := int32(float64(o.minSize.W)*s), int32(float64(o.minSize.H)*s)
 	x, y := max((int32(scr.WidthInPixels)-cw)/2, 0), max((int32(scr.HeightInPixels)-ch)/2, 0)
+	if o.pos != nil && reachable(*o.pos, cw, []Rect{{0, 0, int32(scr.WidthInPixels), int32(scr.HeightInPixels)}}) {
+		x, y = o.pos.X, o.pos.Y
+	}
 	b.cw, b.ch = cw, ch
 
 	wid, err := xproto.NewWindowId(c)
@@ -402,6 +405,18 @@ func (b *x11Backend) close() {
 
 func (b *x11Backend) size() (winW, winH, pixW, pixH int32, dpi float64) {
 	return b.cw, b.ch, b.cw, b.ch, b.dpiScale
+}
+
+// position is the client area's top-left in root coordinates.
+func (b *x11Backend) position() (Point, bool) {
+	if b.win == 0 {
+		return Point{}, false
+	}
+	r, err := xproto.TranslateCoordinates(b.c, b.win, b.root, 0, 0).Reply()
+	if err != nil || !r.SameScreen {
+		return Point{}, false
+	}
+	return Point{int32(r.DstX), int32(r.DstY)}, true
 }
 
 func (b *x11Backend) wake() {

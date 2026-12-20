@@ -6,6 +6,9 @@ type Rect struct{ X, Y, W, H int32 }
 // Size is a size in logical pixels.
 type Size struct{ W, H int32 }
 
+// Point is a position in pixels.
+type Point struct{ X, Y int32 }
+
 // Button styles.
 const (
 	ButtonNormal = btnNormal

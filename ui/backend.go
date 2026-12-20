@@ -26,6 +26,21 @@ const (
 	eventSettings                        // the OS settings changed (light or dark mode)
 )
 
+// reachable reports whether a window w wide placed at p keeps a piece of its
+// top edge, where the title bar is, on one of screens: a saved position from
+// another monitor layout would otherwise leave the window out of reach.
+func reachable(p Point, w int32, screens []Rect) bool {
+	grab := Rect{p.X + w/2 - min(w, 64)/2, p.Y, min(w, 64), 32}
+	for _, s := range screens {
+		x0, y0 := max(grab.X, s.X), max(grab.Y, s.Y)
+		x1, y1 := min(grab.X+grab.W, s.X+s.W), min(grab.Y+grab.H, s.Y+s.H)
+		if x1-x0 >= min(grab.W, 32) && y1-y0 >= 16 {
+			return true
+		}
+	}
+	return false
+}
+
 // windowOpts is what driver.open creates the window from.
 type windowOpts struct {
 	title      string
@@ -33,6 +48,7 @@ type windowOpts struct {
 	minSize    Size // logical pixels
 	borderless bool
 	maximized  bool
+	pos        *Point               // screen pixels of the window's top-left; nil lets the OS place it
 	icon       image.Image          // nil for none
 	hitTest    func(x, y int32) int // Hit* for a point in window coordinates; nil for none
 	dark       bool                 // the theme is dark: a native title bar may follow
@@ -73,6 +89,9 @@ type driver interface {
 	restore()
 	minimize()
 	maximized() bool
+	// position is the window's top-left on the screen in pixels; ok is false
+	// where the platform has no such thing (Wayland, a terminal).
+	position() (p Point, ok bool)
 	// windowHandle is the native handle (an HWND on Windows), or 0.
 	windowHandle() uintptr
 	// presentRGBA shows a w x h frame of straight R, G, B, A bytes, rows

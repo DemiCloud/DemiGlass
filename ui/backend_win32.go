@@ -54,6 +54,7 @@ var (
 	pSetWindowText       = user32.NewProc("SetWindowTextW")
 	pIsZoomed            = user32.NewProc("IsZoomed")
 	pIsIconic            = user32.NewProc("IsIconic")
+	pGetWindowRect       = user32.NewProc("GetWindowRect")
 	pIsWindowVisible     = user32.NewProc("IsWindowVisible")
 	pBringWindowToTop    = user32.NewProc("BringWindowToTop")
 	pSetForegroundWindow = user32.NewProc("SetForegroundWindow")
@@ -155,14 +156,15 @@ const (
 	cfUnicode   = 13
 	gmemMove    = 0x0002
 
-	smCxScreen   = 0
-	smCyScreen   = 1
-	smCxFrame    = 32
-	smCyFrame    = 33
-	smCxDblClk   = 36
-	smCyDblClk   = 37
-	smPadBorder  = 92
-	sizeMinimize = 1
+	smXVirtualScreen, smYVirtualScreen, smCxVirtualScreen, smCyVirtualScreen = 76, 77, 78, 79
+	smCxScreen                                                               = 0
+	smCyScreen                                                               = 1
+	smCxFrame                                                                = 32
+	smCyFrame                                                                = 33
+	smCxDblClk                                                               = 36
+	smCyDblClk                                                               = 37
+	smPadBorder                                                              = 92
+	sizeMinimize                                                             = 1
 
 	vkPause   = 0x13
 	vkShift   = 0x10
@@ -273,8 +275,9 @@ var (
 type win32Backend struct {
 	hwnd     atomic.Uintptr // 0 before open and after close; wake reads it from any goroutine
 	opts     windowOpts
-	cw, ch   int32 // client size, kept through minimize
-	startMax bool  // maximize at the first show
+	wr       [4]int32 // scratch for GetWindowRect
+	cw, ch   int32    // client size, kept through minimize
+	startMax bool     // maximize at the first show
 	hicon    uintptr
 	cursor   uintptr // pointer handle over the client area; 0 is the class default
 	events   []Event
@@ -356,6 +359,11 @@ func (b *win32Backend) open(o windowOpts) (err error) {
 	}
 	x := max((int32(call(pGetSystemMetrics, smCxScreen))-ww)/2, 0)
 	y := max((int32(call(pGetSystemMetrics, smCyScreen))-wh)/2, 0)
+	if o.pos != nil && reachable(*o.pos, ww, []Rect{{
+		int32(call(pGetSystemMetrics, smXVirtualScreen)), int32(call(pGetSystemMetrics, smYVirtualScreen)),
+		int32(call(pGetSystemMetrics, smCxVirtualScreen)), int32(call(pGetSystemMetrics, smCyVirtualScreen))}}) {
+		x, y = o.pos.X, o.pos.Y
+	}
 
 	createMu.Lock() // one window at a time is "creating"
 	winMu.Lock()
@@ -551,6 +559,16 @@ func (b *win32Backend) maximized() bool {
 		return b.startMax
 	}
 	return call(pIsZoomed, b.hwnd.Load()) != 0
+}
+
+// position is the window's outer top-left; a minimized window has none.
+func (b *win32Backend) position() (Point, bool) {
+	h := b.hwnd.Load()
+	if h == 0 || call(pIsIconic, h) != 0 {
+		return Point{}, false
+	}
+	call(pGetWindowRect, h, uintptr(unsafe.Pointer(&b.wr)))
+	return Point{b.wr[0], b.wr[1]}, true
 }
 
 func (b *win32Backend) windowHandle() uintptr { return b.hwnd.Load() }

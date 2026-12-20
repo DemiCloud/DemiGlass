@@ -432,6 +432,9 @@ func (b *waylandBackend) toplevelRequest(op uint16) {
 
 func (b *waylandBackend) maximized() bool { return b.max }
 
+// position: Wayland has no request to place a window or read where it is.
+func (b *waylandBackend) position() (Point, bool) { return Point{}, false }
+
 func (b *waylandBackend) windowHandle() uintptr { return 0 }
 
 // Registry and the globals.
