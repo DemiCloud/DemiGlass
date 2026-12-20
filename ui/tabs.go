@@ -106,7 +106,7 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 			c.Fill(tr, th.Background)
 			c.Fill(Rect{tr.X, tr.Y, 1, tr.H}, th.Line)
 			c.Fill(Rect{tr.X + tr.W - 1, tr.Y, 1, tr.H}, th.Line)
-			a.tabMark(tr, th.Accent, t.focused)
+			a.tabMark(tr, th.Accent, t.kbOn) // the bottom line is for keyboard focus only
 			col = th.Text
 		case c.Hovered(tr):
 			c.Fill(Rect{tr.X, tr.Y, tr.W, tr.H - 1}, th.SurfaceHover)

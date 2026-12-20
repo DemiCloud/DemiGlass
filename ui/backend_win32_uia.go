@@ -10,6 +10,8 @@ package ui
 // read, so it answers nothing and clients walk the tree instead.
 
 import (
+	"fmt"
+	"os"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -321,6 +323,7 @@ func initVtables() {
 					return hrUnavailable
 				}
 				root := o.idx < 0
+				uiaLog("prop %d node %d", int32(id), o.idx)
 				switch int32(id) {
 				case 30003: // ControlType
 					if root {
@@ -543,6 +546,7 @@ func newUIA(hwnd func() uintptr, title string, br *a11yBridge) *uiaProvider {
 
 // getObject answers WM_GETOBJECT; ok is false when the message is not for UI Automation.
 func (p *uiaProvider) getObject(hwnd, wp, lp uintptr) (uintptr, bool) {
+	uiaLog("WM_GETOBJECT objid=%d", int32(lp))
 	if int32(lp) != uiaRootObjectID {
 		return 0, false
 	}
@@ -553,8 +557,23 @@ func (p *uiaProvider) getObject(hwnd, wp, lp uintptr) (uintptr, bool) {
 
 // focusChanged tells clients the keyboard focus moved to node i.
 func (p *uiaProvider) focusChanged(i int) {
+	uiaLog("focus -> node %d, clients listening=%d", i, call(pUiaClientsListen))
 	if call(pUiaClientsListen) == 0 {
 		return
 	}
 	call(pUiaRaiseEvent, p.obj(i).iface(ifSimple), uiaFocusChangedEvent)
+}
+
+// uiaLog appends a line to the file named by DEMIGLASS_A11Y_LOG, if set.
+func uiaLog(format string, args ...any) {
+	path := os.Getenv("DEMIGLASS_A11Y_LOG")
+	if path == "" {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	fmt.Fprintf(f, format+"\n", args...)
+	f.Close()
 }
