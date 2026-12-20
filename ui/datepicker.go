@@ -345,6 +345,15 @@ func (dp *DatePicker) Draw(c *Canvas, x, y, w int32) int32 {
 	}
 	cx, caret := x+padL, x+padL
 	rs := dp.runs()
+	{
+		v := ""
+		for _, r := range rs {
+			if !r.Ghost {
+				v += r.Text
+			}
+		}
+		a.note(Node{Role: RoleEdit, Name: "Date", Value: v, R: dp.rect, Focused: dp.kbOn && !dp.Disabled, Disabled: dp.Disabled, Invoke: dp.open})
+	}
 	_, masked := maskTokens(dp.layout())
 	mono := masked // numeric layouts: fixed-width, so a digit replaces its ghost in place
 	if mono {
@@ -701,6 +710,17 @@ func (cal *calendar) draw(a *App) {
 		if a.hovered(btn.X, btn.Y, btn.W, btn.H) {
 			a.round(btn.X, btn.Y, btn.W, btn.H, hr, th.Highlight)
 		}
+		name := [2]string{"Previous", "Next"}[i]
+		a.note(Node{Role: RoleButton, Name: name, R: btn, Invoke: func() {
+			switch cal.mode {
+			case calDays:
+				cal.move(a, addMonths(cal.cur, step))
+			case calMonths:
+				cal.move(a, addMonths(cal.cur, 12*step))
+			default:
+				cal.move(a, addMonths(cal.cur, 12*calYearsPer*step))
+			}
+		}})
 		gw := a.textWidth(g, 16, false)
 		a.text(g, btn.X+(btn.W-gw)/2, btn.Y+(btn.H-a.lineHeight(16, false))/2, 16, false, th.Text)
 		a.onClick(btn.X, btn.Y, btn.W, btn.H, func(bool) {
@@ -805,6 +825,14 @@ func (cal *calendar) draw(a *App) {
 			a.outline(box.X, box.Y, box.W, box.H, hr, b, ring, inside)
 		}
 		s := itoa(d.Day())
+		{
+			d := d
+			var inv func()
+			if ok {
+				inv = func() { cal.pick(a, d) }
+			}
+			a.note(Node{Role: RoleListItem, Name: d.Format("Monday 2 January 2006"), R: cell, Focused: sameDay(d, cal.cur), Selected: !sel.IsZero() && sameDay(d, sel), Disabled: !ok, Invoke: inv})
+		}
 		a.text(s, cell.X+(cell.W-a.textWidth(s, 13, false))/2, cell.Y+(cell.H-a.lineHeight(13, false))/2, 13, false, tcol)
 		if ok {
 			a.onClick(cell.X, cell.Y, cell.W, cell.H, func(bool) { cal.pick(a, d) })
@@ -838,6 +866,7 @@ func (cal *calendar) drawGrid(a *App, body Rect, cols, rows int, item func(i int
 		case ok && a.hovered(cell.X, cell.Y, cell.W, cell.H):
 			a.round(box.X, box.Y, box.W, box.H, hr, th.SurfaceHover)
 		}
+		a.note(Node{Role: RoleListItem, Name: label, R: cell, Focused: kb(i), Selected: sel, Disabled: !ok, Invoke: pick})
 		a.text(label, cell.X+(cell.W-a.textWidth(label, 13, false))/2, cell.Y+(cell.H-a.lineHeight(13, false))/2, 13, false, tcol)
 		if ok {
 			a.onClick(cell.X, cell.Y, cell.W, cell.H, func(bool) { pick(); a.dirty = true })

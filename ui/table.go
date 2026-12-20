@@ -689,6 +689,20 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 			resv = a.ux(a.metrics().ArrowW)
 		}
 		room -= resv
+		{
+			col := cp.idx
+			hd := Node{Role: RoleColumnHeader, Name: t.Columns[col].Title, R: hr}
+			if !t.Columns[col].NoSort {
+				hd.Invoke = func() { t.SortBy(col, t.sortCol == col && !t.sortDesc) }
+			}
+			if sorted {
+				hd.Value = "ascending"
+				if t.sortDesc {
+					hd.Value = "descending"
+				}
+			}
+			a.note(hd)
+		}
 		s := c.Ellipsize(t.Columns[cp.idx].Title, room, 13, true)
 		tx := x + pad
 		switch t.Columns[cp.idx].Align {

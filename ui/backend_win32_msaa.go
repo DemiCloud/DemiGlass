@@ -137,6 +137,8 @@ func msaaRole(r Role) uintptr {
 		return 0x33
 	case RoleTab:
 		return 0x25
+	case RoleColumnHeader:
+		return 0x19
 	case RoleText:
 		return 0x29
 	}
@@ -411,14 +413,7 @@ func initMsaa() {
 			call(pClientToScreen, m.p.hwnd(), uintptr(unsafe.Pointer(&org)))
 			px, py := int32(x)-org.x, int32(y)-org.y
 			nodes, _ := m.p.br.nodes()
-			for i := len(nodes) - 1; i >= 0; i-- { // the last drawn is on top
-				r := nodes[i].R
-				if px >= r.X && py >= r.Y && px < r.X+r.W && py < r.Y+r.H {
-					setVariant(ret, vtI4, uintptr(i+1))
-					return hrOK
-				}
-			}
-			setVariant(ret, vtI4, 0)
+			setVariant(ret, vtI4, uintptr(hitNode(nodes, px, py)+1))
 			return hrOK
 		}),
 		// accDoDefaultAction(varChild)
