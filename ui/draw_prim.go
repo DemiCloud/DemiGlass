@@ -301,9 +301,9 @@ func (a *App) tabMark(r Rect, c RGBA, focus bool) {
 		sp.tabMark(r, nrgba(c), focus)
 		return
 	}
-	a.fill(r.X, r.Y, r.W, a.px(2), c)
+	a.fill(r.X, r.Y, r.W, a.px(1), c)
 	if focus {
-		a.fill(r.X, r.Y+r.H-a.px(2), r.W, a.px(2), c)
+		a.fill(r.X, r.Y+r.H-a.px(1)-1, r.W, a.px(1), c)
 	}
 }
 
