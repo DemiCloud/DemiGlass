@@ -195,6 +195,17 @@ Nerd Fonts as one source, never as the option's name. Not done yet: a
 `Config` field (the env var is the only switch, since the backend is chosen
 before `Config` is read).
 
+## 4c. ASCII fallback
+
+`present` swaps box and symbol glyphs for ASCII (`asciiGlyph`) when
+`asciiTerm` says the terminal needs it: a charset that is not UTF-8, `TERM`
+of `linux`, `dumb` or `vt*`, or `DEMIGLASS_GLYPHS=ascii`. `unicode` and
+`extended` turn it off. Layout is unchanged, since every stand-in is one cell.
+
+Keyboard: tcell enables the kitty, modifyOtherKeys and win32 protocols itself,
+so modified keys arrive as runes with modifiers; `key()` turns them into a
+scancode event with the modifiers and no text.
+
 ## 5. Build and selection
 
 Runtime: `newBackend()` reads `DEMIGLASS_BACKEND` (`tui`, `win32`, `x11`,

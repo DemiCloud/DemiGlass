@@ -4,7 +4,7 @@ Small cross-platform desktop GUI toolkit for Go. No cgo.
 
 Windows (Win32) and Linux (Wayland and X11) have native backends and build to a single static binary. macOS has no backend yet. See [Backend design](https://github.com/DemiCloud/DemiGlass/wiki/Backend-Design).
 
-`DEMIGLASS_BACKEND=tui` (or no display at all) runs the same widget tree in a terminal. This backend is experimental. It draws with plain Unicode by default. `DEMIGLASS_GLYPHS=extended` adds rounded switches and progress bars and round knobs. We use a few extra glyphs for that, and one place to get fonts that have them is [Nerd Fonts](https://www.nerdfonts.com/); set your terminal to such a font first, or they show as empty boxes.
+`DEMIGLASS_BACKEND=tui` (or no display at all) runs the same widget tree in a terminal. This backend is experimental. It draws with plain Unicode by default. `DEMIGLASS_GLYPHS=extended` adds rounded switches and progress bars and round knobs. We use a few extra glyphs for that, and one place to get fonts that have them is [Nerd Fonts](https://www.nerdfonts.com/); set your terminal to such a font first, or they show as empty boxes. On the Linux console, dumb terminals and non-UTF-8 terminals it draws ASCII stand-ins (force it with `DEMIGLASS_GLYPHS=ascii`). Bracketed paste arrives as one text event, SIGTERM and SIGHUP restore the terminal, and F10 (or `Config.MenuKey`) opens the menu bar.
 
 On Linux the backend is chosen at start: Wayland if `WAYLAND_DISPLAY` is set, else X11. `DEMIGLASS_BACKEND=wayland` or `x11` forces one. Wayland has fractional scaling, file drop and the five basic dead accents, but no input method, horizontal wheel or raise, and the clipboard is text only.
 
