@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"image"
 	"image/color"
 	"runtime"
 	"testing"
@@ -117,5 +118,32 @@ func BenchmarkWin32Present1080p(b *testing.B) {
 	b.SetBytes(int64(len(buf)))
 	for i := 0; i < b.N; i++ {
 		d.presentRGBA(buf, 1920, 1080, 1920*4)
+	}
+}
+
+// A tray icon is added, updated and removed; the menu is not shown here.
+func TestWin32Tray(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	d := newSoftBackend(&win32Backend{})
+	if err := d.open(windowOpts{title: "tray", size: Size{200, 100}, minSize: Size{100, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	defer d.close()
+	td, ok := trayOf(d)
+	if !ok {
+		t.Fatal("no tray support")
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	if !td.setTray(&Tray{Icon: img, Tooltip: "tip"}, func(f func()) { f() }) {
+		t.Skip("no notification area here")
+	}
+	if !td.setTray(&Tray{Icon: img, Tooltip: "again"}, nil) {
+		t.Error("update failed")
+	}
+	td.hide()
+	d.show()
+	if td.setTray(nil, nil) {
+		t.Error("still shown after removal")
 	}
 }

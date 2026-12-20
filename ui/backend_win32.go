@@ -128,6 +128,7 @@ const (
 	wmDropFiles     = 0x0233
 	wmDpiChanged    = 0x02E0
 	wmWake          = 0x8000 + 1 // WM_APP + 1: posted by wake
+	wmTray          = 0x8000 + 2 // WM_APP + 2: the tray icon's callback
 )
 
 // Styles and other constants.
@@ -279,6 +280,9 @@ type win32Backend struct {
 	cw, ch   int32    // client size, kept through minimize
 	startMax bool     // maximize at the first show
 	hicon    uintptr
+	tray     *Tray // the notification-area icon, or nil
+	trayIcon uintptr
+	trayPost func(func())
 	cursor   uintptr // pointer handle over the client area; 0 is the class default
 	events   []Event
 	sizing   bool // inside the OS's move/size loop, where our own loop does not run
@@ -405,13 +409,13 @@ func (b *win32Backend) open(o windowOpts) (err error) {
 	return nil
 }
 
-// setIcon makes the window's icon of img: a 32-bit colour DIB with alpha and
-// an all-zero mask.
-func (b *win32Backend) setIcon(src image.Image) {
+// makeIcon makes an icon of src: a 32-bit colour DIB with alpha and an
+// all-zero mask. The caller destroys it; 0 means it could not.
+func (b *win32Backend) makeIcon(src image.Image) uintptr {
 	r := src.Bounds()
 	w, h := r.Dx(), r.Dy()
 	if w <= 0 || h <= 0 {
-		return
+		return 0
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(img, img.Bounds(), src, r.Min, draw.Src)
@@ -419,7 +423,7 @@ func (b *win32Backend) setIcon(src image.Image) {
 	var bits uintptr
 	color := call(pCreateDIBSect, 0, uintptr(unsafe.Pointer(&b.bih)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
 	if color == 0 || bits == 0 {
-		return
+		return 0
 	}
 	dst := unsafe.Slice((*byte)(ptr(bits)), w*h*4)
 	for i := 0; i < len(dst); i += 4 {
@@ -427,10 +431,15 @@ func (b *win32Backend) setIcon(src image.Image) {
 	}
 	mask := call(pCreateBitmap, uintptr(w), uintptr(h), 1, 1, 0)
 	ii := &iconInfo{icon: 1, mask: mask, color: color}
-	b.hicon = call(pCreateIconIndirect, uintptr(unsafe.Pointer(ii)))
+	ic := call(pCreateIconIndirect, uintptr(unsafe.Pointer(ii)))
 	call(pDeleteObject, color)
 	call(pDeleteObject, mask)
-	if b.hicon != 0 {
+	return ic
+}
+
+// setIcon makes the window's icon of img.
+func (b *win32Backend) setIcon(src image.Image) {
+	if b.hicon = b.makeIcon(src); b.hicon != 0 {
 		hw := b.hwnd.Load()
 		call(pSendMessage, hw, wmSetIcon, 1, b.hicon) // ICON_BIG
 		call(pSendMessage, hw, wmSetIcon, 0, b.hicon) // ICON_SMALL
@@ -444,6 +453,7 @@ func (b *win32Backend) close() {
 		delete(winReg, h)
 		winMu.Unlock()
 	}
+	b.setTray(nil, nil)
 	if b.hicon != 0 {
 		call(pDestroyIcon, b.hicon)
 		b.hicon = 0
@@ -725,6 +735,9 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 				return r
 			}
 		}
+	case wmTray:
+		b.trayEvent(lp)
+		return 0
 	case wmClose:
 		b.push(Event{Kind: eventQuit})
 		return 0
