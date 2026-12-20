@@ -342,6 +342,10 @@ func initVtables() {
 					} else {
 						setVariant(ret, vtBSTR, comBstr(n.Name))
 					}
+				case 30020: // NativeWindowHandle: ties the tree to its window
+					if root {
+						setVariant(ret, vtI4, o.p.hwnd())
+					}
 				case 30008: // HasKeyboardFocus (the window's is the host's to answer)
 					if !root {
 						setVariant(ret, vtBool, b2v(n.Focused))
