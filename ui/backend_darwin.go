@@ -145,6 +145,9 @@ func (d *cocoa) open(o windowOpts) error {
 	d.send(d.app, "setActivationPolicy:", 0)
 	d.send(d.app, "finishLaunching")
 	style := uint(nsStyleTitled | nsStyleClosable | nsStyleMiniaturiz | nsStyleResizable)
+	if o.borderless {
+		style |= 1 << 15 // full-size content view: the toolkit's own title bar sits under the native one
+	}
 	rect := cgRect{X: 200, Y: 200, W: float64(o.size.W), H: float64(o.size.H)}
 	w := d.send(d.class("NSWindow"), "alloc")
 	d.win = d.send(w, "initWithContentRect:styleMask:backing:defer:", rect, style, uint(2), false)
@@ -156,6 +159,15 @@ func (d *cocoa) open(o windowOpts) error {
 	d.send(d.win, "setTitle:", d.str(o.title))
 	if o.minSize.W > 0 {
 		d.send(d.win, "setContentMinSize:", cgSize{float64(o.minSize.W), float64(o.minSize.H)})
+	}
+	if o.borderless {
+		d.send(d.win, "setTitlebarAppearsTransparent:", true)
+		d.send(d.win, "setTitleVisibility:", int(1)) // NSWindowTitleHidden
+		for i := 0; i < 3; i++ {                     // close, miniaturize, zoom: the app draws its own
+			if b := d.send(d.win, "standardWindowButton:", int(i)); b != 0 {
+				d.send(b, "setHidden:", true)
+			}
+		}
 	}
 	d.view = d.send(d.win, "contentView")
 	d.send(d.view, "setWantsLayer:", true)
@@ -263,9 +275,18 @@ func (d *cocoa) translate(ev objc.ID, handle func(Event)) {
 	case nsLeftMouseDown, nsRightMouseDown, nsOtherMouseDown:
 		if x, y, ok := pos(); ok {
 			forward = false
+			clicks := objc.Send[int](ev, d.sel("clickCount"))
+			if t == nsLeftMouseDown && d.opts.borderless && d.opts.hitTest != nil && d.opts.hitTest(x, y) == HitDrag {
+				if clicks == 2 {
+					d.send(d.win, "zoom:", objc.ID(0))
+				} else {
+					d.send(d.win, "performWindowDragWithEvent:", ev)
+				}
+				return
+			}
 			e := mods
 			e.Kind, e.X, e.Y, e.Button = EventMouseDown, x, y, d.button(ev, t)
-			e.Clicks = uint8(objc.Send[int](ev, d.sel("clickCount")))
+			e.Clicks = uint8(clicks)
 			handle(e)
 		}
 	case nsLeftMouseUp, nsRightMouseUp, nsOtherMouseUp:
