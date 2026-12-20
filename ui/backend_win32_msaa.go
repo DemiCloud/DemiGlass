@@ -176,6 +176,7 @@ func initMsaa() {
 				return hrUnavailable
 			}
 			s := f(m, childID(child))
+			uiaLog("msaa str prop child %d -> %q", childID(child), s)
 			if s == "" {
 				return hrFalse
 			}
@@ -190,6 +191,7 @@ func initMsaa() {
 		syscall.NewCallback(func(this, riid, out uintptr) uintptr {
 			m := msaaSelf(this)
 			g := guidAt(riid)
+			uiaLog("msaa QI %v", g)
 			if m == nil || (g != iidUnknown && g != iidDispatch && g != iidAccessible) {
 				comPut(out, 0)
 				return hrNoInterface
@@ -256,6 +258,7 @@ func initMsaa() {
 				return hrUnavailable
 			}
 			id := childID(child)
+			uiaLog("msaa role child %d", id)
 			if id == 0 {
 				setVariant(ret, vtI4, 0x0A)
 				return hrOK
@@ -275,6 +278,7 @@ func initMsaa() {
 				return hrUnavailable
 			}
 			id := childID(child)
+			uiaLog("msaa state child %d", id)
 			if id == 0 {
 				return m.stdCall(stdState, child, ret)
 			}
@@ -296,6 +300,7 @@ func initMsaa() {
 		syscall.NewCallback(func(this, ret uintptr) uintptr {
 			m := msaaSelf(this)
 			setVariant(ret, 0, 0)
+			uiaLog("msaa accFocus")
 			if m == nil {
 				return hrOK
 			}
@@ -429,5 +434,7 @@ func initMsaa() {
 // clientObject answers WM_GETOBJECT for OBJID_CLIENT.
 func (p *uiaProvider) clientObject(wp uintptr) uintptr {
 	m := p.msaa()
-	return call(pLresultFromObject, uintptr(unsafe.Pointer(&iidAccessible)), wp, uintptr(unsafe.Pointer(m)))
+	r := call(pLresultFromObject, uintptr(unsafe.Pointer(&iidAccessible)), wp, uintptr(unsafe.Pointer(m)))
+	uiaLog("msaa LresultFromObject -> %#x", r)
+	return r
 }
