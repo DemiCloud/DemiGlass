@@ -27,20 +27,13 @@ type trayDriver interface {
 // exists, as OnShow does. It reports whether the platform has one (Windows, and
 // terminals have none yet): when false, keep a normal window.
 func (a *App) SetTray(t *Tray) bool {
-	if d, is := trayOf(a.drv); is {
-		return d.setTray(t, a.Post)
-	}
-	return false
+	return a.win.setTray(t)
 }
 
 // Hide hides the window from the screen and the taskbar; Show brings it
 // back. Pair it with SetTray, or nothing can show the window again.
 func (a *App) Hide() {
-	a.Post(func() {
-		if d, is := trayOf(a.drv); is {
-			d.hide()
-		}
-	})
+	a.win.hide()
 }
 
 // trayOf is d's tray support, looking through the soft painter's wrapper.

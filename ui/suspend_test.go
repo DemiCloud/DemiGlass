@@ -15,7 +15,7 @@ func (s *suspender) suspend() { s.n++ }
 func TestCtrlZSuspendsUnlessTyping(t *testing.T) {
 	s, v := newFocusSim()
 	d := &suspender{}
-	s.App().drv = d
+	s.App().win.drv = d
 	s.Key(scZ, "ctrl")
 	if d.n != 1 {
 		t.Fatal("Ctrl+Z with no text focus should suspend:", d.n)

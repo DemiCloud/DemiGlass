@@ -17,7 +17,7 @@ var (
 func (a *App) with(fn func()) {
 	uiMu.Lock()
 	uiHolder = a
-	sys, shiftHeld, ctrlHeld = a.drv, a.shiftDn, a.ctrlDn
+	sys, shiftHeld, ctrlHeld = a.win.drv, a.shiftDn, a.ctrlDn
 	defer func() {
 		a.shiftDn, a.ctrlDn = shiftHeld, ctrlHeld
 		uiHolder = nil
@@ -144,8 +144,8 @@ func (a *App) PostAll(fn func()) {
 
 // Size is the window's size in logical pixels.
 func (a *App) Size() Size {
-	if a.scale <= 0 {
+	if a.win.scale <= 0 {
 		return Size{}
 	}
-	return Size{int32(float64(a.w)/a.scale + .5), int32(float64(a.h)/a.scale + .5)}
+	return Size{int32(float64(a.win.w)/a.win.scale + .5), int32(float64(a.win.h)/a.win.scale + .5)}
 }

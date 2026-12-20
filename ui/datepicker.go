@@ -675,9 +675,9 @@ func (cal *calendar) draw(a *App) {
 	dp := cal.owner
 	w, h := cal.width(a), cal.height(a)
 	edge, gap := a.deco(8), a.deco(2)
-	x := max(min(cal.box.X, a.w-w-edge), edge)
+	x := max(min(cal.box.X, a.win.w-w-edge), edge)
 	y := cal.box.Y + cal.box.H + gap
-	if y+h > a.h && cal.box.Y-h-gap >= 0 {
+	if y+h > a.win.h && cal.box.Y-h-gap >= 0 {
 		y = cal.box.Y - h - gap
 	}
 	rad, b := a.deco(4), a.hair()

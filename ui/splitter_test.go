@@ -46,8 +46,8 @@ func TestSplitterDrag(t *testing.T) {
 	s, sp, v := newSplitSim(true)
 	x := v.a.X + v.a.W + 3
 	s.Move(x, 100)
-	if s.App().cursor != CursorResizeH {
-		t.Fatalf("cursor %v", s.App().cursor)
+	if s.App().win.cursor != CursorResizeH {
+		t.Fatalf("cursor %v", s.App().win.cursor)
 	}
 	s.send(Event{Kind: EventMouseDown, X: x, Y: 100, Button: 1, Clicks: 1})
 	w0 := v.a.W
@@ -68,8 +68,8 @@ func TestSplitterDrag(t *testing.T) {
 	if v.a.W != 80 {
 		t.Fatalf("moved after release: %v", v.a)
 	}
-	if s.App().cursor != CursorArrow {
-		t.Fatalf("cursor off the divider: %v", s.App().cursor)
+	if s.App().win.cursor != CursorArrow {
+		t.Fatalf("cursor off the divider: %v", s.App().win.cursor)
 	}
 }
 
@@ -77,8 +77,8 @@ func TestSplitterHorizontalDrag(t *testing.T) {
 	s, _, v := newSplitSim(false)
 	y := v.a.Y + v.a.H + 3
 	s.Move(100, y)
-	if s.App().cursor != CursorResizeV {
-		t.Fatalf("cursor %v", s.App().cursor)
+	if s.App().win.cursor != CursorResizeV {
+		t.Fatalf("cursor %v", s.App().win.cursor)
 	}
 	s.send(Event{Kind: EventMouseDown, X: 100, Y: y, Button: 1, Clicks: 1})
 	h0 := v.a.H

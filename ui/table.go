@@ -568,7 +568,7 @@ func (t *Table) layout() {
 		if c.Hidden {
 			continue
 		}
-		w := int32(math.Round(float64(colWidth(c)) * a.scale * a.tscale())) // text-sized: widths grow with the text, not the window
+		w := int32(math.Round(float64(colWidth(c)) * a.win.scale * a.tscale())) // text-sized: widths grow with the text, not the window
 		t.cols = append(t.cols, colPos{i, x, w})
 		x += w
 	}
@@ -663,10 +663,10 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	c.Fill(r, th.Field)
 
 	if t.mode == tblResize {
-		a.cursor = CursorResizeH
+		a.win.cursor = CursorResizeH
 	} else if t.mode == tblNone && a.popup == nil && a.my >= r.Y && a.my < r.Y+t.hdrH && t.inRect(a.mx, a.my) {
 		if _, edge := t.colAt(a.mx); edge {
-			a.cursor = CursorResizeH
+			a.win.cursor = CursorResizeH
 		}
 	}
 
@@ -1057,7 +1057,7 @@ func (t *Table) move(e Event) bool {
 		return true
 	case tblResize:
 		w := max(t.dragW+e.X-t.dragX, a.px(24))
-		t.size(t.cols[t.dragCol].idx, int(float64(w)/(a.scale*a.tscale())+.5))
+		t.size(t.cols[t.dragCol].idx, int(float64(w)/(a.win.scale*a.tscale())+.5))
 		t.layout()
 		t.clamp()
 		return true
@@ -1129,7 +1129,7 @@ func (t *Table) autosize(col int) {
 	for _, r := range t.order[:min(len(t.order), 2000)] {
 		w = max(w, c.TextWidth(t.Cell(r, col), 13, false))
 	}
-	lw := int(float64(w+2*pad)/(t.app.scale*t.app.tscale()) + .5)
+	lw := int(float64(w+2*pad)/(t.app.win.scale*t.app.tscale()) + .5)
 	t.size(col, min(max(lw, 24), 600))
 	t.layout()
 	t.clamp()

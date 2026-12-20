@@ -44,7 +44,7 @@ func (l *Link) Draw(c *Canvas, x, y int32) int32 {
 		col = th.Faint
 	} else if hover {
 		col = lighten(th.Accent, 0.15)
-		a.cursor = CursorHand
+		a.win.cursor = CursorHand
 	}
 	lh := c.LineHeight(13, false)
 	ty := y + (h-lh)/2

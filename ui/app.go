@@ -39,6 +39,7 @@ type App struct {
 	posts postQueue
 
 	windowState
+	win windowManager
 
 	renderCache
 
@@ -74,9 +75,9 @@ func (a *App) drawTooltip() {
 	}
 	tw := a.textWidth(a.tip, 12, false) + a.either(16, 2*cellW)
 	th := a.lineHeight(12, false) + a.either(10, 0)
-	x := max(min(a.mx+a.either(12, cellW), a.w-tw-a.either(4, 0)), a.either(2, 0))
+	x := max(min(a.mx+a.either(12, cellW), a.win.w-tw-a.either(4, 0)), a.either(2, 0))
 	y := a.my + a.either(18, cellH)
-	if y+th > a.h {
+	if y+th > a.win.h {
 		y = a.my - th - a.either(6, 0)
 	}
 	a.round(x-a.deco(1), y-a.deco(1), tw+a.deco(2), th+a.deco(2), a.deco(5), a.theme.Line)

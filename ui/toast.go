@@ -49,8 +49,8 @@ func (a *App) drawToasts() {
 	pad, gap := a.either(12, cellW), a.either(8, 0)
 	rad, b := a.deco(6), a.hair()
 	lh := a.lineHeight(13, false)
-	maxW := min(a.px(320), a.w-2*a.either(12, cellW))
-	y := a.h - a.statusH() - a.either(12, 0)
+	maxW := min(a.px(320), a.win.w-2*a.either(12, cellW))
+	y := a.win.h - a.statusH() - a.either(12, 0)
 	sh := th.Shadow
 	if sh.A == 0 {
 		sh = RGBA{0, 0, 0, 20}
@@ -63,7 +63,7 @@ func (a *App) drawToasts() {
 		}
 		w += 2 * pad
 		h := int32(len(lines))*lh + 2*a.either(8, 0)
-		x, top := a.w-a.either(12, cellW)-w, y-h
+		x, top := a.win.w-a.either(12, cellW)-w, y-h
 		for k := int32(1); k <= 3 && !a.cell; k++ {
 			s := a.px(float64(k))
 			a.round(x-s, top-s+a.px(2), w+2*s, h+2*s, rad+s, sh)

@@ -136,7 +136,8 @@ func New(cfg Config) *App {
 			cfg.Theme, warn = settingsTheme(*s)
 		}
 	}
-	a := &App{cfg: cfg, themeState: themeState{theme: DefaultTheme()}, windowState: windowState{dirty: true, ratio: 1}}
+	a := &App{cfg: cfg, themeState: themeState{theme: DefaultTheme()}, windowState: windowState{dirty: true}}
+	a.win = windowManager{ratio: 1, extra: cfg.Scale, post: a.Post, onUI: a.onUI, rescaled: a.clearCaches}
 	if s := cfg.Settings; s != nil && s.Rounded != nil && !*s.Rounded {
 		a.square = true
 	}
@@ -230,9 +231,7 @@ func (a *App) Post(fn func()) {
 		return
 	}
 	a.posts.push(fn)
-	if a.drv != nil {
-		a.drv.wake()
-	}
+	a.win.wake()
 }
 
 // Quit ends Run. Safe from any goroutine.
@@ -262,22 +261,13 @@ func (a *App) Every(d time.Duration, fn func()) (stop func()) {
 
 // Show shows a window started Hidden, and raises it. Safe from any goroutine.
 func (a *App) Show() {
-	a.Post(func() {
-		if a.drv != nil {
-			a.drv.show()
-			a.drv.raise()
-		}
-	})
+	a.Post(a.win.show)
 }
 
 // Raise brings the window to the front, restoring it if minimized. Safe
 // from any goroutine.
 func (a *App) Raise() {
-	a.Post(func() {
-		if a.drv != nil {
-			a.drv.raise()
-		}
-	})
+	a.Post(a.win.raise)
 }
 
 // Window state; call these on the UI goroutine (see Post).
@@ -285,19 +275,15 @@ func (a *App) Raise() {
 // SetTitle sets the window's title.
 func (a *App) SetTitle(s string) {
 	a.cfg.Title = s
-	if !a.onUI() {
-		a.Post(func() { a.SetTitle(s) })
-	} else if a.drv != nil {
-		a.drv.setTitle(s)
-	}
+	a.win.command(func(d driver) { d.setTitle(s) })
 }
 
 // edgeHit is the resize region of a borderless window at x, y: a band
 // 4 logical pixels wide inside its edges, with 16-pixel corners.
 func (a *App) edgeHit(x, y int32) int {
 	e, c := a.px(4), a.px(16)
-	left, right, top, bottom := x < e, x >= a.w-e, y < e, y >= a.h-e
-	nearL, nearR, nearT, nearB := x < c, x >= a.w-c, y < c, y >= a.h-c
+	left, right, top, bottom := x < e, x >= a.win.w-e, y < e, y >= a.win.h-e
+	nearL, nearR, nearT, nearB := x < c, x >= a.win.w-c, y < c, y >= a.win.h-c
 	switch {
 	case top && nearL, left && nearT:
 		return HitResizeTopLeft
@@ -321,7 +307,7 @@ func (a *App) edgeHit(x, y int32) int {
 
 // Maximized reports whether the window is maximized.
 func (a *App) Maximized() bool {
-	return a.drv != nil && a.drv.maximized()
+	return a.win.maximized()
 }
 
 // Position reports the window's top-left on the screen, in pixels, for an app
@@ -332,50 +318,32 @@ func (a *App) Maximized() bool {
 // maximized or minimized the position is not the restored one: save it only
 // when !Maximized.
 func (a *App) Position() (p Point, ok bool) {
-	if a.drv == nil {
-		return Point{}, false
-	}
-	return a.drv.position()
+	return a.win.position()
 }
 
 // Maximize maximizes the window.
 func (a *App) Maximize() {
-	if !a.onUI() {
-		a.Post(a.Maximize)
-	} else if a.drv != nil {
-		a.drv.maximize()
-	}
+	a.win.command(driver.maximize)
 }
 
 // Restore undoes Maximize or Minimize.
 func (a *App) Restore() {
-	if !a.onUI() {
-		a.Post(a.Restore)
-	} else if a.drv != nil {
-		a.drv.restore()
-	}
+	a.win.command(driver.restore)
 }
 
 // Minimize minimizes the window.
 func (a *App) Minimize() {
-	if !a.onUI() {
-		a.Post(a.Minimize)
-	} else if a.drv != nil {
-		a.drv.minimize()
-	}
+	a.win.command(driver.minimize)
 }
 
 // WindowHandle is the window's native handle (its HWND on Windows), or 0.
 func (a *App) WindowHandle() uintptr {
-	if a.drv == nil {
-		return 0
-	}
-	return a.drv.windowHandle()
+	return a.win.handle()
 }
 
 // Scale is device pixels per logical pixel: the display's DPI on Windows,
 // the renderer's high-DPI ratio elsewhere.
-func (a *App) Scale() float64 { return a.scale }
+func (a *App) Scale() float64 { return a.win.scale }
 
 // Clipboard is the clipboard's text. Call it after Run has started.
 func (a *App) Clipboard() string { return getClipboard() }
@@ -415,7 +383,7 @@ func (a *App) open() (backend, error) {
 		a11y: a.newBridge(), session: a.cfg.SessionID, onSession: a.cfg.OnSession,
 		frame: func() { // from the window procedure, inside wait, where the lock is not held
 			a.with(func() {
-				if a.drv != nil && !a.quit {
+				if a.win.drv != nil && !a.quit {
 					a.measure()
 					a.draw()
 				}
@@ -425,8 +393,8 @@ func (a *App) open() (backend, error) {
 	if a.cfg.Borderless { // edges resize, as a framed window's do; HitTest decides the rest
 		f := a.cfg.HitTest
 		opts.hitTest = func(x, y int32) int {
-			x, y = int32(float64(x)*a.ratio), int32(float64(y)*a.ratio)
-			if a.drv == nil || !a.drv.maximized() {
+			x, y = int32(float64(x)*a.win.ratio), int32(float64(y)*a.win.ratio)
+			if a.win.drv == nil || !a.win.drv.maximized() {
 				if v := a.edgeHit(x, y); v != HitNormal {
 					return v
 				}
@@ -440,7 +408,7 @@ func (a *App) open() (backend, error) {
 	if err := b.open(opts); err != nil {
 		return nil, err
 	}
-	a.drv, a.pnt = b, b
+	a.win.drv, a.pnt = b, b
 	if _, ok := b.(textPainter); ok {
 		a.square, a.cell = true, true // no rounded corners on a character grid
 	}
@@ -552,21 +520,7 @@ func (a *App) drain() {
 }
 
 func (a *App) measure() {
-	ww, _, pw, ph, dpi := a.drv.size()
-	a.w, a.h = pw, ph
-	ratio := 1.0
-	if ww > 0 {
-		ratio = float64(a.w) / float64(ww)
-	}
-	scale := ratio * dpi
-	if a.cfg.Scale > 0 {
-		scale *= a.cfg.Scale
-	}
-	a.ratio = ratio
-	if scale != a.scale {
-		a.scale = scale
-		a.clearCaches()
-	}
+	a.win.measure()
 }
 
 // view is the View input goes to: the top modal, else the root or page.
@@ -651,7 +605,7 @@ func (a *App) event(e Event) {
 	a.tipEvent(e)
 	if e.Kind == EventKey && e.Ctrl && !e.Shift && !e.Alt && e.Key == scZ && a.focus == nil && a.focusArea == nil && a.popup == nil {
 		// Ctrl+Z is undo in a text widget; anywhere else a terminal suspends.
-		if s, ok := a.drv.(interface{ suspend() }); ok {
+		if s, ok := a.win.drv.(interface{ suspend() }); ok {
 			s.suspend()
 			return
 		}
@@ -727,7 +681,7 @@ func (a *App) event(e Event) {
 		}
 		a.give(Event{Kind: EventWheel, X: a.mx, Y: a.my, Wheel: e.Wheel})
 	case EventMouseMove:
-		a.mx, a.my = int32(float64(e.X)*a.ratio), int32(float64(e.Y)*a.ratio)
+		a.mx, a.my = int32(float64(e.X)*a.win.ratio), int32(float64(e.Y)*a.win.ratio)
 		a.selDrag()
 		a.dragSel()
 		if t := a.dragBar; t != nil {
@@ -739,7 +693,7 @@ func (a *App) event(e Event) {
 		a.dragFld, a.dragArea, a.dragBar = nil, nil, nil
 		a.give(Event{Kind: EventMouseUp, X: a.mx, Y: a.my, Button: e.Button})
 	case EventMouseDown:
-		a.mx, a.my = int32(float64(e.X)*a.ratio), int32(float64(e.Y)*a.ratio)
+		a.mx, a.my = int32(float64(e.X)*a.win.ratio), int32(float64(e.Y)*a.win.ratio)
 		v := a.view() // a click may close a modal: it still gets the press
 		popped := a.popup != nil
 		switch e.Button {
@@ -769,10 +723,7 @@ func (a *App) event(e Event) {
 func (a *App) draw() {
 	a.render()
 	a.pnt.present()
-	if a.drv != nil && a.cursor != a.curSet {
-		a.drv.setCursor(a.cursor)
-		a.curSet = a.cursor
-	}
+	a.win.applyCursor()
 	if a.frame%300 == 0 {
 		a.evict()
 	}
@@ -781,7 +732,7 @@ func (a *App) draw() {
 func (a *App) render() {
 	a.frame++
 	a.dirty = false
-	a.cursor = CursorArrow
+	a.win.beginFrame()
 	a.beginIME()
 	a.beginFrame()
 	a.beginPointer()
@@ -791,10 +742,10 @@ func (a *App) render() {
 	a.pnt.clear(color.NRGBA(a.theme.Background))
 
 	if a.cfg.Root != nil {
-		a.cfg.Root.Draw(&Canvas{a}, Rect{0, 0, a.w, a.h})
+		a.cfg.Root.Draw(&Canvas{a}, Rect{0, 0, a.win.w, a.win.h})
 	} else {
 		// Toolbar: the pages as tabs.
-		a.fill(0, 0, a.w, a.toolbarH(), a.theme.Bar)
+		a.fill(0, 0, a.win.w, a.toolbarH(), a.theme.Bar)
 		x := a.padX() + a.ux(a.metrics().PadSmall)
 		for i, pg := range a.pages {
 			style := btnNormal
@@ -806,14 +757,14 @@ func (a *App) render() {
 		}
 
 		top := a.toolbarH()
-		h := a.h - top - a.statusH()
-		a.pushClip(0, top, a.w, h)
-		a.pages[a.page].view.Draw(&Canvas{a}, Rect{0, top, a.w, h})
+		h := a.win.h - top - a.statusH()
+		a.pushClip(0, top, a.win.w, h)
+		a.pages[a.page].view.Draw(&Canvas{a}, Rect{0, top, a.win.w, h})
 		a.popClip()
 
 		// Status bar: the message, else this frame's Status.
-		sy := a.h - a.statusH()
-		a.fill(0, sy, a.w, a.statusH(), a.theme.Bar)
+		sy := a.win.h - a.statusH()
+		a.fill(0, sy, a.win.w, a.statusH(), a.theme.Bar)
 		col, msg := a.theme.Muted, a.message
 		if a.msgErr {
 			col = a.theme.Error
@@ -835,8 +786,8 @@ func (a *App) render() {
 		if i == len(a.modals)-1 {
 			a.layer = layerModal
 		}
-		a.fill(0, 0, a.w, a.h, dim)
-		m.view.Draw(&Canvas{a}, Rect{0, 0, a.w, a.h})
+		a.fill(0, 0, a.win.w, a.win.h, dim)
+		m.view.Draw(&Canvas{a}, Rect{0, 0, a.win.w, a.win.h})
 	}
 	a.layer = layerPage
 

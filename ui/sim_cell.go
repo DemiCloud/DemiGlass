@@ -24,7 +24,7 @@ func NewCellSim(cfg Config, cols, rows int) *CellSim {
 	a := New(cfg)
 	p := newCellPainter()
 	p.resize(cols, rows)
-	a.pnt, a.w, a.h, a.scale, a.ratio = simCellPainter{p}, int32(cols*cellW), int32(rows*cellH), 1, 1
+	a.pnt, a.win.w, a.win.h, a.win.scale, a.win.ratio = simCellPainter{p}, int32(cols*cellW), int32(rows*cellH), 1, 1
 	a.square, a.cell = true, true
 	a.faces = map[faceKey]font.Face{}
 	a.texts = map[textKey]*texture{}

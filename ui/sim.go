@@ -32,7 +32,7 @@ func NewSim(cfg Config, w, h int) *Sim {
 	a := New(cfg)
 	p := newSoftPainter()
 	p.resize(w, h)
-	a.pnt, a.w, a.h, a.scale, a.ratio = p, int32(w), int32(h), 1, 1
+	a.pnt, a.win.w, a.win.h, a.win.scale, a.win.ratio = p, int32(w), int32(h), 1, 1
 	a.faces = map[faceKey]font.Face{}
 	a.texts = map[textKey]*texture{}
 	a.icons = map[string]*texture{}

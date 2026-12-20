@@ -48,8 +48,8 @@ func TestLinkClickKeyCursor(t *testing.T) {
 	s, v, log := newNW()
 	x, y := v.link.rect.X+3, v.link.rect.Y+5
 	s.Move(x, y)
-	if s.App().cursor != CursorHand {
-		t.Fatalf("cursor %v", s.App().cursor)
+	if s.App().win.cursor != CursorHand {
+		t.Fatalf("cursor %v", s.App().win.cursor)
 	}
 	s.Click(x, y)
 	if len(*log) != 1 {

@@ -156,7 +156,7 @@ func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
 		s.editing = false
 	}
 	if !s.Disabled && a.popup == nil && (s.scrub || !s.editing && c.Hovered(s.textRect())) {
-		a.cursor = CursorResizeH
+		a.win.cursor = CursorResizeH
 	}
 	border, tcol, acol := th.Line, th.Text, th.Muted
 	switch {

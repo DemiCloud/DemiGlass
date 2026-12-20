@@ -84,11 +84,11 @@ func (a *App) tscale() float64 {
 // fpx is a font size of n logical pixels, in device pixels: it follows the
 // OS text size where the window does.
 func (a *App) fpx(n float64) int {
-	return int(math.Round(n * a.scale * a.tscale()))
+	return int(math.Round(n * a.win.scale * a.tscale()))
 }
 
 // px is n logical pixels at the window's scale.
-func (a *App) px(n float64) int32 { return int32(math.Round(n * a.scale)) }
+func (a *App) px(n float64) int32 { return int32(math.Round(n * a.win.scale)) }
 
 // textWidth measures s in pixels.
 func (a *App) textWidth(s string, size float64, bold bool) int32 {

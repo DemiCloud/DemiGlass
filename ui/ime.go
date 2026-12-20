@@ -53,10 +53,10 @@ func (a *App) syncIME() {
 	if !a.imeOn {
 		a.pre = preedit{}
 	}
-	if a.drv == nil || a.imeOn == a.imeSet && (!a.imeOn || a.imeRect == a.imeSent) {
+	if a.win.drv == nil || a.imeOn == a.imeSet && (!a.imeOn || a.imeRect == a.imeSent) {
 		return
 	}
-	a.drv.setIME(a.imeOn, a.imeRect)
+	a.win.drv.setIME(a.imeOn, a.imeRect)
 	a.imeSet, a.imeSent = a.imeOn, a.imeRect
 }
 

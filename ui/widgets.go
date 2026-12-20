@@ -717,7 +717,7 @@ func (a *App) drawPopup() {
 		return
 	}
 	a.layer = layerPopup
-	a.onClick(0, 0, a.w, a.h, func(bool) { a.popup = nil }) // outside closes
+	a.onClick(0, 0, a.win.w, a.win.h, func(bool) { a.popup = nil }) // outside closes
 	if a.popup.cal != nil {
 		a.popup.cal.draw(a)
 	} else {
@@ -822,13 +822,13 @@ func (a *App) drawPopupLevel(p *popup) {
 	}
 	h := ih*int32(len(p.items)-sep) + int32(sep)*sepH + a.uy(2*mt.PopupPad)
 	edge := a.either(8, 0)
-	w = min(w, a.w-2*edge) // never wider than the window
-	x, y := min(p.x, a.w-w-edge), p.y
-	if p.parentX > 0 && p.x+w > a.w-edge {
+	w = min(w, a.win.w-2*edge) // never wider than the window
+	x, y := min(p.x, a.win.w-w-edge), p.y
+	if p.parentX > 0 && p.x+w > a.win.w-edge {
 		x = max(edge, p.parentX-w+a.deco(4)) // left of its parent, not over it
 	}
-	if y+h > a.h {
-		y = max(edge, a.h-h-edge)
+	if y+h > a.win.h {
+		y = max(edge, a.win.h-h-edge)
 	}
 	rad, b := a.deco(4), a.hair()
 	sh := a.theme.Shadow

@@ -9,14 +9,8 @@ type windowState struct {
 	ctrlDn  bool        // ctrlHeld and shiftHeld as this window left them
 	shiftDn bool
 
-	drv   driver // nil until Run opens the window
 	pnt   painter
-	w, h  int32
-	ratio float64
-	scale float64
 	frame int
 	dirty bool
-
-	cursor, curSet Cursor // the shape the page asked for this frame, and the one applied
-	quit           bool
+	quit  bool
 }

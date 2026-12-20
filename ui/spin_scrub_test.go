@@ -6,8 +6,8 @@ func TestSpinScrub(t *testing.T) {
 	s, sp, got := newSpinSim()
 	x, y := sp.rect.X+20, sp.rect.Y+5
 	s.Move(x, y)
-	if s.App().cursor != CursorResizeH {
-		t.Fatalf("cursor over text: %v", s.App().cursor)
+	if s.App().win.cursor != CursorResizeH {
+		t.Fatalf("cursor over text: %v", s.App().win.cursor)
 	}
 	s.send(Event{Kind: EventMouseDown, X: x, Y: y, Button: 1, Clicks: 1})
 	s.Move(x+2, y) // under the threshold
@@ -58,7 +58,7 @@ func TestSpinScrubVersusClick(t *testing.T) {
 		t.Fatalf("press without movement should edit: %v", sp.editing)
 	}
 	s.Move(x, y)
-	if s.App().cursor == CursorResizeH {
+	if s.App().win.cursor == CursorResizeH {
 		t.Fatal("resize cursor while editing")
 	}
 	// Scrubbing while editing drops the text.

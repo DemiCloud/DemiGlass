@@ -245,15 +245,15 @@ func TestTableWheel(t *testing.T) {
 func TestTableResizeCursor(t *testing.T) {
 	s, _ := newTblSim(t)
 	s.Move(99, 13) // the Name column's right edge
-	if s.App().cursor != CursorResizeH {
+	if s.App().win.cursor != CursorResizeH {
 		t.Fatal("no resize cursor over the edge")
 	}
 	s.Move(50, 13)
-	if s.App().cursor != CursorArrow {
+	if s.App().win.cursor != CursorArrow {
 		t.Fatal("resize cursor away from the edge")
 	}
 	s.Move(99, 100) // the same x, in the rows
-	if s.App().cursor != CursorArrow {
+	if s.App().win.cursor != CursorArrow {
 		t.Fatal("resize cursor over a row")
 	}
 }
@@ -381,13 +381,13 @@ func TestTableEdgeHitbox(t *testing.T) {
 	s, _ := newTblSim(t)
 	for _, x := range []int32{96, 97, 99, 100, 101, 103} { // the Name/Size divider is at 100
 		s.Move(x, 13)
-		if s.App().cursor != CursorResizeH {
+		if s.App().win.cursor != CursorResizeH {
 			t.Fatalf("x=%d is not on the divider's hitbox", x)
 		}
 	}
 	for _, x := range []int32{90, 105} {
 		s.Move(x, 13)
-		if s.App().cursor != CursorArrow {
+		if s.App().win.cursor != CursorArrow {
 			t.Fatalf("x=%d is on the hitbox", x)
 		}
 	}
@@ -414,7 +414,7 @@ func TestTableLastEdgeIsEasyToHit(t *testing.T) {
 	s, tb := newTblSim(t)
 	w := tb.cols[2].x + tb.cols[2].w
 	s.Move(w-9, 13)
-	if s.App().cursor != CursorResizeH {
+	if s.App().win.cursor != CursorResizeH {
 		t.Fatal("the table's right edge is too thin to grab")
 	}
 }
