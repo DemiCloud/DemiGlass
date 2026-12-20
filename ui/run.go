@@ -34,6 +34,7 @@ type Config struct {
 	MinSize    Size       // logical pixels; zero is half of Size
 	Hidden     bool       // stay hidden until App.Show
 	Log        io.Writer  // diagnostics, one line per decision; nil is off (or the file named by $DEMIGLASS_LOG)
+	MenuKey    int32      // key that opens a MenuBar's first menu; 0 is F10 (some terminals keep F10 for themselves)
 	Maximized  bool       // start maximized
 	OnClose    func()     // called once, under the UI lock, when the window has closed
 	OnResize   func(Size) // called after the window's size changed, with its logical size

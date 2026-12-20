@@ -297,14 +297,23 @@ func (b *MenuBar) step(d int) {
 	}
 }
 
-// Event handles F10 and Alt; true if it used the event.
+// menuKey is the key that opens the first menu: Config.MenuKey, else F10.
+func (b *MenuBar) menuKey() int32 {
+	if b.a != nil && b.a.cfg.MenuKey != 0 {
+		return b.a.cfg.MenuKey
+	}
+	return KeyF10
+}
+
+// Event handles the menu key (F10) and Alt; true if it used the event.
 func (b *MenuBar) Event(e Event) bool {
 	switch e.Kind {
 	case EventKey:
-		switch e.Key {
-		case KeyF10:
+		if e.Key == b.menuKey() && !e.Ctrl && !e.Alt && !e.Shift {
 			b.show(0)
 			return true
+		}
+		switch e.Key {
 		case KeyLAlt, KeyRAlt:
 			b.altDown = !e.Repeat
 		default:
