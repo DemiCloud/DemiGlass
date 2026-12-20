@@ -24,6 +24,7 @@ const (
 	wmGetObject = 0x003D
 
 	uiaRootObjectID = -25
+	objidClient     = ^uintptr(3) // OBJID_CLIENT, -4
 
 	hrOK           = 0
 	hrNoInterface  = 0x80004002
@@ -102,6 +103,7 @@ type uiaProvider struct {
 
 	mu   sync.Mutex
 	objs map[int]*uiaObj // by idx; the window is -1
+	ma   *msaaObj        // the MSAA client object, made on demand
 }
 
 var (
@@ -571,6 +573,13 @@ func newUIA(hwnd func() uintptr, title string, br *a11yBridge) *uiaProvider {
 // getObject answers WM_GETOBJECT; ok is false when the message is not for UI Automation.
 func (p *uiaProvider) getObject(hwnd, wp, lp uintptr) (uintptr, bool) {
 	uiaLog("WM_GETOBJECT objid=%d", int32(lp))
+	if int32(lp) == -4 { // MSAA, for NVDA, JAWS and the like
+		p.br.enable()
+		if r := p.clientObject(wp); r != 0 {
+			return r, true
+		}
+		return 0, false
+	}
 	if int32(lp) != uiaRootObjectID {
 		return 0, false
 	}
@@ -582,15 +591,15 @@ func (p *uiaProvider) getObject(hwnd, wp, lp uintptr) (uintptr, bool) {
 // focusChanged tells clients the keyboard focus moved to node i.
 func (p *uiaProvider) focusChanged(i int) {
 	uiaLog("focus -> node %d, clients listening=%d", i, call(pUiaClientsListen))
+	// The WinEvent route reaches MSAA clients (NVDA, JAWS, Narrator's legacy
+	// path); child ids are 1-based, the window itself is 0.
+	const eventObjectFocus = 0x8005
+	call(pNotifyWinEvent, eventObjectFocus, p.hwnd(), objidClient, uintptr(i+1))
 	if call(pUiaClientsListen) == 0 {
 		return
 	}
 	hr := call(pUiaRaiseEvent, p.obj(i).iface(ifSimple), uiaFocusChangedEvent)
 	uiaLog("raise focus event for node %d: hr=%#x", i, hr)
-	// Also the WinEvent route: UI Automation answers it by asking the root
-	// for GetFocus, which is how Narrator learns of focus in classic windows.
-	const eventObjectFocus, objidClient = 0x8005, ^uintptr(3) // -4
-	call(pNotifyWinEvent, eventObjectFocus, p.hwnd(), objidClient, uintptr(i+1))
 }
 
 // uiaLog appends a line to the file named by DEMIGLASS_A11Y_LOG, if set.
