@@ -182,6 +182,19 @@ The minimum principled change is two items:
 - Resize: `EventResize` to `eventResize` (done); below `Config.MinSize` draw a
   "terminal too small" screen.
 
+## 4b. Extended glyphs
+
+A terminal app cannot tell which font the terminal uses, so the richer look is
+opt-in: `DEMIGLASS_GLYPHS=extended`. Plain Unicode is the default and must
+always work. The extended set uses private-use code points (`U+E0B4`, `U+E0B6`
+half circles, `U+EA71` filled circle, `U+F00C` check) that Nerd Fonts provide.
+It covers the switch, progress bar, slider knob, radio and checkbox; scrollbar
+thumbs, tab marks and chevrons stay plain. Every extended glyph has a plain
+fallback in the same painter method. Docs must say the font is needed and name
+Nerd Fonts as one source, never as the option's name. Not done yet: a
+`Config` field (the env var is the only switch, since the backend is chosen
+before `Config` is read).
+
 ## 5. Build and selection
 
 Runtime: `newBackend()` reads `DEMIGLASS_BACKEND` (`tui`, `win32`, `x11`,

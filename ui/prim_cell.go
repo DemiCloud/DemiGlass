@@ -162,6 +162,9 @@ func (p *cellPainter) checkBox(r Rect, on bool, border, fill, mark color.NRGBA, 
 	m := ' '
 	if on {
 		m = 'x'
+		if p.ext {
+			m = extCheck
+		}
 	}
 	p.box(r, '[', m, ']', border, focus)
 	if on {
@@ -173,6 +176,9 @@ func (p *cellPainter) radioDot(r Rect, on bool, border, inside, dot color.NRGBA,
 	m := ' '
 	if on {
 		m = '•'
+	}
+	if p.ext && on {
+		m = extCircle
 	}
 	p.box(r, '(', m, ')', border, focus)
 	if on {
@@ -204,10 +210,34 @@ func (p *cellPainter) slider(track Rect, cx int32, trackC, fillC, border, inside
 }
 
 func (p *cellPainter) progress(r Rect, frac float64, track, fill color.NRGBA) {
+	c0, row, c1, _ := p.span(r)
+	var edgeL, edgeR color.NRGBA // what lies under the rounded ends
+	if k := p.at(c0, row); k != nil {
+		edgeL = k.bg
+	}
+	if k := p.at(c1-1, row); k != nil {
+		edgeR = k.bg
+	}
 	p.fillRect(r, track)
 	fw := int32(frac*float64(r.W) + .5)
 	if fw > 0 {
 		p.fillRect(Rect{r.X, r.Y, fw, r.H}, fill)
+	}
+	if !p.ext || c1-c0 < 3 {
+		return
+	}
+	capL, capR := track, track // half circles in the track or fill colour
+	if fw > 0 {
+		capL = fill
+	}
+	if frac >= 1 {
+		capR = fill
+	}
+	if k := p.at(c0, row); k != nil {
+		k.r, k.fg, k.bg, k.attr = extCapL, capL, edgeL, 0
+	}
+	if k := p.at(c1-1, row); k != nil {
+		k.r, k.fg, k.bg, k.attr = extCapR, capR, edgeR, 0
 	}
 }
 
@@ -254,6 +284,8 @@ func (p *cellPainter) toggle(r Rect, on bool, track, knob color.NRGBA, focus boo
 		}
 	}
 }
+
+const extCheck = '\uf00c' // a check mark
 
 // Extended glyphs, beyond plain Unicode (private-use code points that Nerd
 // Fonts provide): a filled circle and half circles for rounded ends.

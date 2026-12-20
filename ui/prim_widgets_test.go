@@ -88,6 +88,16 @@ func TestCellExtendedGlyphs(t *testing.T) {
 	}
 }
 
+func TestCellExtendedProgressCaps(t *testing.T) {
+	p := &Progress{Value: .5}
+	s := widgetSim(func(c *Canvas, r Rect) { p.Draw(c, 0, 0, 160) })
+	s.p.ext = true
+	s.Frame()
+	if got := rowText(s, 0); !strings.ContainsRune(got, extCapL) || !strings.ContainsRune(got, extCapR) {
+		t.Errorf("extended progress row %q lacks rounded caps", got)
+	}
+}
+
 func TestCellProgressDrawn(t *testing.T) {
 	p := &Progress{Value: .5}
 	s := widgetSim(func(c *Canvas, r Rect) { p.Draw(c, 0, 0, 160) })
