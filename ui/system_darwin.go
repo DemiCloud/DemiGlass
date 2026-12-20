@@ -22,6 +22,7 @@ func systemDark() (dark, ok bool) {
 		return false, false
 	}
 	defaults = defaults.Send(objc.RegisterName("standardUserDefaults"))
+	defaults.Send(objc.RegisterName("synchronize")) // don't read a value cached from before the change
 	key := objc.ID(objc.GetClass("NSString")).Send(objc.RegisterName("stringWithUTF8String:"), "AppleInterfaceStyle")
 	s := defaults.Send(objc.RegisterName("stringForKey:"), key)
 	if s == 0 {
