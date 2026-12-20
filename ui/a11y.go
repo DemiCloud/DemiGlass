@@ -48,16 +48,17 @@ type Node struct {
 // a11yState is the accessibility tree: the frame being drawn and the last
 // whole frame, which assistive technology reads from other threads.
 type a11yState struct {
-	on   bool   // recording; set by a backend when a client connects
-	id   string // Canvas.ID, taken by the next recorded node
-	cur  []Node
-	mu   sync.Mutex
-	last []Node
-	seq  int // bumped when last changes
-	br   *a11yBridge
-	tips []a11yRegion // tooltips recorded this frame (name is the text)
-	regs []a11yRegion // text regions recorded this frame
-	foc  int          // index of the focused node in last, -1 none
+	on    bool   // recording; set by a backend when a client connects
+	id    string // Canvas.ID, taken by the next recorded node
+	label string // Canvas.Label, the name for the next recorded node
+	cur   []Node
+	mu    sync.Mutex
+	last  []Node
+	seq   int // bumped when last changes
+	br    *a11yBridge
+	tips  []a11yRegion // tooltips recorded this frame (name is the text)
+	regs  []a11yRegion // text regions recorded this frame
+	foc   int          // index of the focused node in last, -1 none
 }
 
 type a11yRegion struct {
@@ -141,18 +142,21 @@ func (a *App) Announce(text string) {
 
 // note records a node for this frame when a screen reader is listening.
 func (a *App) note(n Node) {
-	id := a.ax.id
-	a.ax.id = ""
+	id, label := a.ax.id, a.ax.label
+	a.ax.id, a.ax.label = "", ""
 	if !a.ax.on {
 		return
 	}
 	n.ID = id
+	if label != "" {
+		n.Name = label
+	}
 	a.ax.cur = append(a.ax.cur, n)
 }
 
 // a11yBegin starts a frame's tree.
 func (a *App) a11yBegin() {
-	a.ax.id = ""
+	a.ax.id, a.ax.label = "", ""
 	a.ax.cur, a.ax.regs, a.ax.tips = a.ax.cur[:0], a.ax.regs[:0], a.ax.tips[:0]
 }
 

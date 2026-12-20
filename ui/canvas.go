@@ -252,3 +252,8 @@ func (t *TextArea) Insert(s string) { t.insert(s) }
 
 // Set replaces the text, caret at the end.
 func (f *Field) Set(s string) { f.set(s) }
+
+// Label sets the accessible name of the next widget drawn, for when the
+// visible text alone is ambiguous, such as a "Delete" button on each row
+// ("Delete Alice"). Sim.FindNode finds the widget by this name.
+func (c *Canvas) Label(name string) { c.a.ax.label = name }

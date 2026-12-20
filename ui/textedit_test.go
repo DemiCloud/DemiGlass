@@ -186,3 +186,24 @@ func TestModalGivesBackKeyboardFocus(t *testing.T) {
 		t.Errorf("focusKey = %v after the modal closed, want it back", a.focusKey)
 	}
 }
+
+type labelView struct{}
+
+func (labelView) Draw(c *Canvas, r Rect) {
+	c.Label("Delete Alice")
+	c.Button("Delete", r.X+10, r.Y+10, 0, nil)
+	c.Label("Delete Bob")
+	c.Button("Delete", r.X+10, r.Y+50, 0, nil)
+}
+func (labelView) Event(Event) bool { return false }
+
+func TestCanvasLabelNamesNextNode(t *testing.T) {
+	s := NewSim(Config{Root: labelView{}}, 200, 100)
+	s.App().a11yEnable()
+	s.Frame()
+	a, ok1 := s.FindNode(RoleButton, "Delete Alice")
+	b, ok2 := s.FindNode(RoleButton, "Delete Bob")
+	if !ok1 || !ok2 || a.R.Y >= b.R.Y {
+		t.Fatalf("labelled buttons: %+v %v, %+v %v", a, ok1, b, ok2)
+	}
+}
