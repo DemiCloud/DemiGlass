@@ -23,8 +23,9 @@ type App struct {
 	square                bool           // Settings.Rounded is false: corners are square
 	skew                  time.Duration  // Sim.Advance: time added to now()
 
-	follow            bool // FollowSystem is on
-	watching          bool // the OS appearance watch is registered
+	follow            bool    // FollowSystem is on
+	textScale         float64 // the OS text size factor while following; 0 is 1
+	watching          bool    // the OS appearance watch is registered
 	sysDark, sysLight Theme
 	pages             []pageEntry
 	postMu            sync.Mutex

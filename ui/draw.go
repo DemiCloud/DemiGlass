@@ -73,12 +73,26 @@ func (a *App) faceOf(k faceKey) font.Face {
 	return face
 }
 
+// tscale is the OS text size factor: 1 unless following the OS in a window.
+func (a *App) tscale() float64 {
+	if a.follow && !a.cell && a.textScale > 0 {
+		return a.textScale
+	}
+	return 1
+}
+
+// fpx is a font size of n logical pixels, in device pixels: it follows the
+// OS text size where the window does.
+func (a *App) fpx(n float64) int {
+	return int(math.Round(n * a.scale * a.tscale()))
+}
+
 // px is n logical pixels at the window's scale.
 func (a *App) px(n float64) int32 { return int32(math.Round(n * a.scale)) }
 
 // textWidth measures s in pixels.
 func (a *App) textWidth(s string, size float64, bold bool) int32 {
-	return int32(font.MeasureString(a.face(int(a.px(size)), bold), s).Ceil())
+	return int32(font.MeasureString(a.face(a.fpx(size), bold), s).Ceil())
 }
 
 // text draws s with its top left at x, y, in size logical pixels, and
@@ -87,7 +101,7 @@ func (a *App) text(s string, x, y int32, size float64, bold bool, c RGBA) int32 
 	if s == "" {
 		return 0
 	}
-	w := a.drawText(textKey{s, faceKey{px: int(a.px(size)), bold: bold}}, x, y, c)
+	w := a.drawText(textKey{s, faceKey{px: a.fpx(size), bold: bold}}, x, y, c)
 	if a.ax.on {
 		a.note(Node{Role: RoleText, Name: s, R: Rect{X: x, Y: y, W: w, H: a.lineHeight(size, bold)}})
 	}
@@ -99,7 +113,7 @@ func (a *App) monoText(s string, x, y int32, c RGBA) int32 {
 	if s == "" {
 		return 0
 	}
-	return a.drawText(textKey{s, faceKey{px: int(a.px(12)), mono: true}}, x, y, c)
+	return a.drawText(textKey{s, faceKey{px: a.fpx(12), mono: true}}, x, y, c)
 }
 
 func (a *App) drawText(k textKey, x, y int32, c RGBA) int32 {
@@ -130,7 +144,7 @@ func (a *App) textRight(s string, x, y int32, size float64, bold bool, c RGBA) {
 
 // lineHeight is a face's height in pixels.
 func (a *App) lineHeight(size float64, bold bool) int32 {
-	m := a.face(int(a.px(size)), bold).Metrics()
+	m := a.face(a.fpx(size), bold).Metrics()
 	return int32((m.Ascent + m.Descent).Ceil())
 }
 
@@ -336,7 +350,7 @@ func (a *App) wrap(s string, width int32, size float64) []string {
 
 // monoWidth is the monospaced face's character width in pixels.
 func (a *App) monoWidth() int32 {
-	return max(1, int32(font.MeasureString(a.faceOf(faceKey{px: int(a.px(12)), mono: true}), "M").Ceil()))
+	return max(1, int32(font.MeasureString(a.faceOf(faceKey{px: a.fpx(12), mono: true}), "M").Ceil()))
 }
 
 // wrapAny is wrap, also breaking a word longer than width (a path) by
@@ -412,11 +426,11 @@ func colorMod(t *texture, c RGBA) {
 
 // MonoWidth is the width MonoText would draw s at.
 func (c *Canvas) MonoWidth(s string) int32 {
-	return int32(font.MeasureString(c.a.faceOf(faceKey{px: int(c.a.px(12)), mono: true}), s).Ceil())
+	return int32(font.MeasureString(c.a.faceOf(faceKey{px: c.a.fpx(12), mono: true}), s).Ceil())
 }
 
 // MonoHeight is the line height of the monospaced face.
 func (c *Canvas) MonoHeight() int32 {
-	m := c.a.faceOf(faceKey{px: int(c.a.px(12)), mono: true}).Metrics()
+	m := c.a.faceOf(faceKey{px: c.a.fpx(12), mono: true}).Metrics()
 	return int32((m.Ascent + m.Descent).Ceil())
 }

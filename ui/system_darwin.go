@@ -40,6 +40,9 @@ func systemDark() (dark, ok bool) {
 	return string(unsafe.Slice((*byte)(ptr), n)) == "Dark", true
 }
 
+// systemTextScale is the OS text size as a multiplier; 1 where there is none.
+func systemTextScale() float64 { return 1 }
+
 // systemHighContrast reports whether the OS is in a high-contrast mode;
 // macOS isn't asked yet.
 func systemHighContrast() bool { return false }

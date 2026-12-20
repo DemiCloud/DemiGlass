@@ -6,6 +6,9 @@ package ui
 // it can't tell (every platform but Windows, Linux and macOS, for now).
 func systemDark() (dark, ok bool) { return false, false }
 
+// systemTextScale is the OS text size as a multiplier; 1 where there is none.
+func systemTextScale() float64 { return 1 }
+
 // systemHighContrast reports whether the OS is in a high-contrast mode.
 func systemHighContrast() bool { return false }
 

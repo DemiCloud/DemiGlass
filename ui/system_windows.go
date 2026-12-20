@@ -37,5 +37,20 @@ func systemHighContrast() bool {
 	return err == nil && n&1 != 0
 }
 
+// systemTextScale is the Windows "Text size" factor (100 to 225 percent),
+// as a multiplier; 1 when unset.
+func systemTextScale() float64 {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Accessibility`, registry.QUERY_VALUE)
+	if err != nil {
+		return 1
+	}
+	defer k.Close()
+	v, _, err := k.GetIntegerValue("TextScaleFactor")
+	if err != nil || v < 100 || v > 400 {
+		return 1
+	}
+	return float64(v) / 100
+}
+
 // watchSystem is a no-op: the window procedure posts settings changes.
 func watchSystem(f func()) {}

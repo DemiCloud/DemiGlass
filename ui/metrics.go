@@ -86,6 +86,17 @@ func (t Theme) Compact() Theme {
 
 // metrics is the theme's Metrics with the mode's defaults in the gaps.
 func (a *App) metrics() Metrics {
+	m := a.baseMetrics()
+	if k := a.tscale(); k != 1 { // what holds text grows with it; the rest (gaps, bars, thumbs) does not
+		for _, v := range []*float64{&m.ControlH, &m.RowH, &m.HeaderH, &m.ToolbarH, &m.StatusH, &m.MenuBarH,
+			&m.TabH, &m.ItemH, &m.ProgressLH, &m.CheckSize, &m.ArrowW, &m.MenuIndent, &m.MenuTail, &m.MenuExtra, &m.PopupW} {
+			*v *= k
+		}
+	}
+	return m
+}
+
+func (a *App) baseMetrics() Metrics {
 	def := PixelMetrics()
 	if a.cell {
 		def = CellMetrics()

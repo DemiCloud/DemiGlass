@@ -143,5 +143,8 @@ func systemDark() (dark, ok bool) { return systemPortal().dark() }
 
 func systemHighContrast() bool { return systemPortal().highContrast() }
 
+// systemTextScale is the OS text size as a multiplier; 1 where there is none.
+func systemTextScale() float64 { return 1 }
+
 // watchSystem calls f, on some goroutine, whenever the OS appearance changes.
 func watchSystem(f func()) { systemPortal().watchChanges(f) }

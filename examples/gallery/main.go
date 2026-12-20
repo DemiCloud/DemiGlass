@@ -100,7 +100,7 @@ func (s *gallery) drawSplit(c *ui.Canvas, r ui.Rect) {
 	s.tree.Draw(c, a)
 	x, y := b.X+c.Cols(16, 2), b.Y+c.Rows(16, 1)
 	s.spin.Draw(c, x, y, c.Cols(120, 15))
-	y += c.Rows(48, 2)
+	y += c.RowHeight() + c.Rows(16, 1)
 	s.sw.Draw(c, x, y)
 	sel := "none"
 	if s.tree.Selected != nil {
@@ -114,10 +114,10 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	t := c.Theme()
 	s.group.Title = "Schedule"
 	cols := ui.Across(inset(c, r), c.Cols(24, 3), ui.Fixed(c.Cols(260, 32)), ui.Fixed(c.Cols(240, 30)))
-	left := ui.Down(cols[0], c.Rows(14, 1), ui.Fixed(c.Rows(130, 8)), ui.Flex(1))
+	left := ui.Down(cols[0], c.Rows(14, 1), ui.Fixed(2*c.RowHeight()+c.Rows(16, 1)+c.Rows(66, 5)), ui.Flex(1))
 	in := s.group.Draw(c, left[0])
 	s.date.Draw(c, in.X, in.Y, c.Cols(180, 22))
-	c.Button("Toast", in.X, in.Y+c.Rows(48, 2), 0, func() {
+	c.Button("Toast", in.X, in.Y+c.RowHeight()+c.Rows(16, 1), 0, func() {
 		if s.date.Value.IsZero() {
 			c.Toast("No date chosen")
 		} else {
@@ -129,7 +129,7 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	s.link.Text, s.link.OnClick = "Project website", func() { c.Toast("Link clicked") }
 	s.link.Draw(c, x, y+c.Rows(8, 1))
 	s.exp.Title = "Details"
-	y += s.exp.Draw(c, x, y+c.Rows(44, 3), left[1].W) + c.Rows(44, 3)
+	y += s.exp.Draw(c, x, y+c.RowHeight()+c.Rows(12, 2), left[1].W) + c.RowHeight() + c.Rows(12, 2)
 	if s.exp.Open {
 		c.Text("Hidden until expanded", x+c.Cols(16, 2), y+c.Rows(4, 0), 13, false, t.Muted)
 	}
@@ -225,24 +225,29 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 		s.status = (fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
 		return
 	}
-	x, y := body.X+c.Cols(16, 2), body.Y+c.Rows(16, 1)
 	fw := c.Cols(300, 38)
+	in := ui.Rect{X: body.X + c.Cols(16, 2), Y: body.Y + c.Rows(16, 1), W: fw, H: body.H}
+	st := ui.NewStack(in, c.Rows(8, 1)) // heights follow the text size, so nothing is placed by a fixed offset
 	s.name.Placeholder = "Your name"
-	c.Field(&s.name, x, y, fw)
 	s.log.ReadOnly = true
 	s.log.Text = fmt.Sprintf("ticks %d, dropped %q", s.ticks, s.last)
-	c.Field(&s.log, x, y+c.Rows(40, 2), fw)
-	by := y + c.Rows(84, 4)
-	c.Button("About", x, by, ui.ButtonAccent, func() { s.about() })
-	c.Tooltip(ui.Rect{X: x, Y: by, W: c.Cols(80, 10), H: c.Rows(32, 1)}, "About this demo")
-	c.Button("Copy", x+c.Cols(90, 11), by, 0, func() { s.app.SetClipboard(s.name.Text) })
-	c.Button("Delete", x+c.Cols(180, 22), by, ui.ButtonDanger, func() { c.Say("deleted nothing", false) })
+	st.Put(func(x, y, w int32) int32 { c.Field(&s.name, x, y, w); return c.RowHeight() })
+	st.Put(func(x, y, w int32) int32 { c.Field(&s.log, x, y, w); return c.RowHeight() })
+	st.Put(func(x, y, w int32) int32 {
+		gap := c.Cols(10, 1)
+		bw := c.Button("About", x, y, ui.ButtonAccent, func() { s.about() })
+		c.Tooltip(ui.Rect{X: x, Y: y, W: bw, H: c.RowHeight()}, "About this demo")
+		x += bw + gap
+		x += c.Button("Copy", x, y, 0, func() { s.app.SetClipboard(s.name.Text) }) + gap
+		c.Button("Delete", x, y, ui.ButtonDanger, func() { c.Say("deleted nothing", false) })
+		return c.RowHeight()
+	})
 	if s.combo.Items == nil {
 		s.combo = ui.Combo{Items: []string{"Small", "Medium", "Large"}, Selected: -1, Placeholder: "Pick or type a size", Editable: true}
 	}
 	s.hint = ui.Label{Text: "The arrow opens a list; click the text to type your own.", Muted: true, Wrap: true}
-	s.combo.Draw(c, x, y+c.Rows(128, 6), fw)
-	s.hint.Draw(c, x, y+c.Rows(168, 8), fw)
+	st.Put(func(x, y, w int32) int32 { s.combo.Draw(c, x, y, w); return c.RowHeight() })
+	st.Put(func(x, y, w int32) int32 { return s.hint.Draw(c, x, y, w) })
 	s.status = "ready"
 }
 
@@ -282,12 +287,12 @@ func (s *gallery) drawTable(c *ui.Canvas, r ui.Rect) {
 		}
 		s.find.Placeholder = "Filter"
 	}
-	rows := ui.Down(r, 0, ui.Fixed(c.Rows(36, 1)), ui.Flex(1))
+	rows := ui.Down(r, 0, ui.Fixed(c.RowHeight()+c.Rows(8, 0)), ui.Flex(1))
 	bar := rows[0]
 	if !c.Cells() { // a hairline under the filter bar; a terminal row has no room for one
 		c.Fill(ui.Rect{X: bar.X, Y: bar.Y + bar.H - 1, W: bar.W, H: 1}, c.Theme().Line)
 	}
-	c.Field(&s.find, bar.X+c.Cols(8, 1), bar.Y+c.Rows(2, 0), c.Cols(240, 30))
+	c.Field(&s.find, bar.X+c.Cols(8, 1), bar.Y+c.Rows(4, 0), c.Cols(240, 30))
 	s.tbl.SetFilter(s.find.Text)
 	t := rows[1]
 	if !c.Cells() { // inset and framed in pixels, so the last column's edge is not the window's

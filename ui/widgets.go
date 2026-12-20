@@ -1039,7 +1039,7 @@ func (a *App) stext(id, sep, s string, x, y int32, size float64, bold bool, c RG
 // column's width), not only on the text; 0 for the text's own width.
 func (a *App) stextW(id, sep, s string, x, y, hitW int32, size float64, bold bool, c RGBA) int32 {
 	idx := a.selAdd(id, s, sep)
-	k := faceKey{px: int(a.px(size)), bold: bold}
+	k := faceKey{px: a.fpx(size), bold: bold}
 	w := a.textWidth(s, size, bold) + a.px(6)
 	a.selTextLine(id, idx, x, y, max(w, hitW), a.lineHeight(size, bold)+a.px(4), s, x, k)
 	return a.text(s, x, y, size, bold, c)
@@ -1048,7 +1048,7 @@ func (a *App) stextW(id, sep, s string, x, y, hitW int32, size float64, bold boo
 // smono is stext in the monospaced face, 12 logical pixels.
 func (a *App) smono(id, sep, s string, x, y int32, c RGBA) int32 {
 	idx := a.selAdd(id, s, sep)
-	k := faceKey{px: int(a.px(12)), mono: true}
+	k := faceKey{px: a.fpx(12), mono: true}
 	w := int32(font.MeasureString(a.faceOf(k), s).Ceil())
 	a.selTextLine(id, idx, x, y, w+a.px(6), a.lineHeight(12, false)+a.px(4), s, x, k)
 	return a.monoText(s, x, y, c)

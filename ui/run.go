@@ -172,8 +172,11 @@ func (a *App) AddPage(name string, v View) { a.pages = append(a.pages, pageEntry
 func (a *App) SetTheme(t Theme) { a.theme, a.dirty, a.follow = t, true, false }
 
 // FollowSystem uses dark or light as the OS is set to, now and whenever it
-// changes. Where the OS doesn't say, it uses dark. Call it on the UI
-// goroutine; SetTheme stops it.
+// changes. Where the OS doesn't say, it uses dark. It also follows the OS's
+// text size where there is one (Windows: Settings > Accessibility > Text
+// size), scaling text and the row and control heights drawn from it,
+// but not padding or window chrome. Call it on the UI goroutine; SetTheme
+// stops it.
 func (a *App) FollowSystem(dark, light Theme) {
 	a.follow, a.sysDark, a.sysLight = true, dark, light
 	a.watchOS()
@@ -206,6 +209,7 @@ func (a *App) watchOS() {
 func (a *App) HighContrast() bool { return a.theme.HighContrast }
 
 func (a *App) applySystem() {
+	a.textScale = systemTextScale()
 	if systemHighContrast() {
 		a.theme, a.dirty = HighContrastTheme(), true
 		return

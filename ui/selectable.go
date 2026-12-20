@@ -27,7 +27,7 @@ func (c *Canvas) SelectableText(region string, line int, s string, x, y int32, s
 	if s == "" {
 		return 0
 	}
-	k := faceKey{px: int(a.px(size)), bold: bold}
+	k := faceKey{px: a.fpx(size), bold: bold}
 	w := a.textWidth(s, size, bold) + a.px(6)
 	a.selTextLine(region, line, x, y, w, a.lineHeight(size, bold)+a.px(4), s, x, k)
 	return a.text(s, x, y, size, bold, col)
