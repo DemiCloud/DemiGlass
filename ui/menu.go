@@ -47,6 +47,20 @@ func scLetter(sc int32) rune {
 	return 0
 }
 
+// fitMnemonic strips label's "&" marker, then shortens the text with fit, so
+// the marker never counts toward the width or gets cut in half. at is -1 when
+// the hotkey letter fell into the part fit replaced by an ellipsis.
+func fitMnemonic(label string, fit func(string) string) (text string, at int) {
+	text, _, at = mnemonic(label)
+	if short := fit(text); short != text {
+		if at >= len(short)-len("…") {
+			at = -1
+		}
+		text = short
+	}
+	return text, at
+}
+
 // mnemonicStep is the item the hotkey r asks for after item from (+ 1), and
 // whether it is the only one with that hotkey; 0 for none.
 func (p *popup) mnemonicStep(from int, r rune) (int, bool) {

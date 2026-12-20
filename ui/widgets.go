@@ -773,14 +773,18 @@ func (p *popup) aim(now time.Time) bool {
 
 // itemText draws a popup item's label, with its hotkey underlined in a menu.
 func (a *App) itemText(p *popup, label string, x, y int32, c RGBA) {
-	if room := p.drawR.X + p.drawR.W - a.ux(a.metrics().MenuTail) - x; room > 0 {
-		label = a.ellipsize(label, room, 13, false)
+	room := p.drawR.X + p.drawR.W - a.ux(a.metrics().MenuTail) - x
+	fit := func(s string) string {
+		if room > 0 {
+			return a.ellipsize(s, room, 13, false)
+		}
+		return s
 	}
 	if !p.mn {
-		a.text(label, x, y, 13, false, c)
+		a.text(fit(label), x, y, 13, false, c)
 		return
 	}
-	text, _, at := mnemonic(label)
+	text, at := fitMnemonic(label, fit)
 	a.mnText(text, at, true, x, y, c)
 }
 

@@ -93,3 +93,26 @@ type menuHost struct {
 
 func (h *menuHost) Draw(c *Canvas, r Rect) {}
 func (h *menuHost) Event(e Event) bool     { return false }
+
+func TestFitMnemonic(t *testing.T) {
+	cut := func(s string) string { // a fit that keeps 6 bytes and an ellipsis
+		if len(s) > 8 {
+			return s[:6] + "…"
+		}
+		return s
+	}
+	for _, c := range []struct {
+		in, text string
+		at       int
+	}{
+		{"&Open", "Open", 0},
+		{"Save &As", "Save As", 5},
+		{"Export all to &PDF file", "Export…", -1}, // the hotkey letter was cut off
+		{"&Export all to PDF file", "Export…", 0},
+	} {
+		text, at := fitMnemonic(c.in, cut)
+		if text != c.text || at != c.at {
+			t.Errorf("fitMnemonic(%q) = %q %d, want %q %d", c.in, text, at, c.text, c.at)
+		}
+	}
+}
