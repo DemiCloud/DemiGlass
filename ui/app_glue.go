@@ -135,3 +135,17 @@ func (a *App) scrollbar(x, y, h int32, first, visible, total int) {
 func (a *App) checkMark() *texture {
 	return a.rd.checkMark(int(a.ux(a.metrics().CheckSize)))
 }
+
+// note records a node for the accessibility tree when a screen reader listens.
+func (a *App) note(n Node) { a.ax.note(n) }
+
+func (a *App) a11yBegin()               { a.ax.begin() }
+func (a *App) a11yEnd()                 { a.ax.end(&a.focusState) }
+func (a *App) a11yNodes() ([]Node, int) { return a.ax.snapshot() }
+
+// a11yEnable turns recording on; the next frame fills the tree.
+func (a *App) a11yEnable() {
+	if a.ax.enable() {
+		a.dirty = true
+	}
+}
