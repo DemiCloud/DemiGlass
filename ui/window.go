@@ -103,6 +103,9 @@ func (a *App) NewWindow(cfg Config) (*App, error) {
 	c.grp = g
 	if inherit {
 		c.theme, c.follow, c.sysDark, c.sysLight = a.theme, a.follow, a.sysDark, a.sysLight
+		if c.follow {
+			c.watchOS()
+		}
 		c.square, c.fontRegular, c.fontBold = a.square, a.fontRegular, a.fontBold
 	}
 	ready := make(chan error, 1)

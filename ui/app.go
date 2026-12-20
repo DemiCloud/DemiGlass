@@ -24,6 +24,7 @@ type App struct {
 	skew                  time.Duration  // Sim.Advance: time added to now()
 
 	follow            bool // FollowSystem is on
+	watching          bool // the OS appearance watch is registered
 	sysDark, sysLight Theme
 	pages             []pageEntry
 	postMu            sync.Mutex

@@ -36,3 +36,6 @@ func systemHighContrast() bool {
 	n, err := strconv.Atoi(v)
 	return err == nil && n&1 != 0
 }
+
+// watchSystem is a no-op: the window procedure posts settings changes.
+func watchSystem(f func()) {}

@@ -175,6 +175,7 @@ func (a *App) SetTheme(t Theme) { a.theme, a.dirty, a.follow = t, true, false }
 // goroutine; SetTheme stops it.
 func (a *App) FollowSystem(dark, light Theme) {
 	a.follow, a.sysDark, a.sysLight = true, dark, light
+	a.watchOS()
 	a.applySystem()
 }
 
@@ -183,6 +184,22 @@ func (a *App) Following() bool { return a.follow }
 
 // Dark reports whether the current theme is dark (by its background).
 func (a *App) Dark() bool { return luminance(a.theme.Background) < 0.5 }
+
+// watchOS has appearance changes of the OS (where it reports them apart from
+// the backend's own events) re-apply the theme.
+func (a *App) watchOS() {
+	if a.watching {
+		return
+	}
+	a.watching = true
+	watchSystem(func() {
+		a.Post(func() {
+			if a.follow {
+				a.applySystem()
+			}
+		})
+	})
+}
 
 // HighContrast reports whether the current theme is HighContrastTheme.
 func (a *App) HighContrast() bool { return a.theme.HighContrast }
