@@ -147,3 +147,18 @@ func TestWin32Tray(t *testing.T) {
 		t.Error("still shown after removal")
 	}
 }
+
+func TestWin32ScreenRects(t *testing.T) {
+	rs := screenRects()
+	if len(rs) == 0 {
+		t.Fatal("no monitors")
+	}
+	for _, r := range rs {
+		if r.W <= 0 || r.H <= 0 {
+			t.Fatalf("empty monitor %v", r)
+		}
+	}
+	if !reachable(Point{rs[0].X + 10, rs[0].Y + 10}, 640, rs) {
+		t.Fatal("a window on the first monitor is unreachable")
+	}
+}

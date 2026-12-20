@@ -49,6 +49,7 @@ var (
 	pAdjustRectForDpi    = user32.NewProc("AdjustWindowRectExForDpi")
 	pGetSystemMetrics    = user32.NewProc("GetSystemMetrics")
 	pGetSystemMetricsDpi = user32.NewProc("GetSystemMetricsForDpi")
+	pEnumDisplayMonitors = user32.NewProc("EnumDisplayMonitors")
 	pGetClientRect       = user32.NewProc("GetClientRect")
 	pSetWindowPos        = user32.NewProc("SetWindowPos")
 	pSetWindowText       = user32.NewProc("SetWindowTextW")
@@ -313,6 +314,30 @@ func osBackend() backend { return newSoftBackend(&win32Backend{}) }
 
 var wndProcPtr = syscall.NewCallback(wndProc)
 
+// monitorRects collects what EnumDisplayMonitors reports; it runs on the one
+// thread that creates windows, so a plain variable is enough.
+var monitorRects []Rect
+
+var monitorEnumPtr = syscall.NewCallback(func(mon, dc, rc, lp uintptr) uintptr {
+	r := (*[4]int32)(ptr(rc))
+	monitorRects = append(monitorRects, Rect{r[0], r[1], r[2] - r[0], r[3] - r[1]})
+	return 1
+})
+
+// screenRects is the rectangle of each monitor, in virtual-screen pixels. The
+// virtual screen's bounding box would count the empty corners of an L-shaped
+// layout as screen; if no monitor is reported it stands in.
+func screenRects() []Rect {
+	monitorRects = monitorRects[:0]
+	call(pEnumDisplayMonitors, 0, 0, monitorEnumPtr, 0)
+	if len(monitorRects) > 0 {
+		return append([]Rect(nil), monitorRects...)
+	}
+	return []Rect{{
+		int32(call(pGetSystemMetrics, smXVirtualScreen)), int32(call(pGetSystemMetrics, smYVirtualScreen)),
+		int32(call(pGetSystemMetrics, smCxVirtualScreen)), int32(call(pGetSystemMetrics, smCyVirtualScreen))}}
+}
+
 func registerClass() error {
 	classOnce.Do(func() {
 		wc := &wndClassEx{
@@ -363,9 +388,7 @@ func (b *win32Backend) open(o windowOpts) (err error) {
 	}
 	x := max((int32(call(pGetSystemMetrics, smCxScreen))-ww)/2, 0)
 	y := max((int32(call(pGetSystemMetrics, smCyScreen))-wh)/2, 0)
-	if o.pos != nil && reachable(*o.pos, ww, []Rect{{
-		int32(call(pGetSystemMetrics, smXVirtualScreen)), int32(call(pGetSystemMetrics, smYVirtualScreen)),
-		int32(call(pGetSystemMetrics, smCxVirtualScreen)), int32(call(pGetSystemMetrics, smCyVirtualScreen))}}) {
+	if o.pos != nil && reachable(*o.pos, ww, screenRects()) {
 		x, y = o.pos.X, o.pos.Y
 	}
 

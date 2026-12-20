@@ -10,7 +10,11 @@ type fakeWin struct {
 	log            []string
 	cur            Cursor
 	max            bool
+	pos            Point
+	hasPos         bool
 }
+
+func (f *fakeWin) position() (Point, bool) { return f.pos, f.hasPos }
 
 func (f *fakeWin) size() (int32, int32, int32, int32, float64) {
 	return f.ww, f.wh, f.pw, f.ph, f.dpi
@@ -105,5 +109,17 @@ func TestWindowManagerCommandPostsOffUI(t *testing.T) {
 	m.show()
 	if got := f.log; len(got) != 2 || got[0] != "show" || got[1] != "raise" {
 		t.Fatal("show raises too:", got)
+	}
+}
+
+func TestWindowManagerPositionFromDriver(t *testing.T) {
+	f := &fakeWin{pos: Point{30, 40}, hasPos: true}
+	m, _, _ := newTestWin(f)
+	if p, ok := m.position(); !ok || p != (Point{30, 40}) {
+		t.Fatalf("position %v %v", p, ok)
+	}
+	f.hasPos = false // minimized
+	if _, ok := m.position(); ok {
+		t.Fatal("a minimized window has no position")
 	}
 }
