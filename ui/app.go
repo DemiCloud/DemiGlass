@@ -59,15 +59,13 @@ type App struct {
 	focusState
 	imeState
 	pointerState
-	menuAt func()
 
 	selectState
 
 	rec  bool   // record drawn text in seen (Sim)
 	seen []Seen // text drawn this frame, in order
 
-	popup  *popup
-	modals []modalEntry
+	overlayState
 	noticeState
 
 	ax a11yState

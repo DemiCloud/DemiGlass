@@ -6,6 +6,14 @@ type modalEntry struct {
 	focus focusSave
 }
 
+// overlayState is what sits over the page: the open popup (menu, combo list,
+// calendar), the modal stack, and the context menu a right-click asked for.
+type overlayState struct {
+	popup  *popup
+	modals []modalEntry
+	menuAt func()
+}
+
 // PushModal shows v over the window, full size, on a dimmed backdrop. Only
 // the top modal takes input; Esc closes it unless it handles Esc itself. If
 // v has a Closed() method, it is called when the modal closes. Call it from
