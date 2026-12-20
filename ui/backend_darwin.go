@@ -73,6 +73,7 @@ type cocoa struct {
 	rsFrame              cgRect  // the window's frame then
 	lastSize             [2]int32
 	wakeEv               func()
+	tr                   cocoaTray
 }
 
 func osBackend() backend {
@@ -183,6 +184,7 @@ func (d *cocoa) open(o windowOpts) error {
 }
 
 func (d *cocoa) close() {
+	d.removeTray()
 	if d.win != 0 {
 		d.send(d.win, "close")
 		d.win = 0
