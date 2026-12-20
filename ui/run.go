@@ -620,6 +620,13 @@ func (a *App) give(e Event) bool { return a.view().Event(e) }
 func (a *App) event(e Event) {
 	a.dirty = true
 	a.tipEvent(e)
+	if e.Kind == EventKey && e.Ctrl && !e.Shift && !e.Alt && e.Key == scZ && a.focus == nil && a.focusArea == nil && a.popup == nil {
+		// Ctrl+Z is undo in a text widget; anywhere else a terminal suspends.
+		if s, ok := a.drv.(interface{ suspend() }); ok {
+			s.suspend()
+			return
+		}
+	}
 	switch e.Kind {
 	case eventQuit:
 		a.quit = true

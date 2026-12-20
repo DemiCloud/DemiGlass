@@ -282,7 +282,7 @@ Datepicker. Goldens committed with each.
 
 Phase 4, input polish (about 300 lines): kitty keyboard, bracketed paste,
 F10 and `Config.MenuKey`, clipboard behaviour, glyph fallback by `TERM`,
-clean terminal restore on panic and suspend.
+clean terminal restore on panic and suspend (suspend done: Ctrl+Z outside text widgets, Unix only).
 
 Phase 5, build tag and CI (about 15 header edits, CI matrix, README and
 `.wiki` pages, an example with one tree and two builds: done, `examples/gallery` is it). Low risk; it can move
