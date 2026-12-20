@@ -2,6 +2,8 @@ package ui
 
 import (
 	"strings"
+
+	"github.com/rivo/uniseg"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -246,6 +248,7 @@ type Field struct {
 	OnChange    func()
 	Nav         bool // Up, Down, Left, Right, Home and End move a list, not the caret (the search field)
 	ReadOnly    bool // can be selected and copied, not typed in
+	Password    bool // a bullet per character; cannot be copied or cut; hidden from screen readers
 	Disabled    bool // greyed out: no focus, no input
 	selection
 	hist history // undo and redo
@@ -306,6 +309,31 @@ func clipboard(text string) {
 	if text != "" {
 		sys.setClipboard(text)
 	}
+}
+
+// shown is the text as drawn: s itself, or a bullet per grapheme in
+// password mode. Widths and caret positions are measured on it.
+func (f *Field) shown(s string) string {
+	if !f.Password || s == "" {
+		return s
+	}
+	return strings.Repeat("\u2022", uniseg.GraphemeClusterCount(s))
+}
+
+// prevWord and nextWord are the word stops from the caret; a password is one
+// word, so its stops are the ends.
+func (f *Field) prevWord() int {
+	if f.Password {
+		return 0
+	}
+	return prevWord(f.Text, f.cur)
+}
+
+func (f *Field) nextWord() int {
+	if f.Password {
+		return len(f.Text)
+	}
+	return nextWord(f.Text, f.cur)
 }
 
 func (f *Field) set(s string) { f.Text, f.cur, f.on = s, len(s), false }
@@ -386,6 +414,9 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 		if !ctrl {
 			return false
 		}
+		if f.Password {
+			return true
+		}
 		if lo, hi := f.span(); lo != hi {
 			clipboard(f.Text[lo:hi])
 			if sc == scX && !f.ReadOnly {
@@ -399,7 +430,7 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 		} else if f.cur > 0 {
 			to := prevStop(f.Text, f.cur)
 			if ctrl {
-				to = prevWord(f.Text, f.cur)
+				to = f.prevWord()
 			}
 			f.Text, f.cur = f.Text[:to]+f.Text[f.cur:], to
 			changed = true
@@ -410,7 +441,7 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 		} else if f.cur < len(f.Text) {
 			to := nextStop(f.Text, f.cur)
 			if ctrl {
-				to = nextWord(f.Text, f.cur)
+				to = f.nextWord()
 			}
 			f.Text = f.Text[:f.cur] + f.Text[to:]
 			changed = true
@@ -423,7 +454,7 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 			f.move(lo)
 		} else if f.cur > 0 {
 			if ctrl {
-				f.move(prevWord(f.Text, f.cur))
+				f.move(f.prevWord())
 			} else {
 				f.move(prevStop(f.Text, f.cur))
 			}
@@ -436,7 +467,7 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 			f.move(hi)
 		} else if f.cur < len(f.Text) {
 			if ctrl {
-				f.move(nextWord(f.Text, f.cur))
+				f.move(f.nextWord())
 			} else {
 				f.move(nextStop(f.Text, f.cur))
 			}
@@ -483,7 +514,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 		border, tcol = a.theme.Disabled, a.theme.Faint
 	}
 	a.border(x, y, w, h, a.deco(6), a.hair(), border, a.theme.Field, focused)
-	a.note(Node{Role: RoleEdit, Name: f.Placeholder, Value: f.Text, R: Rect{X: x, Y: y, W: w, H: h}, Focused: focused, Disabled: f.Disabled})
+	a.note(Node{Role: RoleEdit, Name: f.Placeholder, Value: f.shown(f.Text), R: Rect{X: x, Y: y, W: w, H: h}, Focused: focused, Disabled: f.Disabled})
 	lh := a.lineHeight(13, false)
 	ty := y + (h-lh)/2
 	fp := a.padX() + a.ux(a.metrics().PadSmall)
@@ -510,7 +541,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 			cur, pe = f.cur+a.pre.cur, f.cur+len(a.pre.text)
 		}
 		// Scrolled so the caret stays in view.
-		cx := a.textWidth(txt[:cur], 13, false)
+		cx := a.textWidth(f.shown(txt[:cur]), 13, false)
 		shift := int32(0)
 		if focused {
 			shift = max(0, cx-inner)
@@ -518,16 +549,16 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 		tx := x + fp - shift
 		f.tx = tx
 		if lo, hi := f.span(); focused && lo != hi && !pre {
-			x0 := a.textWidth(f.Text[:lo], 13, false)
-			a.fill(tx+x0, ty, a.textWidth(f.Text[:hi], 13, false)-x0, lh, a.theme.Selection)
+			x0 := a.textWidth(f.shown(f.Text[:lo]), 13, false)
+			a.fill(tx+x0, ty, a.textWidth(f.shown(f.Text[:hi]), 13, false)-x0, lh, a.theme.Selection)
 		}
-		a.text(txt, tx, ty, 13, false, tcol)
+		a.text(f.shown(txt), tx, ty, 13, false, tcol)
 		if focused && !f.ReadOnly {
 			r := Rect{tx + cx, ty, a.hair(), lh}
 			a.caret(r, a.theme.Accent)
 			if pre {
-				x0 := a.textWidth(txt[:ps], 13, false)
-				r = a.imeMark(Rect{tx + x0, ty, a.textWidth(txt[:pe], 13, false) - x0, lh}, tcol)
+				x0 := a.textWidth(f.shown(txt[:ps]), 13, false)
+				r = a.imeMark(Rect{tx + x0, ty, a.textWidth(f.shown(txt[:pe]), 13, false) - x0, lh}, tcol)
 			}
 			a.imeAt(r)
 		}
@@ -554,6 +585,9 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 			f.anchor, f.cur, f.on = pos{0, 0}, len(f.Text), true
 		case (double || n == 2) && f.Text != "":
 			lo, hi := wordAt(f.Text, f.cur)
+			if f.Password {
+				lo, hi = 0, len(f.Text)
+			}
 			f.anchor, f.cur, f.on = pos{0, lo}, hi, lo != hi
 		}
 		a.dragFld = f
@@ -563,9 +597,9 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 // colAt is the byte offset of the character boundary nearest x.
 func (f *Field) colAt(a *App, x int32) int {
 	rel := x - f.tx
-	best, bestD := len(f.Text), absW(a.textWidth(f.Text, 13, false)-rel)
+	best, bestD := len(f.Text), absW(a.textWidth(f.shown(f.Text), 13, false)-rel)
 	for i := range f.Text {
-		if d := absW(a.textWidth(f.Text[:i], 13, false) - rel); d < bestD {
+		if d := absW(a.textWidth(f.shown(f.Text[:i]), 13, false) - rel); d < bestD {
 			best, bestD = i, d
 		}
 	}

@@ -42,7 +42,7 @@ func (f *Field) rightClickAt(a *App) {
 		f.cur, f.anchor, f.on = c, pos{0, c}, false
 		lo, hi = c, c
 	}
-	items := editItems(lo != hi, f.Text == "", len(f.hist.undo) > 0, len(f.hist.redo) > 0, f.ReadOnly, func(act int) {
+	items := editItems(lo != hi && !f.Password, f.Text == "", len(f.hist.undo) > 0, len(f.hist.redo) > 0, f.ReadOnly, func(act int) {
 		switch act {
 		case menuUndo, menuRedo:
 			f.undoRedo(act == menuRedo)

@@ -96,3 +96,31 @@ func TestTextAreaEditsByGrapheme(t *testing.T) {
 		t.Errorf("Ctrl+Backspace left %q", a.lines[0])
 	}
 }
+
+func TestPasswordField(t *testing.T) {
+	f := &Field{Password: true}
+	f.set("hunter 2 " + "\U0001F44D\U0001F3FD")
+	if got := f.shown(f.Text); got != "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" {
+		t.Errorf("shown = %q, want one bullet per grapheme", got)
+	}
+	f.Text = "hunter2"
+	f.cur, f.anchor, f.on = len(f.Text), pos{}, true
+	f.keyRaw(scC, true)
+	f.keyRaw(scX, true)
+	if f.Text != "hunter2" {
+		t.Errorf("Ctrl+X changed a password: %q", f.Text)
+	}
+	f.on = false
+	f.keyRaw(scLeft, true)
+	if f.cur != 0 {
+		t.Errorf("Ctrl+Left stopped at %d, want the start", f.cur)
+	}
+	f.keyRaw(scRight, true)
+	if f.cur != len(f.Text) {
+		t.Errorf("Ctrl+Right stopped at %d, want the end", f.cur)
+	}
+	f.keyRaw(scBackspace, true)
+	if f.Text != "" {
+		t.Errorf("Ctrl+Backspace left %q", f.Text)
+	}
+}
