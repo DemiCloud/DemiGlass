@@ -113,10 +113,15 @@ func (s *gallery) drawSplit(c *ui.Canvas, r ui.Rect) {
 func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	t := c.Theme()
 	s.group.Title = "Schedule"
-	cols := ui.Across(inset(c, r), c.Cols(24, 3), ui.Fixed(c.Cols(260, 32)), ui.Fixed(c.Cols(240, 30)))
+	// The left column is as wide as its date picker needs (plus the group's
+	// padding), and no narrower than a comfortable default: nothing here is
+	// tuned to a text size.
+	dw, _ := s.date.Measure(c)
+	need := dw.Pref + c.Cols(32, 4)
+	cols := ui.Across(inset(c, r), c.Cols(24, 3), ui.Content(ui.Span{Min: need, Pref: max(need, c.Cols(260, 32))}), ui.Fixed(c.Cols(240, 30)))
 	left := ui.Down(cols[0], c.Rows(14, 1), ui.Fixed(2*c.RowHeight()+c.Rows(16, 1)+c.Rows(66, 5)), ui.Flex(1))
 	in := s.group.Draw(c, left[0])
-	s.date.Draw(c, in.X, in.Y, c.Cols(180, 22))
+	s.date.Draw(c, in.X, in.Y, dw.Pref)
 	c.Button("Toast", in.X, in.Y+c.RowHeight()+c.Rows(16, 1), 0, func() {
 		if s.date.Value.IsZero() {
 			c.Toast("No date chosen")

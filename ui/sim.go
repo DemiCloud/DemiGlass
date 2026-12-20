@@ -51,6 +51,13 @@ func NewSim(cfg Config, w, h int) *Sim {
 // App is the app being driven, for calls the Sim has no method for.
 func (s *Sim) App() *App { return s.a }
 
+// SetTextScale behaves as if the OS text size were f times the default, and
+// draws a frame.
+func (s *Sim) SetTextScale(f float64) {
+	s.a.follow, s.a.textScale = true, f
+	s.Frame()
+}
+
 // Frame runs queued Post calls and draws a frame.
 func (s *Sim) Frame() {
 	s.a.drain()

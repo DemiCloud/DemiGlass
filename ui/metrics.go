@@ -42,6 +42,13 @@ type Metrics struct {
 	ProgressLH float64 // progress bar with a label
 	SwitchW    float64 // switch track
 	DropGap    float64 // room under a control Canvas.OpenPopup adds to the list's top
+	ButtonMinW float64 // narrowest button, so "OK" is still easy to hit
+	FieldMinW  float64 // narrowest text field, room for a few characters
+	FieldPad   float64 // before the text of a combo or date picker
+	DropW      float64 // the arrow of a combo or date picker
+	SpinW      float64 // the arrows of a spin box
+	GlyphW     float64 // an expander's disclosure glyph
+	RadioSize  float64 // radio button circle
 }
 
 // PixelMetrics is the default size set for a window: logical pixels.
@@ -52,6 +59,7 @@ func PixelMetrics() Metrics {
 		ThumbMin: 24, CheckSize: 20, TabH: 30, TabPad: 14, ArrowW: 12,
 		ItemH: 30, SepH: 9, PopupPad: 4, MenuIndent: 28, MenuTail: 14, PopupW: 200, MenuExtra: 72,
 		BarPad: 6, LabelPad: 10, ThumbW: 16, ProgressH: 8, ProgressLH: 20, SwitchW: 36, DropGap: 4,
+		ButtonMinW: 72, FieldMinW: 80, FieldPad: 12, DropW: 28, SpinW: 20, GlyphW: 24, RadioSize: 18,
 	}
 }
 
@@ -75,6 +83,7 @@ func CellMetrics() Metrics {
 		ThumbMin: 1, CheckSize: 3, TabH: 1, TabPad: 1, ArrowW: 1,
 		ItemH: 1, SepH: 1, PopupPad: 0, MenuIndent: 3, MenuTail: 1, PopupW: 20, MenuExtra: 8,
 		BarPad: 0, LabelPad: 1, ThumbW: 1, ProgressH: 1, ProgressLH: 1, SwitchW: 4, DropGap: 0,
+		ButtonMinW: 8, FieldMinW: 8, FieldPad: 1, DropW: 2, SpinW: 2, GlyphW: 2, RadioSize: 3,
 	}
 }
 
@@ -89,7 +98,7 @@ func (a *App) metrics() Metrics {
 	m := a.baseMetrics()
 	if k := a.tscale(); k != 1 { // what holds text grows with it; the rest (gaps, bars, thumbs) does not
 		for _, v := range []*float64{&m.ControlH, &m.RowH, &m.HeaderH, &m.ToolbarH, &m.StatusH, &m.MenuBarH,
-			&m.TabH, &m.ItemH, &m.ProgressLH, &m.CheckSize, &m.ArrowW, &m.MenuIndent, &m.MenuTail, &m.MenuExtra, &m.PopupW} {
+			&m.TabH, &m.ItemH, &m.ProgressLH, &m.CheckSize, &m.ArrowW, &m.MenuIndent, &m.MenuTail, &m.MenuExtra, &m.PopupW, &m.ButtonMinW, &m.FieldMinW} {
 			*v *= k
 		}
 	}
@@ -141,6 +150,13 @@ func (a *App) baseMetrics() Metrics {
 	fill(&m.ProgressLH, def.ProgressLH)
 	fill(&m.SwitchW, def.SwitchW)
 	fill(&m.DropGap, def.DropGap)
+	fill(&m.ButtonMinW, def.ButtonMinW)
+	fill(&m.FieldMinW, def.FieldMinW)
+	fill(&m.FieldPad, def.FieldPad)
+	fill(&m.DropW, def.DropW)
+	fill(&m.SpinW, def.SpinW)
+	fill(&m.GlyphW, def.GlyphW)
+	fill(&m.RadioSize, def.RadioSize)
 	return m
 }
 
