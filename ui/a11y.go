@@ -49,6 +49,16 @@ func (c *Canvas) Region(r Rect, name string) {
 	}
 }
 
+// Context names what a row or card is about, for a screen reader: every
+// control drawn inside r is spoken with it after its own name, so a column of
+// "Delete" buttons reads "Delete, Alice", "Delete, Bob". Call it with the row's
+// rectangle before or after drawing the row.
+func (c *Canvas) Context(r Rect, name string) {
+	if c.a.ax.on && name != "" {
+		c.a.ax.ctxs = append(c.a.ax.ctxs, a11yRegion{r, name})
+	}
+}
+
 // a11yBridge joins an App to a backend's accessibility provider.
 type a11yBridge struct {
 	enable func()               // a client connected: start recording (UI thread)

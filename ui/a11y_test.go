@@ -188,6 +188,24 @@ func TestDescribe(t *testing.T) {
 	}
 }
 
+func TestAddContext(t *testing.T) {
+	row := Rect{0, 0, 200, 30}
+	nodes := []Node{
+		{Role: RoleListItem, Name: "row", R: row},
+		{Role: RoleText, Name: "Alice", R: Rect{4, 4, 50, 20}},
+		{Role: RoleButton, Name: "Delete", R: Rect{100, 4, 60, 22}},
+		{Role: RoleButton, Name: "Delete", R: Rect{100, 40, 60, 22}},
+		{Role: RoleCheckBox, R: Rect{170, 4, 20, 22}},
+	}
+	addContext(nodes, []a11yRegion{{row, "Alice"}})
+	if nodes[0].Name != "row" || nodes[1].Name != "Alice" {
+		t.Fatalf("row or text changed: %+v", nodes[:2])
+	}
+	if nodes[2].Name != "Delete, Alice" || nodes[3].Name != "Delete" || nodes[4].Name != "Alice" {
+		t.Fatalf("got %+v", nodes[2:])
+	}
+}
+
 func TestHighContrastTheme(t *testing.T) {
 	s := NewSim(Config{Root: &a11yView{}}, 400, 300)
 	a := s.App()

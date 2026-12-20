@@ -19,6 +19,7 @@ type a11yState struct {
 	br    *a11yBridge
 	tips  []a11yRegion // tooltips recorded this frame (name is the text)
 	regs  []a11yRegion // text regions recorded this frame
+	ctxs  []a11yRegion // row contexts recorded this frame (name is the context)
 	foc   int          // index of the focused node in last, -1 none
 }
 
@@ -44,7 +45,7 @@ func (x *a11yState) note(n Node) {
 // begin starts a frame's tree.
 func (x *a11yState) begin() {
 	x.id, x.label = "", ""
-	x.cur, x.regs, x.tips = x.cur[:0], x.regs[:0], x.tips[:0]
+	x.cur, x.regs, x.tips, x.ctxs = x.cur[:0], x.regs[:0], x.tips[:0], x.ctxs[:0]
 }
 
 // end publishes the frame: plain text inside a control is dropped.
@@ -60,6 +61,7 @@ func (x *a11yState) end(f *focusState) {
 		out = append(out, n)
 	}
 	out = mergeRegions(out, x.regs)
+	addContext(out, x.ctxs)
 	describe(out, x.tips)
 	out = x.focusFallback(out, f)
 	x.mu.Lock()
@@ -185,4 +187,24 @@ func mergeRegions(in []Node, regs []a11yRegion) []Node {
 		in = out
 	}
 	return in
+}
+
+// addContext appends each context to the name of the controls inside its
+// rectangle, so a row of identical buttons reads "Delete, Alice". A control
+// that fills the rectangle (the row itself) is left alone.
+func addContext(nodes []Node, ctxs []a11yRegion) {
+	for _, g := range ctxs {
+		for i := range nodes {
+			n := &nodes[i]
+			if n.Role == RoleText || n.R == g.r || n.R.X < g.r.X || n.R.Y < g.r.Y ||
+				n.R.X+n.R.W > g.r.X+g.r.W || n.R.Y+n.R.H > g.r.Y+g.r.H {
+				continue
+			}
+			if n.Name == "" {
+				n.Name = g.name
+			} else {
+				n.Name += ", " + g.name
+			}
+		}
+	}
 }
