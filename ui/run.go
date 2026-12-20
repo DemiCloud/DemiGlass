@@ -524,39 +524,11 @@ func (a *App) measure() {
 		scale *= a.cfg.Scale
 	}
 	a.ratio = ratio
-	a.base = scale
-	a.setScale(scale * a.zoomF())
-}
-
-func (a *App) zoomF() float64 {
-	if a.zoom > 0 {
-		return a.zoom
-	}
-	return 1
-}
-
-func (a *App) setScale(scale float64) {
 	if scale != a.scale {
 		a.scale = scale
 		a.clearCaches()
-		a.dirty = true
 	}
 }
-
-// SetZoom scales the whole interface by z on top of the display's scale and
-// Config.Scale, for a user's text-size setting: 1 is normal, 1.25 a quarter
-// larger. z is clamped to 0.5 through 4. Call it on the UI goroutine.
-func (a *App) SetZoom(z float64) {
-	z = min(max(z, 0.5), 4)
-	if a.base == 0 {
-		a.base = a.scale
-	}
-	a.zoom = z
-	a.setScale(a.base * z)
-}
-
-// Zoom is the factor set by SetZoom; 1 by default.
-func (a *App) Zoom() float64 { return a.zoomF() }
 
 // view is the View input goes to: the top modal, else the root or page.
 func (a *App) view() View {
