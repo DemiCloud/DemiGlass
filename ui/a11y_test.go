@@ -150,3 +150,14 @@ func TestSimNodes(t *testing.T) {
 		t.Fatal("empty tree")
 	}
 }
+
+func TestDescribe(t *testing.T) {
+	nodes := []Node{
+		{Role: RoleButton, Name: "Save", R: Rect{10, 10, 60, 24}},
+		{Role: RoleButton, Name: "Open", R: Rect{100, 10, 60, 24}},
+	}
+	describe(nodes, []a11yRegion{{Rect{0, 0, 80, 40}, "Write the file"}})
+	if nodes[0].Describe != "Write the file" || nodes[1].Describe != "" {
+		t.Fatalf("got %+v", nodes)
+	}
+}

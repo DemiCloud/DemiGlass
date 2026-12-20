@@ -24,6 +24,9 @@ type tipState struct {
 // widget. Moving the pointer, clicking or pressing a key dismisses the tip
 // until the pointer moves again.
 func (c *Canvas) Tooltip(r Rect, text string) {
+	if text != "" && c.a.ax.on {
+		c.a.ax.tips = append(c.a.ax.tips, a11yRegion{r, text})
+	}
 	if text != "" && c.Hovered(r) {
 		c.a.tipNext = tipKey{r, text}
 	}

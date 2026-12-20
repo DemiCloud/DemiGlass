@@ -268,7 +268,12 @@ func initMsaa() {
 			return ""
 		}),
 		// get_accDescription
-		strProp(empty),
+		strProp(func(m *msaaObj, id int) string {
+			if n, ok := m.nodeOf(id); ok {
+				return n.Describe
+			}
+			return ""
+		}),
 		// get_accRole
 		syscall.NewCallback(func(this, child, ret uintptr) uintptr {
 			m := msaaSelf(this)

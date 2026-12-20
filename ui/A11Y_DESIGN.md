@@ -55,3 +55,9 @@ frames) whose name is the text and whose role is `ROLE_SYSTEM_ALERT`.
 (name, with the lines as its value) instead of one stop per line. `Expander`
 records a button that reports expanded or collapsed; `Splitter` records a
 `RoleSplitter` (MSAA separator) whose value is the divider position.
+
+## Descriptions
+
+`Canvas.Tooltip(r, text)` also gives text to the topmost control lying inside
+r as `Node.Describe`, served as the MSAA description, so a screen reader can
+read the help without a hover.

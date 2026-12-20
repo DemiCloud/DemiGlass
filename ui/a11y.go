@@ -33,6 +33,7 @@ type Node struct {
 	Role       Role
 	Name       string
 	Value      string
+	Describe   string // longer help, from a tooltip
 	R          Rect
 	Focused    bool
 	Checked    bool
@@ -52,6 +53,7 @@ type a11yState struct {
 	last []Node
 	seq  int // bumped when last changes
 	br   *a11yBridge
+	tips []a11yRegion // tooltips recorded this frame (name is the text)
 	regs []a11yRegion // text regions recorded this frame
 	foc  int          // index of the focused node in last, -1 none
 }
@@ -67,6 +69,21 @@ type a11yRegion struct {
 func (c *Canvas) Region(r Rect, name string) {
 	if c.a.ax.on {
 		c.a.ax.regs = append(c.a.ax.regs, a11yRegion{r, name})
+	}
+}
+
+// describe gives each tooltip's text to the topmost control whose rectangle
+// lies inside the tooltip's.
+func describe(nodes []Node, tips []a11yRegion) {
+	for _, t := range tips {
+		for i := len(nodes) - 1; i >= 0; i-- {
+			n := &nodes[i]
+			if n.Role != RoleText && n.Describe == "" && n.R.X >= t.r.X && n.R.Y >= t.r.Y &&
+				n.R.X+n.R.W <= t.r.X+t.r.W && n.R.Y+n.R.H <= t.r.Y+t.r.H {
+				n.Describe = t.name
+				break
+			}
+		}
 	}
 }
 
@@ -129,7 +146,9 @@ func (a *App) note(n Node) {
 }
 
 // a11yBegin starts a frame's tree.
-func (a *App) a11yBegin() { a.ax.cur, a.ax.regs = a.ax.cur[:0], a.ax.regs[:0] }
+func (a *App) a11yBegin() {
+	a.ax.cur, a.ax.regs, a.ax.tips = a.ax.cur[:0], a.ax.regs[:0], a.ax.tips[:0]
+}
 
 // a11yEnd publishes the frame: plain text inside a control is dropped.
 func (a *App) a11yEnd() {
@@ -144,6 +163,7 @@ func (a *App) a11yEnd() {
 		out = append(out, n)
 	}
 	out = mergeRegions(out, a.ax.regs)
+	describe(out, a.ax.tips)
 	out = a.a11yFocusFallback(out)
 	a.ax.mu.Lock()
 	a.ax.last = out
