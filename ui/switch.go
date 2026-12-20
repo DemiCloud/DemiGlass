@@ -53,6 +53,7 @@ func (s *Switch) Draw(c *Canvas, x, y int32) int32 {
 		}
 		s.kbOn = on
 	}
+	a.note(Node{Role: RoleSwitch, Name: s.Label, R: s.rect, Focused: s.kbOn && !s.Disabled, Checked: s.On, Disabled: s.Disabled, Invoke: func() { s.Set(!s.On) }})
 	ty := y + (h-th2)/2
 	track, knob, tcol := th.Line, th.Muted, th.Text
 	switch {

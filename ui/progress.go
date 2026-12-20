@@ -1,5 +1,7 @@
 package ui
 
+import "strconv"
+
 // Progress is a bar showing how far along something is. Value runs from 0 to
 // 1. Label is drawn centred on the bar; with no Label the bar is a thin line.
 //
@@ -24,6 +26,8 @@ func (p *Progress) Draw(c *Canvas, x, y, w int32) int32 {
 	if v > 1 {
 		v = 1
 	}
+	name := p.Label
+	a.note(Node{Role: RoleProgress, Name: name, Value: strconv.Itoa(int(v*100+.5)) + "%", R: Rect{x, y, w, h}})
 	a.progress(Rect{x, y, w, h}, v, th.Surface, th.Accent)
 	fw := int32(v*float64(w) + .5)
 	if p.Label != "" {

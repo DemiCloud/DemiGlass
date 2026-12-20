@@ -33,6 +33,11 @@ func (l *Link) Draw(c *Canvas, x, y int32) int32 {
 		}
 		l.kbOn = on
 	}
+	a.note(Node{Role: RoleLink, Name: l.Text, R: l.rect, Focused: l.kbOn && !l.Disabled, Disabled: l.Disabled, Invoke: func() {
+		if l.OnClick != nil {
+			l.OnClick()
+		}
+	}})
 	col := th.Accent
 	hover := !l.Disabled && c.Hovered(l.rect)
 	if l.Disabled {

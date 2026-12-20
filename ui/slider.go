@@ -1,6 +1,9 @@
 package ui
 
-import "math"
+import (
+	"math"
+	"strconv"
+)
 
 // Slider picks a number between Min and Max by dragging a thumb along a
 // track. Step, when above zero, is what Value snaps to (counted from Min).
@@ -63,6 +66,7 @@ func (s *Slider) Draw(c *Canvas, x, y, w int32) int32 {
 		}
 		s.kbOn = on
 	}
+	a.note(Node{Role: RoleSlider, Value: strconv.FormatFloat(s.Value, 'f', -1, 64), R: s.rect, Focused: s.kbOn && !s.Disabled, Disabled: s.Disabled})
 	d := a.ux(a.metrics().ThumbW)
 	th4 := a.deco(4)
 	ty := y + (h-th4)/2

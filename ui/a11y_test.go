@@ -78,9 +78,9 @@ func TestA11yFocusFallback(t *testing.T) {
 	s.Key(scTab)
 	n, _ := s.App().a11yNodes()
 	for _, x := range n {
-		if x.Focused && x.Role == RoleCustom && x.Name != "" {
+		if x.Focused && x.Role == RoleTab && x.Name == "Alpha" && x.Selected {
 			return
 		}
 	}
-	t.Fatalf("no stand-in for the focused tab strip: %+v", n)
+	t.Fatalf("focused tab is not a node: %+v", n)
 }

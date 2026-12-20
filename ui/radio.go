@@ -74,6 +74,7 @@ func (r *Radio) Draw(c *Canvas, x, y, w int32) int32 {
 		if a.cell { // one row, on the row of the item
 			box = Rect{x, ry, s, r.rowH}
 		}
+		a.note(Node{Role: RoleRadio, Name: it, R: row, Focused: focus && !r.Disabled, Checked: on, Selected: on, Disabled: r.Disabled, Invoke: func() { r.Select(i) }})
 		a.radioDot(box, on, border, inside, dot, focus)
 		label := c.Ellipsize(it, w-s-gap, 13, false)
 		c.Text(label, x+s+gap, ry+(r.rowH-c.LineHeight(13, false))/2, 13, false, tcol)
