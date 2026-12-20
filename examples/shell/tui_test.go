@@ -84,10 +84,10 @@ func TestShellTableSortArrowAndScrollbar(t *testing.T) {
 		t.Errorf("no sort arrow after a click on PID: %q", l)
 	}
 	// scrollbar: the column right of the rows, thumb at the top, then moved
-	bar := 98
+	bar := gridCols - 1
 	thumbRow := func() int {
 		for r := h + 1; r < gridRows-2; r++ { // the thumb is much brighter than the bare row beside it
-			if int(sim.Bg(bar, r).R)-int(sim.Bg(bar+1, r).R) > 40 {
+			if int(sim.Bg(bar, r).R)-int(sim.Bg(bar-1, r).R) > 40 {
 				return r
 			}
 		}

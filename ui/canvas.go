@@ -33,6 +33,19 @@ func (c *Canvas) Theme() *Theme { return &c.a.theme }
 // Px is n logical pixels in device pixels.
 func (c *Canvas) Px(n float64) int32 { return c.a.px(n) }
 
+// Cells reports whether the canvas is a character grid (a terminal): sizes
+// are then whole cells and pixel decorations such as hairlines do not fit.
+func (c *Canvas) Cells() bool { return c.a.cell }
+
+// Cols is a horizontal size: px logical pixels in a window, cols character
+// cells in a terminal. Use it (and Rows) for layout that should sit on the
+// cell grid; Px stays for sizes that only make sense in pixels.
+func (c *Canvas) Cols(px float64, cols int) int32 { return c.a.either(px, int32(cols)*cellW) }
+
+// Rows is a vertical size: px logical pixels in a window, rows character
+// cells in a terminal.
+func (c *Canvas) Rows(px float64, rows int) int32 { return c.a.either(px, int32(rows)*cellH) }
+
 // Mouse is the pointer position in pixels.
 func (c *Canvas) Mouse() (x, y int32) { return c.a.mx, c.a.my }
 

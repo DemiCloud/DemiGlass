@@ -23,7 +23,7 @@ func (g *GroupBox) Draw(c *Canvas, r Rect) Rect {
 	top := r.Y + lh/2 // the frame's top edge runs through the title's middle
 	a.groupFrame(Rect{r.X, top, r.W, max(r.H-lh/2, 0)}, a.px(6), a.hair(), th.Line, inside)
 	if g.Title != "" {
-		pad := a.either(6, cellW)
+		pad := a.either(6, 0) // none in cells: the title sits right after the corner
 		inset := a.either(12, cellW)
 		tx := r.X + inset
 		room := r.W - 2*inset - 2*pad
