@@ -570,6 +570,10 @@ func newUIA(hwnd func() uintptr, title string, br *a11yBridge) *uiaProvider {
 	return p
 }
 
+// msaaOnly (DEMIGLASS_A11Y=msaa) withholds the UI Automation provider, so
+// clients see a legacy window and follow its MSAA events instead.
+var msaaOnly = os.Getenv("DEMIGLASS_A11Y") == "msaa"
+
 // getObject answers WM_GETOBJECT; ok is false when the message is not for UI Automation.
 func (p *uiaProvider) getObject(hwnd, wp, lp uintptr) (uintptr, bool) {
 	uiaLog("WM_GETOBJECT objid=%d", int32(lp))
@@ -580,7 +584,7 @@ func (p *uiaProvider) getObject(hwnd, wp, lp uintptr) (uintptr, bool) {
 		}
 		return 0, false
 	}
-	if int32(lp) != uiaRootObjectID {
+	if int32(lp) != uiaRootObjectID || msaaOnly {
 		return 0, false
 	}
 	p.br.enable()
@@ -596,7 +600,7 @@ func (p *uiaProvider) focusChanged(i int) {
 	const eventObjectFocus = 0x8005
 	p.foc.Store(int32(i + 1))
 	call(pNotifyWinEvent, eventObjectFocus, p.hwnd(), objidClient, uintptr(i+1))
-	if call(pUiaClientsListen) == 0 {
+	if msaaOnly || call(pUiaClientsListen) == 0 {
 		return
 	}
 	hr := call(pUiaRaiseEvent, p.obj(i).iface(ifSimple), uiaFocusChangedEvent)
