@@ -45,7 +45,7 @@ func (f *Field) rightClickAt(a *App) {
 	items := editItems(lo != hi && !f.Password, f.Text == "", len(f.hist.undo) > 0, len(f.hist.redo) > 0, f.ReadOnly, func(act int) {
 		switch act {
 		case menuUndo, menuRedo:
-			f.undoRedo(act == menuRedo)
+			undoRedo(f, act == menuRedo)
 		case menuCut:
 			f.key(scX, true)
 		case menuCopy:
@@ -53,7 +53,7 @@ func (f *Field) rightClickAt(a *App) {
 		case menuPaste:
 			f.key(scV, true)
 		case menuDelete:
-			f.edit(editOther, "", func() {
+			edit(f, editOther, "", func() {
 				if f.deleteSel() && f.OnChange != nil {
 					f.OnChange()
 				}
@@ -78,7 +78,7 @@ func (t *TextArea) rightClickAt(a *App) {
 	items := editItems(lo != hi, t.text() == "", len(t.hist.undo) > 0, len(t.hist.redo) > 0, t.ReadOnly, func(act int) {
 		switch act {
 		case menuUndo, menuRedo:
-			t.undoRedo(act == menuRedo)
+			undoRedo(t, act == menuRedo)
 		case menuCut:
 			t.key(scX, true, 10)
 		case menuCopy:
@@ -86,7 +86,7 @@ func (t *TextArea) rightClickAt(a *App) {
 		case menuPaste:
 			t.key(scV, true, 10)
 		case menuDelete:
-			t.edit(editOther, "", func() { t.deleteSel() })
+			edit(t, editOther, "", func() { t.deleteSel() })
 		case menuAll:
 			t.keyRaw(scA, true, 10)
 		}

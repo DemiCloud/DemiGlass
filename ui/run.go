@@ -701,10 +701,10 @@ func (a *App) event(e Event) {
 		}
 		if f := a.focus; f != nil {
 			if !f.ReadOnly && !f.Disabled {
-				f.typed(s)
+				typed(f, s)
 			}
 		} else if t := a.focusArea; t != nil && !t.ReadOnly && !t.Disabled {
-			t.typed(s)
+			typed(t, s)
 		}
 	case EventDropFile:
 		a.give(Event{Kind: EventDropFile, Text: e.Text})

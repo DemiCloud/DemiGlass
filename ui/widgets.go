@@ -380,7 +380,7 @@ func (f *Field) key(sc int32, ctrl bool) bool {
 		return f.keyRaw(sc, ctrl)
 	}
 	if u, r := undoKey(sc, ctrl); u || r {
-		f.undoRedo(r)
+		undoRedo(f, r)
 		return true
 	}
 	kind := -1
@@ -394,7 +394,7 @@ func (f *Field) key(sc int32, ctrl bool) bool {
 		return f.keyRaw(sc, ctrl)
 	}
 	ok := false
-	f.edit(kind, "", func() { ok = f.keyRaw(sc, ctrl) })
+	edit(f, kind, "", func() { ok = f.keyRaw(sc, ctrl) })
 	return ok
 }
 

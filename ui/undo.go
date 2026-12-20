@@ -86,60 +86,58 @@ func undoKey(sc int32, ctrl bool) (isUndo, isRedo bool) {
 	return false, false
 }
 
-// snapshot is the field's state.
-func (f *Field) snapshot() snap { return snap{f.Text, 0, f.cur} }
+// editor is what Field and TextArea share for undo: every edit goes through
+// edit, typed and undoRedo, so the two behave alike.
+type editor interface {
+	history() *history
+	snapshot() snap // the text and caret
+	restore(snap)   // puts a snapshot back, as an edit the app is told of
+	hasSel() bool
+	insert(s string)
+}
 
-// edit runs an edit of kind on f, recording it for undo. typed is the text
+// edit runs an edit of kind on e, recording it for undo. typed is the text
 // being typed, if any.
-func (f *Field) edit(kind int, typed string, do func()) {
-	f.hist.sync(f.Text)
-	before := f.snapshot()
-	lo, hi := f.span()
+func edit(e editor, kind int, typed string, do func()) {
+	h := e.history()
+	before := e.snapshot()
+	h.sync(before.text)
+	had := e.hasSel()
 	do()
-	if f.Text != before.text {
-		f.hist.record(before, f.snapshot(), kind, lo != hi, typed)
+	if after := e.snapshot(); after.text != before.text {
+		h.record(before, after, kind, had, typed)
 	}
 }
 
 // typed is text typed or dropped in by the keyboard.
-func (f *Field) typed(s string) { f.edit(editType, s, func() { f.insert(s) }) }
+func typed(e editor, s string) { edit(e, editType, s, func() { e.insert(s) }) }
 
 // undoRedo applies Ctrl+Z or Ctrl+Y.
-func (f *Field) undoRedo(redo bool) {
-	f.hist.sync(f.Text)
-	s, ok := f.hist.step(f.snapshot(), redo)
-	if !ok {
-		return
+func undoRedo(e editor, redo bool) {
+	now := e.snapshot()
+	h := e.history()
+	h.sync(now.text)
+	if s, ok := h.step(now, redo); ok {
+		e.restore(s)
 	}
+}
+
+func (f *Field) history() *history { return &f.hist }
+func (f *Field) snapshot() snap    { return snap{f.Text, 0, f.cur} }
+func (f *Field) hasSel() bool      { lo, hi := f.span(); return lo != hi }
+
+func (f *Field) restore(s snap) {
 	f.Text, f.cur, f.on = s.text, min(s.col, len(s.text)), false
 	if f.OnChange != nil {
 		f.OnChange()
 	}
 }
 
-func (t *TextArea) snapshot() snap { return snap{t.text(), t.row, t.col} }
+func (t *TextArea) history() *history { return &t.hist }
+func (t *TextArea) snapshot() snap    { return snap{t.text(), t.row, t.col} }
+func (t *TextArea) hasSel() bool      { lo, hi := t.bounds(pos{t.row, t.col}); return lo != hi }
 
-// edit is Field.edit for a text area.
-func (t *TextArea) edit(kind int, typed string, do func()) {
-	t.hist.sync(t.text())
-	before := t.snapshot()
-	lo, hi := t.bounds(pos{t.row, t.col})
-	do()
-	if after := t.snapshot(); after.text != before.text {
-		t.hist.record(before, after, kind, lo != hi, typed)
-	}
-}
-
-// typed is text typed or dropped in by the keyboard.
-func (t *TextArea) typed(s string) { t.edit(editType, s, func() { t.insert(s) }) }
-
-// undoRedo applies Ctrl+Z or Ctrl+Y.
-func (t *TextArea) undoRedo(redo bool) {
-	t.hist.sync(t.text())
-	s, ok := t.hist.step(t.snapshot(), redo)
-	if !ok {
-		return
-	}
+func (t *TextArea) restore(s snap) {
 	t.lines = strings.Split(s.text, "\n")
 	t.row = min(s.row, len(t.lines)-1)
 	t.col = min(s.col, len(t.lines[t.row]))

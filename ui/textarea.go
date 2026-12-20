@@ -121,7 +121,7 @@ func (t *TextArea) key(sc int32, ctrl bool, page int) bool {
 	}
 	if !t.ReadOnly {
 		if u, r := undoKey(sc, ctrl); u || r {
-			t.undoRedo(r)
+			undoRedo(t, r)
 			return true
 		}
 		kind := -1
@@ -133,7 +133,7 @@ func (t *TextArea) key(sc int32, ctrl bool, page int) bool {
 		}
 		if kind >= 0 {
 			ok := false
-			t.edit(kind, "", func() { ok = t.keyRaw(sc, ctrl, page) })
+			edit(t, kind, "", func() { ok = t.keyRaw(sc, ctrl, page) })
 			return ok
 		}
 	}
