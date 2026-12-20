@@ -148,6 +148,25 @@ func TestStatusBarLive(t *testing.T) {
 	}
 }
 
+func TestZoom(t *testing.T) {
+	s := NewSim(Config{Root: &a11yView{}}, 400, 300)
+	a := s.App()
+	h := a.lineHeight(13, false)
+	a.SetZoom(2)
+	s.Frame()
+	if a.Scale() != 2 || a.Zoom() != 2 || a.lineHeight(13, false) <= h {
+		t.Fatalf("scale %v zoom %v line %d (was %d)", a.Scale(), a.Zoom(), a.lineHeight(13, false), h)
+	}
+	a.SetZoom(100)
+	if a.Zoom() != 4 {
+		t.Fatalf("zoom not clamped: %v", a.Zoom())
+	}
+	a.SetZoom(1)
+	if a.Scale() != 1 {
+		t.Fatalf("scale %v after reset", a.Scale())
+	}
+}
+
 func TestMergeRegions(t *testing.T) {
 	in := []Node{
 		{Role: RoleButton, Name: "ok", R: Rect{0, 0, 10, 10}},

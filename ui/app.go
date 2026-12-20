@@ -39,6 +39,8 @@ type App struct {
 	w, h  int32
 	ratio float64
 	scale float64
+	base  float64 // scale before the user's zoom
+	zoom  float64 // SetZoom's factor; 0 is 1
 	frame int
 	dirty bool
 
