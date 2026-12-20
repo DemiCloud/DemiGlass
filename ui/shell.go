@@ -26,7 +26,8 @@ func RunInTerminal(name string, args ...string) error { return osRunInTerminal(n
 
 // OpenFile shows the system's open-file dialog. done is called on the UI
 // thread with the chosen path; path is "" and err nil if the user cancelled.
-// On Linux it needs zenity or kdialog; err says so if neither is installed.
+// On Linux it uses the XDG desktop portal (Wayland and X11), then zenity or
+// kdialog; err says so if none is there.
 func (a *App) OpenFile(d FileDialog, done func(path string, err error)) {
 	a.fileDialog(d, false, done)
 }

@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/godbus/dbus/v5"
 )
 
 // start runs cmd without waiting and reaps it in the background.
@@ -60,6 +62,9 @@ func osRunInTerminal(name string, args []string) error {
 }
 
 func osFileDialog(_ uintptr, d FileDialog, save bool) (string, error) {
+	if p, ok, err := portalFileDialog(func() (*dbus.Conn, error) { return dbus.ConnectSessionBus() }, d, save); ok {
+		return p, err
+	}
 	if p, err := exec.LookPath("zenity"); err == nil {
 		return runDialog(exec.Command(p, zenityArgs(d, save)...))
 	}
