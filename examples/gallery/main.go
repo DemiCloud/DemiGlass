@@ -77,13 +77,7 @@ func (s *gallery) Draw(c *ui.Canvas, r ui.Rect) {
 	s.bar.Sections = []ui.StatusSection{
 		{Text: s.status},
 		{Text: names[s.page], Width: 80, Align: ui.AlignCenter},
-		{Text: theme, Width: 110, Align: ui.AlignCenter, Tip: "Click to switch theme", OnClick: func() {
-			if s.app.Dark() && !s.app.HighContrast() {
-				s.app.SetTheme(ui.LightTheme())
-			} else {
-				s.app.SetTheme(ui.DarkTheme())
-			}
-		}},
+		{Text: theme, Width: 110, Align: ui.AlignCenter, Tip: "Theme (View menu)"},
 	}
 	s.bar.Draw(c, parts[1])
 }
