@@ -134,7 +134,7 @@ func New(cfg Config) *App {
 			cfg.Theme, warn = settingsTheme(*s)
 		}
 	}
-	a := &App{cfg: cfg, theme: DefaultTheme(), dirty: true, ratio: 1}
+	a := &App{cfg: cfg, themeState: themeState{theme: DefaultTheme()}, dirty: true, ratio: 1}
 	if s := cfg.Settings; s != nil && s.Rounded != nil && !*s.Rounded {
 		a.square = true
 	}

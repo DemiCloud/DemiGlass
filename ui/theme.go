@@ -113,3 +113,12 @@ func LightTheme() Theme {
 		Backdrop:     RGBA{0, 0, 0, 90},
 	}
 }
+
+// themeState is the colours in use and whether they follow the OS.
+type themeState struct {
+	theme             Theme
+	follow            bool    // FollowSystem is on
+	textScale         float64 // the OS text size factor while following; 0 is 1
+	watching          bool    // the OS appearance watch is registered
+	sysDark, sysLight Theme
+}

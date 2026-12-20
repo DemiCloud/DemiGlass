@@ -15,20 +15,16 @@ type page int
 
 // App is the window and its UI state. Create one with New.
 type App struct {
-	cfg                   Config
-	theme                 Theme
+	cfg Config
+	themeState
 	fontRegular, fontBold *opentype.Font // Settings.Font and FontBold; nil is the built-in
 	cell                  bool           // a character grid: metrics are in cells
 	square                bool           // Settings.Rounded is false: corners are square
 	skew                  time.Duration  // Sim.Advance: time added to now()
 
-	follow            bool    // FollowSystem is on
-	textScale         float64 // the OS text size factor while following; 0 is 1
-	watching          bool    // the OS appearance watch is registered
-	sysDark, sysLight Theme
-	pages             []pageEntry
-	postMu            sync.Mutex
-	posts             []func()
+	pages  []pageEntry
+	postMu sync.Mutex
+	posts  []func()
 
 	grp     *group      // the windows opened by one Run; nil before it
 	closed  atomic.Bool // the loop has ended; Post drops
