@@ -1,6 +1,10 @@
 package ui
 
-import "golang.org/x/sys/windows/registry"
+import (
+	"strconv"
+
+	"golang.org/x/sys/windows/registry"
+)
 
 // systemDark reports whether the user's apps theme is dark; ok is false when
 // Windows does not say.
@@ -15,4 +19,20 @@ func systemDark() (dark, ok bool) {
 		return false, false
 	}
 	return v == 0, true
+}
+
+// systemHighContrast reports whether a Windows high-contrast theme is on
+// (HCF_HIGHCONTRASTON in the HighContrast flags).
+func systemHighContrast() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Control Panel\Accessibility\HighContrast`, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	v, _, err := k.GetStringValue("Flags")
+	if err != nil {
+		return false
+	}
+	n, err := strconv.Atoi(v)
+	return err == nil && n&1 != 0
 }

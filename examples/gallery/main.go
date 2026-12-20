@@ -195,8 +195,9 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 			{Separator: true},
 			{Label: "&Theme", Sub: []ui.MenuItem{
 				{Label: "&System", Radio: true, KeepOpen: true, CheckedFn: s.app.Following, Do: func() { s.app.FollowSystem(ui.DarkTheme(), ui.LightTheme()) }},
-				{Label: "&Dark", Radio: true, KeepOpen: true, CheckedFn: func() bool { return !s.app.Following() && s.app.Dark() }, Do: func() { s.app.SetTheme(ui.DarkTheme()) }},
+				{Label: "&Dark", Radio: true, KeepOpen: true, CheckedFn: func() bool { return !s.app.Following() && s.app.Dark() && !s.app.HighContrast() }, Do: func() { s.app.SetTheme(ui.DarkTheme()) }},
 				{Label: "&Light", Radio: true, KeepOpen: true, CheckedFn: func() bool { return !s.app.Following() && !s.app.Dark() }, Do: func() { s.app.SetTheme(ui.LightTheme()) }},
+				{Label: "&High contrast", Radio: true, KeepOpen: true, CheckedFn: func() bool { return !s.app.Following() && s.app.HighContrast() }, Do: func() { s.app.SetTheme(ui.HighContrastTheme()) }},
 			}},
 			{Label: "&More", Sub: []ui.MenuItem{{Label: "Nothing", Disabled: true}, {Label: "Hello"}}},
 		}},

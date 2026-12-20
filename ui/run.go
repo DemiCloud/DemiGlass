@@ -184,7 +184,14 @@ func (a *App) Following() bool { return a.follow }
 // Dark reports whether the current theme is dark (by its background).
 func (a *App) Dark() bool { return luminance(a.theme.Background) < 0.5 }
 
+// HighContrast reports whether the current theme is HighContrastTheme.
+func (a *App) HighContrast() bool { return a.theme.HighContrast }
+
 func (a *App) applySystem() {
+	if systemHighContrast() {
+		a.theme, a.dirty = HighContrastTheme(), true
+		return
+	}
 	d, ok := systemDark()
 	if a.theme = a.sysLight; d || !ok {
 		a.theme = a.sysDark

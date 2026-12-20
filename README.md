@@ -20,6 +20,7 @@ Known gaps: Wayland has no input method, horizontal wheel or raise, and a text-o
 ## Accessibility and input
 
 - **Screen readers:** Windows exposes the widget tree through MSAA (roles, names, descriptions from tooltips, focus). `App.Announce` speaks a live message, and toasts use it. A `StatusSection` with `Live: true` announces each change. `sim` can inspect the tree in tests (`Nodes`, `FindNode`, `Invoke`, `Tree`).
+- **High contrast:** `HighContrastTheme` is a black-and-white theme; an app that follows the OS switches to it live when Windows high-contrast mode is on.
 - **IME:** Windows shows the composition inline in fields and text areas, with the candidate list at the caret.
 
 > **Unstable.** Pre-1.0: the API changes without notice or backwards compatibility.

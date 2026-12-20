@@ -187,3 +187,19 @@ func TestDescribe(t *testing.T) {
 		t.Fatalf("got %+v", nodes)
 	}
 }
+
+func TestHighContrastTheme(t *testing.T) {
+	s := NewSim(Config{Root: &a11yView{}}, 400, 300)
+	a := s.App()
+	if a.HighContrast() {
+		t.Fatal("default theme is high contrast")
+	}
+	a.SetTheme(HighContrastTheme())
+	s.Frame()
+	if !a.HighContrast() || a.Following() {
+		t.Fatalf("HighContrast %v, Following %v", a.HighContrast(), a.Following())
+	}
+	if th := HighContrastTheme(); th.Background != (RGBA{0, 0, 0, 255}) || th.Text != (RGBA{255, 255, 255, 255}) {
+		t.Fatalf("palette %+v", th)
+	}
+}

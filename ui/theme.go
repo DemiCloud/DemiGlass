@@ -24,6 +24,7 @@ type Theme struct {
 	Backdrop                 RGBA // dims what a modal covers; zero alpha is black at 55%
 	ScrollTrack, ScrollThumb RGBA
 	Metrics                  Metrics // sizes; zero fields take the backend defaults
+	HighContrast             bool    // set by HighContrastTheme
 }
 
 // DefaultTheme is the dark palette with one accent.
@@ -57,6 +58,28 @@ func DarkTheme() Theme {
 		ScrollThumb:  RGBA{255, 255, 255, 90},
 		Shadow:       RGBA{0, 0, 0, 24},
 		Backdrop:     RGBA{0, 0, 0, 140},
+	}
+}
+
+// HighContrastTheme is black and white with yellow and cyan accents, for
+// users who need maximum contrast. FollowSystem uses it whenever the OS is in
+// a high-contrast mode.
+func HighContrastTheme() Theme {
+	black, white := RGBA{0, 0, 0, 255}, RGBA{255, 255, 255, 255}
+	yellow, cyan := RGBA{255, 255, 0, 255}, RGBA{0, 255, 255, 255}
+	blue := RGBA{0, 0, 160, 255}
+	return Theme{
+		Background: black, Bar: black, MenuBar: black, Popup: black,
+		Surface: black, Stripe: RGBA{24, 24, 24, 255}, SurfaceHover: RGBA{48, 48, 48, 255},
+		Highlight: blue, Field: black,
+		Button: black, ButtonOn: blue,
+		ButtonAccent: blue, ButtonDanger: RGBA{160, 0, 0, 255},
+		Accent: yellow, Selection: RGBA{0, 255, 255, 110},
+		Text: white, Muted: white, Faint: cyan, Line: white,
+		Error: RGBA{255, 96, 96, 255}, Disabled: RGBA{40, 40, 40, 255},
+		ScrollTrack: RGBA{255, 255, 255, 40}, ScrollThumb: white,
+		Shadow: RGBA{0, 0, 0, 0}, Backdrop: RGBA{0, 0, 0, 200},
+		HighContrast: true,
 	}
 }
 
