@@ -8,6 +8,8 @@ type suspender struct {
 	n int
 }
 
+func (*suspender) setIME(bool, Rect) {}
+
 func (s *suspender) suspend() { s.n++ }
 
 func TestCtrlZSuspendsUnlessTyping(t *testing.T) {

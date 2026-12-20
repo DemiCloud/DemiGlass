@@ -450,7 +450,8 @@ func (d *cocoa) key(ev objc.ID, down bool, mods Event, flags uint, handle func(E
 	}
 }
 
-func (d *cocoa) startTextInput() {}
+func (d *cocoa) startTextInput()            {}
+func (d *cocoa) setIME(on bool, caret Rect) {}
 
 func (d *cocoa) setTitle(s string) {
 	if d.win != 0 {

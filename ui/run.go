@@ -66,6 +66,7 @@ type Event struct {
 	Alt, Repeat bool   // EventKey, EventKeyUp
 	Text        string // EventText; the file's path for EventDropFile
 	Wheel       int32  // EventWheel
+	Cursor      int32  // EventPreedit: the IME cursor's byte offset in Text
 }
 
 // EventKind is what an Event is.
@@ -80,6 +81,7 @@ const (
 	EventMouseMove
 	EventKeyUp
 	EventDropFile // a file dropped on the window: Text is its path
+	EventPreedit  // an input method is composing Text, its cursor at byte offset Cursor; empty Text ends it
 )
 
 // Scancodes for Event.Key.
@@ -646,7 +648,10 @@ func (a *App) event(e Event) {
 		if f := a.cfg.OnResize; f != nil {
 			f(a.Size())
 		}
+	case EventPreedit:
+		a.setPreedit(e.Text, int(e.Cursor))
 	case EventText:
+		a.pre = preedit{}
 		s := e.Text
 		if a.give(Event{Kind: EventText, Text: s}) || a.popup != nil {
 			break
@@ -751,6 +756,7 @@ func (a *App) render() {
 	a.frame++
 	a.dirty = false
 	a.cursor = CursorArrow
+	a.imeOn = false
 	a.hits = a.hits[:0]
 	a.stops = a.stops[:0]
 	a.a11yBegin()
@@ -816,4 +822,5 @@ func (a *App) render() {
 	a.drawToasts()
 	a.drawTooltip()
 	a.a11yEnd()
+	a.syncIME()
 }

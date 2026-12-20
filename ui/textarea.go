@@ -343,11 +343,27 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 			}
 			a.fill(tx+cw*int32(max(c0, t.left)-t.left), ly, cw*int32(max(0, c1-max(c0, t.left))), lh, a.theme.Selection)
 		}
+		// Pending IME text sits in the caret's line and is underlined.
+		pn := 0
+		if focused && i == t.row && !t.ReadOnly && a.composing() {
+			pr := []rune(a.pre.text)
+			pn = len(pr)
+			r = append(r[:ccol:ccol], append(pr, r[ccol:]...)...)
+		}
 		if t.left < len(r) {
 			a.monoText(string(r[t.left:]), tx, ly, tcol)
 		}
 		if focused && i == t.row && !t.ReadOnly {
-			a.caret(Rect{tx + cw*int32(ccol-t.left), ly, a.hair(), lh - a.deco(2)}, a.theme.Accent)
+			ci, ch := ccol, lh-a.deco(2)
+			if pn > 0 {
+				ci += utf8.RuneCountInString(a.pre.text[:a.pre.cur])
+			}
+			cr := Rect{tx + cw*int32(ci-t.left), ly, a.hair(), ch}
+			a.caret(cr, a.theme.Accent)
+			if pn > 0 {
+				cr = a.imeMark(Rect{tx + cw*int32(ccol-t.left), ly, cw * int32(pn), ch}, tcol)
+			}
+			a.imeAt(cr)
 		}
 		ly += lh
 	}

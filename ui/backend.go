@@ -60,6 +60,10 @@ type driver interface {
 	wake()
 	// startTextInput makes the window send EventText.
 	startTextInput()
+	// setIME says whether a text widget has the caret and, if so, where
+	// (window pixels), so the input method can place its candidate list and
+	// be off while nothing takes text.
+	setIME(on bool, caret Rect)
 	setTitle(s string)
 	// show shows the window.
 	show()

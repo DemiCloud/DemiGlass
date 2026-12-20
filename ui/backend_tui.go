@@ -146,16 +146,17 @@ func (b *tuiBackend) wake() {
 	}
 }
 
-func (b *tuiBackend) startTextInput()       {}
-func (b *tuiBackend) setTitle(s string)     { b.scr.SetTitle(s) }
-func (b *tuiBackend) show()                 {}
-func (b *tuiBackend) raise()                {}
-func (b *tuiBackend) maximize()             {}
-func (b *tuiBackend) restore()              {}
-func (b *tuiBackend) minimize()             {}
-func (b *tuiBackend) maximized() bool       { return true }
-func (b *tuiBackend) windowHandle() uintptr { return 0 }
-func (b *tuiBackend) setCursor(c Cursor)    {}
+func (b *tuiBackend) startTextInput()            {}
+func (b *tuiBackend) setIME(on bool, caret Rect) {}
+func (b *tuiBackend) setTitle(s string)          { b.scr.SetTitle(s) }
+func (b *tuiBackend) show()                      {}
+func (b *tuiBackend) raise()                     {}
+func (b *tuiBackend) maximize()                  {}
+func (b *tuiBackend) restore()                   {}
+func (b *tuiBackend) minimize()                  {}
+func (b *tuiBackend) maximized() bool            { return true }
+func (b *tuiBackend) windowHandle() uintptr      { return 0 }
+func (b *tuiBackend) setCursor(c Cursor)         {}
 
 func (b *tuiBackend) presentRGBA(buf []byte, w, h, stride int) {}
 

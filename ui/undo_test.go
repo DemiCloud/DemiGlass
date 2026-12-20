@@ -8,6 +8,7 @@ type clipDrv struct {
 	clip string
 }
 
+func (d *clipDrv) setIME(bool, Rect)     {}
 func (d *clipDrv) clipboard() string     { return d.clip }
 func (d *clipDrv) setClipboard(s string) { d.clip = s }
 

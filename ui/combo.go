@@ -132,14 +132,31 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	room := w - padL - padR
 	lh := c.LineHeight(13, false)
 	ty := y + (h-lh)/2
+	pre := ""
+	if cb.editing && cb.Editable && a.composing() {
+		pre = a.pre.text
+		if cb.fresh {
+			label = ""
+		}
+		label, lcol = label+pre, tcol
+	}
 	shown := c.Ellipsize(label, room, 13, false)
 	c.Text(shown, x+padL, ty, 13, false, lcol)
 	if cb.editing {
 		tw := c.TextWidth(shown, 13, false)
-		if cb.fresh {
+		cr := Rect{x + padL + tw, ty, a.hair(), lh}
+		switch {
+		case pre != "" && len(shown) >= len(pre):
+			pw := c.TextWidth(shown[len(shown)-len(pre):], 13, false)
+			a.caret(cr, th.Text)
+			cr = a.imeMark(Rect{cr.X - pw, ty, pw, lh}, tcol)
+		case cb.fresh:
 			c.Fill(Rect{x + padL, ty, tw, lh}, th.Selection)
-		} else {
-			a.caret(Rect{x + padL + tw, ty, a.hair(), lh}, th.Text)
+		default:
+			a.caret(cr, th.Text)
+		}
+		if cb.Editable {
+			a.imeAt(cr)
 		}
 	}
 	ac := th.Muted

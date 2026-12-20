@@ -395,7 +395,8 @@ func (b *x11Backend) wake() {
 	}
 }
 
-func (b *x11Backend) startTextInput() {} // key presses always make text
+func (b *x11Backend) startTextInput()            {} // key presses always make text
+func (b *x11Backend) setIME(on bool, caret Rect) {}
 
 func (b *x11Backend) setTitle(s string) {
 	s = strings.ToValidUTF8(s, "\uFFFD")

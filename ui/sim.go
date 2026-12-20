@@ -90,6 +90,12 @@ func (s *Sim) Key(sc int32, mods ...string) {
 // Type enters text as if typed.
 func (s *Sim) Type(text string) { s.send(Event{Kind: EventText, Text: text}) }
 
+// Preedit makes text the pending input-method composition, its cursor at byte
+// offset cur; "" ends it. Type then commits.
+func (s *Sim) Preedit(text string, cur int) {
+	s.send(Event{Kind: EventPreedit, Text: text, Cursor: int32(cur)})
+}
+
 // Texts is everything the last frame drew as text, in drawing order (later
 // is on top).
 func (s *Sim) Texts() []Seen { return append([]Seen(nil), s.a.seen...) }

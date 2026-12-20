@@ -282,6 +282,7 @@ type win32Backend struct {
 	inFrame  bool // a frame is being drawn from the window procedure
 
 	pending  uint16 // a high surrogate waiting for its low one
+	imeOn    bool   // the window has its input method context
 	wheelAcc int32
 	down     uint32 // mouse buttons held, one bit each (the capture)
 	lastBtn  uint8
@@ -834,6 +835,17 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 		return 0
 	case wmChar:
 		b.char(uint16(wp))
+		return 0
+	case wmImeSetContext:
+		// Our own composition is drawn inline, so hide the IME's.
+		return def(hwnd, m, wp, lp&^iscShowUIComposition)
+	case wmImeStartComposition:
+		return 0
+	case wmImeComposition:
+		b.imeComposition(hwnd, lp)
+		return 0
+	case wmImeEndComposition:
+		b.push(Event{Kind: EventPreedit})
 		return 0
 	case wmDropFiles:
 		n := call(pDragQueryFile, wp, 0xFFFFFFFF, 0, 0)

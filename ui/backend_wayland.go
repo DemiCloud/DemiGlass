@@ -399,7 +399,8 @@ func (b *waylandBackend) wake() {
 	}
 }
 
-func (b *waylandBackend) startTextInput() {} // key presses always make text
+func (b *waylandBackend) startTextInput()            {} // key presses always make text
+func (b *waylandBackend) setIME(on bool, caret Rect) {}
 
 func (b *waylandBackend) setTitle(s string) {
 	if b.conn == nil || b.top == 0 {

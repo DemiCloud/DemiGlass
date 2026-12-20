@@ -474,27 +474,45 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 	a.pushClip(x+a.padX(), y, w-2*a.padX(), h)
 	defer a.popClip()
 	f.tx = x + fp
-	if f.Text == "" {
+	pre := focused && !f.ReadOnly && a.composing()
+	if f.Text == "" && !pre {
 		a.text(a.ellipsize(f.Placeholder, inner, 13, false), x+fp, ty, 13, false, a.theme.Faint)
 		if focused {
-			a.caret(Rect{x + fp, ty, a.hair(), lh}, a.theme.Accent)
+			r := Rect{x + fp, ty, a.hair(), lh}
+			a.caret(r, a.theme.Accent)
+			if !f.ReadOnly {
+				a.imeAt(r)
+			}
 		}
 	} else {
+		// With pending IME text, it is shown at the caret and the caret
+		// goes where the IME's cursor is.
+		txt, cur, ps, pe := f.Text, f.cur, f.cur, f.cur
+		if pre {
+			txt = f.Text[:f.cur] + a.pre.text + f.Text[f.cur:]
+			cur, pe = f.cur+a.pre.cur, f.cur+len(a.pre.text)
+		}
 		// Scrolled so the caret stays in view.
-		cx := a.textWidth(f.Text[:f.cur], 13, false)
+		cx := a.textWidth(txt[:cur], 13, false)
 		shift := int32(0)
 		if focused {
 			shift = max(0, cx-inner)
 		}
 		tx := x + fp - shift
 		f.tx = tx
-		if lo, hi := f.span(); focused && lo != hi {
+		if lo, hi := f.span(); focused && lo != hi && !pre {
 			x0 := a.textWidth(f.Text[:lo], 13, false)
 			a.fill(tx+x0, ty, a.textWidth(f.Text[:hi], 13, false)-x0, lh, a.theme.Selection)
 		}
-		a.text(f.Text, tx, ty, 13, false, tcol)
+		a.text(txt, tx, ty, 13, false, tcol)
 		if focused && !f.ReadOnly {
-			a.caret(Rect{tx + cx, ty, a.hair(), lh}, a.theme.Accent)
+			r := Rect{tx + cx, ty, a.hair(), lh}
+			a.caret(r, a.theme.Accent)
+			if pre {
+				x0 := a.textWidth(txt[:ps], 13, false)
+				r = a.imeMark(Rect{tx + x0, ty, a.textWidth(txt[:pe], 13, false) - x0, lh}, tcol)
+			}
+			a.imeAt(r)
 		}
 	}
 	if f.Disabled {
