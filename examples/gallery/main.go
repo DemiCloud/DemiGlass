@@ -69,14 +69,16 @@ func (s *gallery) Draw(c *ui.Canvas, r ui.Rect) {
 	}
 	names := []string{"Form", "Table", "Tabs"}
 	theme := "Light"
-	if s.app.Dark() {
+	if s.app.HighContrast() {
+		theme = "High contrast"
+	} else if s.app.Dark() {
 		theme = "Dark"
 	}
 	s.bar.Sections = []ui.StatusSection{
 		{Text: s.status},
 		{Text: names[s.page], Width: 80, Align: ui.AlignCenter},
-		{Text: theme, Width: 80, Align: ui.AlignCenter, Tip: "Click to switch theme", OnClick: func() {
-			if s.app.Dark() {
+		{Text: theme, Width: 110, Align: ui.AlignCenter, Tip: "Click to switch theme", OnClick: func() {
+			if s.app.Dark() && !s.app.HighContrast() {
 				s.app.SetTheme(ui.LightTheme())
 			} else {
 				s.app.SetTheme(ui.DarkTheme())
