@@ -50,6 +50,7 @@ var (
 	pUiaHostFromHwnd    = uiacore.NewProc("UiaHostProviderFromHwnd")
 	pUiaRaiseEvent      = uiacore.NewProc("UiaRaiseAutomationEvent")
 	pUiaClientsListen   = uiacore.NewProc("UiaClientsAreListening")
+	pUiaRaiseProp       = uiacore.NewProc("UiaRaiseAutomationPropertyChangedEvent")
 	pSysAllocStringLen  = oleaut32.NewProc("SysAllocStringLen")
 	pSafeArrayCreateVec = oleaut32.NewProc("SafeArrayCreateVector")
 	pSafeArrayAccess    = oleaut32.NewProc("SafeArrayAccessData")
@@ -346,12 +347,10 @@ func initVtables() {
 						setVariant(ret, vtBSTR, comBstr(n.Name))
 					}
 				case 30020: // NativeWindowHandle: ties the tree to its window
-					if root {
-						setVariant(ret, vtI4, o.p.hwnd())
-					}
+					setVariant(ret, vtI4, o.p.hwnd())
 				case 30008: // HasKeyboardFocus (the window's is the host's to answer)
 					if !root {
-						setVariant(ret, vtBool, b2v(n.Focused))
+						setVariant(ret, vtBool, b2v(n.Focused || o.p.foc.Load() == int32(o.idx+1)))
 					}
 				case 30009: // IsKeyboardFocusable
 					if !root {
@@ -486,7 +485,7 @@ func initVtables() {
 			// ElementProviderFromPoint(double x, double y, **ret): the
 			// doubles are in registers a Go callback cannot see, so the
 			// answer is nothing; the result pointer is the third argument.
-			syscall.NewCallback(func(this, a1, ret uintptr) uintptr {
+			syscall.NewCallback(func(this, a1, a2, ret uintptr) uintptr { // ret is the 4th slot: the doubles skip no integer slots
 				comPut(ret, 0)
 				return hrOK
 			}),
@@ -602,6 +601,13 @@ func (p *uiaProvider) focusChanged(i int) {
 	}
 	hr := call(pUiaRaiseEvent, p.obj(i).iface(ifSimple), uiaFocusChangedEvent)
 	uiaLog("raise focus event for node %d: hr=%#x", i, hr)
+	// Fallback for clients that only watch properties: HasKeyboardFocus false -> true.
+	var oldV, newV [2]uint64
+	setVariant(uintptr(unsafe.Pointer(&oldV)), vtBool, b2v(false))
+	setVariant(uintptr(unsafe.Pointer(&newV)), vtBool, b2v(true))
+	hr = call(pUiaRaiseProp, p.obj(i).iface(ifSimple), 30008,
+		uintptr(unsafe.Pointer(&oldV)), uintptr(unsafe.Pointer(&newV)))
+	uiaLog("raise HasKeyboardFocus change for node %d: hr=%#x", i, hr)
 }
 
 var (
