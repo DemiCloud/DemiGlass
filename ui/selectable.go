@@ -32,3 +32,26 @@ func (c *Canvas) SelectableText(region string, line int, s string, x, y int32, s
 	a.selTextLine(region, line, x, y, w, a.lineHeight(size, bold)+a.px(4), s, x, k)
 	return a.text(s, x, y, size, bold, col)
 }
+
+// selectState is text selection by mouse: the region selection in progress,
+// the field or area a drag started in, and the selectable lines drawn this
+// frame. App embeds it.
+type selectState struct {
+	tsel     textSel
+	dragFld  *Field // the field a mouse selection is in
+	dragArea *TextArea
+	dragBar  *TextArea // the area whose scrollbar is being dragged
+	selHits  []selHit
+	selText  map[string][]string
+	selSeps  map[string][]string
+
+	areaUnderMouse *TextArea
+}
+
+// beginSelect starts a frame: lines are drawn afresh.
+func (s *selectState) beginSelect() {
+	s.selHits = s.selHits[:0]
+	s.areaUnderMouse = nil
+	clear(s.selText)
+	clear(s.selSeps)
+}

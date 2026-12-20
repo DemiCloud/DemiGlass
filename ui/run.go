@@ -790,10 +790,7 @@ func (a *App) render() {
 	a.beginFrame()
 	a.hits = a.hits[:0]
 	a.a11yBegin()
-	a.selHits = a.selHits[:0]
-	a.areaUnderMouse = nil
-	clear(a.selText)
-	clear(a.selSeps)
+	a.beginSelect()
 	a.layer = layerPage
 	a.pnt.clear(color.NRGBA(a.theme.Background))
 

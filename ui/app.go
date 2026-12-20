@@ -67,18 +67,11 @@ type App struct {
 	pre              preedit // text an input method is composing
 	imeRect, imeSent Rect    // where the caret is this frame, and where the driver was told
 	imeOn, imeSet    bool    // a text widget has the caret this frame, and the driver was told
-	areaUnderMouse   *TextArea
 	menuAt           func()
 	rightClicking    bool
 	mx, my           int32
 
-	tsel     textSel
-	dragFld  *Field // the field a mouse selection is in
-	dragArea *TextArea
-	dragBar  *TextArea // the area whose scrollbar is being dragged
-	selHits  []selHit
-	selText  map[string][]string
-	selSeps  map[string][]string
+	selectState
 
 	rec  bool   // record drawn text in seen (Sim)
 	seen []Seen // text drawn this frame, in order
