@@ -8,6 +8,8 @@ package ui
 import (
 	"image/color"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -31,6 +33,7 @@ type tuiBackend struct {
 	evs   chan tcell.Event
 	quit  chan struct{}
 	wakec chan struct{}
+	sigc  chan os.Signal
 	out   []Event
 
 	pasting bool // inside a bracketed paste
@@ -82,15 +85,31 @@ func (b *tuiBackend) open(o windowOpts) error {
 			}
 		}
 	}()
+	// A terminated or hung-up process still leaves the alternate screen:
+	// the signal becomes a close request, and Run's deferred close restores
+	// the terminal.
+	b.sigc = make(chan os.Signal, 1)
+	signal.Notify(b.sigc, syscall.SIGTERM, syscall.SIGHUP)
+	go func() {
+		select {
+		case <-b.sigc:
+			scr.PostEvent(tcell.NewEventInterrupt(termSignal{}))
+		case <-b.quit:
+		}
+	}()
 	scr.GetClipboard()
 	b.size()
 	return nil
 }
 
+// termSignal is the data of the interrupt posted for SIGTERM and SIGHUP.
+type termSignal struct{}
+
 func (b *tuiBackend) close() {
 	if b.scr == nil {
 		return
 	}
+	signal.Stop(b.sigc)
 	close(b.quit)
 	b.scr.Fini()
 	b.scr = nil
@@ -224,6 +243,10 @@ func (b *tuiBackend) translate(ev tcell.Event) {
 	case *tcell.EventMouse:
 		b.mouse(ev)
 	case *tcell.EventInterrupt:
+		if _, ok := ev.Data().(termSignal); ok {
+			b.out = append(b.out, Event{Kind: eventQuit})
+			break
+		}
 		b.out = append(b.out, Event{Kind: eventOther})
 	}
 }
