@@ -103,3 +103,35 @@ func (a *App) selStart(h *selHit, clicks uint8) { a.selectState.selStart(h, clic
 
 // selDrag extends a drag to the mouse.
 func (a *App) selDrag() { a.selectState.selDrag(a.mx, a.my, a.top(), a.colAt) }
+
+// text is renderer.text, also noting the text for accessibility.
+func (a *App) text(s string, x, y int32, size float64, bold bool, c RGBA) int32 {
+	w := a.rd.text(s, x, y, size, bold, c)
+	if s != "" && a.ax.on {
+		a.note(Node{Role: RoleText, Name: s, R: Rect{X: x, Y: y, W: w, H: a.rd.lineHeight(size, bold)}})
+	}
+	return w
+}
+
+// textRight draws s ending at x.
+func (a *App) textRight(s string, x, y int32, size float64, bold bool, c RGBA) {
+	a.text(s, x-a.rd.textWidth(s, size, bold), y, size, bold, c)
+}
+
+// scrollbar draws a thin bar for lines first..first+visible of total at
+// x, y, h tall, when they don't all fit.
+func (a *App) scrollbar(x, y, h int32, first, visible, total int) {
+	if total <= visible || total == 0 {
+		return
+	}
+	w := a.scrollW()
+	th := max(a.thumbMinV(), h*int32(visible)/int32(total))
+	ty := y + (h-th)*int32(first)/int32(max(1, total-visible))
+	a.scrollbarTrack(Rect{x, y, w, h}, true, Rect{x, ty, w, th})
+}
+
+// checkMark is a white anti-aliased check mark, the size of a checkbox,
+// drawn once per scale.
+func (a *App) checkMark() *texture {
+	return a.rd.checkMark(int(a.ux(a.metrics().CheckSize)))
+}

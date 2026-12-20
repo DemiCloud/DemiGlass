@@ -14,7 +14,7 @@ import (
 // side of each (forwards and the methods that need both) lives in app_glue.go.
 func TestBoundaryFilesDoNotKnowApp(t *testing.T) {
 	files := []string{
-		"winmgr.go", "render.go", "cell_text.go", "ime.go",
+		"winmgr.go", "render.go", "draw.go", "cell_text.go", "ime.go",
 		"focus.go", "selstate.go", "post.go",
 	}
 	if _, err := os.Stat(files[0]); err != nil {
