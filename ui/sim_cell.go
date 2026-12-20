@@ -24,14 +24,15 @@ func NewCellSim(cfg Config, cols, rows int) *CellSim {
 	a := New(cfg)
 	p := newCellPainter()
 	p.resize(cols, rows)
-	a.pnt, a.win.w, a.win.h, a.win.scale, a.win.ratio = simCellPainter{p}, int32(cols*cellW), int32(rows*cellH), 1, 1
-	a.square, a.cell = true, true
-	a.faces = map[faceKey]font.Face{}
-	a.texts = map[textKey]*texture{}
-	a.icons = map[string]*texture{}
+	a.rd.pnt, a.win.w, a.win.h, a.win.scale, a.win.ratio = simCellPainter{p}, int32(cols*cellW), int32(rows*cellH), 1, 1
+	a.rd.scale = 1
+	a.rd.square, a.rd.cell = true, true
+	a.rd.faces = map[faceKey]font.Face{}
+	a.rd.texts = map[textKey]*texture{}
+	a.rd.icons = map[string]*texture{}
 	a.selText = map[string][]string{}
 	a.selSeps = map[string][]string{}
-	a.rec = true
+	a.rd.rec = true
 	if cfg.Root == nil {
 		a.AddPage("", nullView{})
 	}
@@ -46,7 +47,7 @@ func (s *CellSim) App() *App { return s.a }
 // Frame runs queued Post calls and draws a frame.
 func (s *CellSim) Frame() {
 	s.a.drain()
-	s.a.seen = s.a.seen[:0]
+	s.a.rd.seen = s.a.rd.seen[:0]
 	s.a.render()
 }
 
@@ -111,7 +112,7 @@ func (s *CellSim) Line(row int) string {
 
 // Find is the cell position of the first text drawn equal to text.
 func (s *CellSim) Find(text string) (col, row int, ok bool) {
-	for _, t := range s.a.seen {
+	for _, t := range s.a.rd.seen {
 		if t.Text == text {
 			return int(t.Rect.X) / cellW, int(t.Rect.Y) / cellH, true
 		}

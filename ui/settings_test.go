@@ -75,8 +75,8 @@ func TestSettingsRounded(t *testing.T) {
 		want bool
 	}{{nil, false}, {&off, true}} {
 		s := NewSim(Config{Root: &tabsOnly{&Tabs{}}, Settings: &Settings{Rounded: c.r}}, 100, 100)
-		if s.App().square != c.want {
-			t.Errorf("Rounded %v: square %v, want %v", c.r, s.App().square, c.want)
+		if s.App().rd.square != c.want {
+			t.Errorf("Rounded %v: square %v, want %v", c.r, s.App().rd.square, c.want)
 		}
 	}
 }
@@ -87,12 +87,12 @@ func TestSettingsFont(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := NewSim(Config{Root: &tabsOnly{&Tabs{}}, Settings: &Settings{Font: p}}, 100, 100).App()
-	if a.fontRegular == nil || a.fontBold != nil {
-		t.Fatalf("regular %v bold %v", a.fontRegular != nil, a.fontBold != nil)
+	if a.rd.fontRegular == nil || a.rd.fontBold != nil {
+		t.Fatalf("regular %v bold %v", a.rd.fontRegular != nil, a.rd.fontBold != nil)
 	}
 	a.face(13, true) // bold falls back to the regular file
 	b := NewSim(Config{Root: &tabsOnly{&Tabs{}}, Settings: &Settings{Font: p + ".missing"}}, 100, 100).App()
-	if b.fontRegular != nil {
+	if b.rd.fontRegular != nil {
 		t.Fatal("a missing file should leave the built-in")
 	}
 }

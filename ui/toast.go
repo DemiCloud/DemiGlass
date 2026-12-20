@@ -64,7 +64,7 @@ func (a *App) drawToasts() {
 		w += 2 * pad
 		h := int32(len(lines))*lh + 2*a.either(8, 0)
 		x, top := a.win.w-a.either(12, cellW)-w, y-h
-		for k := int32(1); k <= 3 && !a.cell; k++ {
+		for k := int32(1); k <= 3 && !a.rd.cell; k++ {
 			s := a.px(float64(k))
 			a.round(x-s, top-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
 		}

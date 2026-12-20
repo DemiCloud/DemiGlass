@@ -44,112 +44,119 @@ type textKey struct {
 }
 
 // face returns the font face of px pixels.
-func (a *App) face(px int, bold bool) font.Face { return a.faceOf(faceKey{px: px, bold: bold}) }
+func (rn *renderer) face(px int, bold bool) font.Face { return rn.faceOf(faceKey{px: px, bold: bold}) }
 
-func (a *App) faceOf(k faceKey) font.Face {
-	if _, ok := a.pnt.(textPainter); ok {
+func (rn *renderer) faceOf(k faceKey) font.Face {
+	if _, ok := rn.pnt.(textPainter); ok {
 		return cellFace{} // a terminal: every rune is whole cells
 	}
-	if f, ok := a.faces[k]; ok {
+	if f, ok := rn.faces[k]; ok {
 		return f
 	}
 	f := regularFont
-	if a.fontRegular != nil {
-		f = a.fontRegular
+	if rn.fontRegular != nil {
+		f = rn.fontRegular
 	}
 	switch {
 	case k.mono:
 		f = monoFont
-	case k.bold && a.fontBold != nil:
-		f = a.fontBold
-	case k.bold && a.fontRegular == nil:
+	case k.bold && rn.fontBold != nil:
+		f = rn.fontBold
+	case k.bold && rn.fontRegular == nil:
 		f = boldFont
 	}
 	face, err := opentype.NewFace(f, &opentype.FaceOptions{Size: float64(k.px), DPI: 72, Hinting: font.HintingFull})
 	if err != nil {
 		panic(err) // the embedded Go fonts always parse
 	}
-	a.faces[k] = face
+	rn.faces[k] = face
 	return face
 }
 
 // tscale is the OS text size factor: 1 unless following the OS in a window.
-func (a *App) tscale() float64 {
-	if a.follow && !a.cell && a.textScale > 0 {
-		return a.textScale
+func (rn *renderer) tscale() float64 {
+	if rn.osText != nil && !rn.cell {
+		if f := rn.osText(); f > 0 {
+			return f
+		}
 	}
 	return 1
 }
 
 // fpx is a font size of n logical pixels, in device pixels: it follows the
 // OS text size where the window does.
-func (a *App) fpx(n float64) int {
-	return int(math.Round(n * a.win.scale * a.tscale()))
+func (rn *renderer) fpx(n float64) int {
+	return int(math.Round(n * rn.scale * rn.tscale()))
 }
 
 // px is n logical pixels at the window's scale.
-func (a *App) px(n float64) int32 { return int32(math.Round(n * a.win.scale)) }
+func (rn *renderer) px(n float64) int32 { return int32(math.Round(n * rn.scale)) }
 
 // textWidth measures s in pixels.
-func (a *App) textWidth(s string, size float64, bold bool) int32 {
-	return int32(font.MeasureString(a.face(a.fpx(size), bold), s).Ceil())
+func (rn *renderer) textWidth(s string, size float64, bold bool) int32 {
+	return int32(font.MeasureString(rn.face(rn.fpx(size), bold), s).Ceil())
 }
 
 // text draws s with its top left at x, y, in size logical pixels, and
 // returns its width. Rendered strings are cached as textures.
-func (a *App) text(s string, x, y int32, size float64, bold bool, c RGBA) int32 {
+func (rn *renderer) text(s string, x, y int32, size float64, bold bool, c RGBA) int32 {
 	if s == "" {
 		return 0
 	}
-	w := a.drawText(textKey{s, faceKey{px: a.fpx(size), bold: bold}}, x, y, c)
-	if a.ax.on {
-		a.note(Node{Role: RoleText, Name: s, R: Rect{X: x, Y: y, W: w, H: a.lineHeight(size, bold)}})
+	return rn.drawText(textKey{s, faceKey{px: rn.fpx(size), bold: bold}}, x, y, c)
+}
+
+// text is renderer.text, also noting the text for accessibility.
+func (a *App) text(s string, x, y int32, size float64, bold bool, c RGBA) int32 {
+	w := a.rd.text(s, x, y, size, bold, c)
+	if s != "" && a.ax.on {
+		a.note(Node{Role: RoleText, Name: s, R: Rect{X: x, Y: y, W: w, H: a.rd.lineHeight(size, bold)}})
 	}
 	return w
 }
 
 // monoText draws s in the monospaced face, 12 logical pixels.
-func (a *App) monoText(s string, x, y int32, c RGBA) int32 {
+func (rn *renderer) monoText(s string, x, y int32, c RGBA) int32 {
 	if s == "" {
 		return 0
 	}
-	return a.drawText(textKey{s, faceKey{px: a.fpx(12), mono: true}}, x, y, c)
+	return rn.drawText(textKey{s, faceKey{px: rn.fpx(12), mono: true}}, x, y, c)
 }
 
-func (a *App) drawText(k textKey, x, y int32, c RGBA) int32 {
-	if tp, ok := a.pnt.(textPainter); ok {
-		return a.cellText(tp, k.s, x, y, c)
+func (rn *renderer) drawText(k textKey, x, y int32, c RGBA) int32 {
+	if tp, ok := rn.pnt.(textPainter); ok {
+		return rn.cellText(tp, k.s, x, y, c)
 	}
-	t, ok := a.texts[k]
+	t, ok := rn.texts[k]
 	if !ok {
-		t = a.renderText(k)
-		a.texts[k] = t
+		t = rn.renderText(k)
+		rn.texts[k] = t
 	}
 	if t == nil {
 		return 0
 	}
-	t.used = a.frame
+	t.used = rn.frame
 	t.mod = color.NRGBA(c)
-	if a.rec {
-		a.seen = append(a.seen, Seen{k.s, Rect{X: x, Y: y, W: t.w, H: t.h}})
+	if rn.rec {
+		rn.seen = append(rn.seen, Seen{k.s, Rect{X: x, Y: y, W: t.w, H: t.h}})
 	}
-	a.pnt.draw(t.img, nil, Rect{X: x, Y: y, W: t.w, H: t.h}, t.mod, t.smooth)
+	rn.pnt.draw(t.img, nil, Rect{X: x, Y: y, W: t.w, H: t.h}, t.mod, t.smooth)
 	return t.w
 }
 
 // textRight draws s ending at x.
 func (a *App) textRight(s string, x, y int32, size float64, bold bool, c RGBA) {
-	a.text(s, x-a.textWidth(s, size, bold), y, size, bold, c)
+	a.text(s, x-a.rd.textWidth(s, size, bold), y, size, bold, c)
 }
 
 // lineHeight is a face's height in pixels.
-func (a *App) lineHeight(size float64, bold bool) int32 {
-	m := a.face(a.fpx(size), bold).Metrics()
+func (rn *renderer) lineHeight(size float64, bold bool) int32 {
+	m := rn.face(rn.fpx(size), bold).Metrics()
 	return int32((m.Ascent + m.Descent).Ceil())
 }
 
-func (a *App) renderText(k textKey) *texture {
-	face := a.faceOf(k.faceKey)
+func (rn *renderer) renderText(k textKey) *texture {
+	face := rn.faceOf(k.faceKey)
 	m := face.Metrics()
 	w := font.MeasureString(face, k.s).Ceil()
 	h := (m.Ascent + m.Descent).Ceil()
@@ -159,31 +166,31 @@ func (a *App) renderText(k textKey) *texture {
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	d := font.Drawer{Dst: img, Src: image.NewUniform(color.White), Face: face, Dot: fixed.Point26_6{Y: m.Ascent}}
 	d.DrawString(k.s)
-	return a.upload(img, false)
+	return rn.upload(img, false)
 }
 
 // upload makes a texture of img, scaled linearly if linear.
-func (a *App) upload(img *image.NRGBA, linear bool) *texture {
+func (rn *renderer) upload(img *image.NRGBA, linear bool) *texture {
 	b := img.Bounds()
-	id := a.pnt.newImage(int32(b.Dx()), int32(b.Dy()))
+	id := rn.pnt.newImage(int32(b.Dx()), int32(b.Dy()))
 	if id == 0 {
 		return nil
 	}
-	a.pnt.update(id, img.Pix, img.Stride)
-	return &texture{img: id, w: int32(b.Dx()), h: int32(b.Dy()), used: a.frame,
+	rn.pnt.update(id, img.Pix, img.Stride)
+	return &texture{img: id, w: int32(b.Dx()), h: int32(b.Dy()), used: rn.frame,
 		mod: color.NRGBA{255, 255, 255, 255}, smooth: linear}
 }
 
 // ellipsize shortens s with "…" to fit width pixels.
-func (a *App) ellipsize(s string, width int32, size float64, bold bool) string {
-	if a.textWidth(s, size, bold) <= width {
+func (rn *renderer) ellipsize(s string, width int32, size float64, bold bool) string {
+	if rn.textWidth(s, size, bold) <= width {
 		return s
 	}
 	r := []rune(s)
 	lo, hi := 0, len(r)
 	for lo < hi {
 		mid := (lo + hi + 1) / 2
-		if a.textWidth(string(r[:mid])+"…", size, bold) <= width {
+		if rn.textWidth(string(r[:mid])+"…", size, bold) <= width {
 			lo = mid
 		} else {
 			hi = mid - 1
@@ -193,11 +200,11 @@ func (a *App) ellipsize(s string, width int32, size float64, bold bool) string {
 }
 
 // fill fills a rectangle.
-func (a *App) fill(x, y, w, h int32, c RGBA) {
+func (rn *renderer) fill(x, y, w, h int32, c RGBA) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	a.pnt.fillRect(Rect{X: x, Y: y, W: w, H: h}, color.NRGBA(c))
+	rn.pnt.fillRect(Rect{X: x, Y: y, W: w, H: h}, color.NRGBA(c))
 }
 
 // circleRadius is the radius of the circle texture rounded corners are
@@ -205,18 +212,18 @@ func (a *App) fill(x, y, w, h int32, c RGBA) {
 const circleRadius = 64
 
 // round fills a rectangle with corners of radius r pixels.
-func (a *App) round(x, y, w, h, r int32, c RGBA) {
+func (rn *renderer) round(x, y, w, h, r int32, c RGBA) {
 	r = min(r, w/2, h/2)
-	if a.square || r <= 0 || a.circle == nil {
-		a.fill(x, y, w, h, c)
+	if rn.square || r <= 0 || rn.circle == nil {
+		rn.fill(x, y, w, h, c)
 		return
 	}
-	a.fill(x+r, y, w-2*r, h, c)
-	a.fill(x, y+r, r, h-2*r, c)
-	a.fill(x+w-r, y+r, r, h-2*r, c)
-	tex, q := a.circle, int32(circleRadius)
+	rn.fill(x+r, y, w-2*r, h, c)
+	rn.fill(x, y+r, r, h-2*r, c)
+	rn.fill(x+w-r, y+r, r, h-2*r, c)
+	tex, q := rn.circle, int32(circleRadius)
 	if r <= smallRadius {
-		if t := a.smallCircle(r); t != nil {
+		if t := rn.smallCircle(r); t != nil {
 			tex, q = t, r
 		}
 	}
@@ -225,14 +232,14 @@ func (a *App) round(x, y, w, h, r int32, c RGBA) {
 	for _, k := range corners {
 		src := Rect{X: k[0], Y: k[1], W: q, H: q}
 		dst := Rect{X: k[2], Y: k[3], W: r, H: r}
-		a.pnt.draw(tex.img, &src, dst, tex.mod, tex.smooth)
+		rn.pnt.draw(tex.img, &src, dst, tex.mod, tex.smooth)
 	}
 }
 
 // outline draws a rounded rectangle's border, thickness t.
-func (a *App) outline(x, y, w, h, r, t int32, c, inside RGBA) {
-	a.round(x, y, w, h, r, c)
-	a.round(x+t, y+t, w-2*t, h-2*t, max(r-t, 0), inside)
+func (rn *renderer) outline(x, y, w, h, r, t int32, c, inside RGBA) {
+	rn.round(x, y, w, h, r, c)
+	rn.round(x+t, y+t, w-2*t, h-2*t, max(r-t, 0), inside)
 }
 
 // smallRadius is the largest corner radius drawn from a texture of its own
@@ -242,8 +249,8 @@ const smallRadius = 32
 
 // smallCircle returns the anti-aliased circle of radius r, drawn at exactly
 // that size, so round copies it 1:1.
-func (a *App) smallCircle(r int32) *texture {
-	if t := a.small[r]; t != nil {
+func (rn *renderer) smallCircle(r int32) *texture {
+	if t := rn.small[r]; t != nil {
 		return t
 	}
 	d := int(2 * r)
@@ -256,18 +263,18 @@ func (a *App) smallCircle(r int32) *texture {
 			img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = 255, 255, 255, uint8(cov*255)
 		}
 	}
-	t := a.upload(img, false)
+	t := rn.upload(img, false)
 	if t != nil {
-		if a.small == nil {
-			a.small = map[int32]*texture{}
+		if rn.small == nil {
+			rn.small = map[int32]*texture{}
 		}
-		a.small[r] = t
+		rn.small[r] = t
 	}
 	return t
 }
 
 // makeCircle renders the white anti-aliased circle round cuts corners from.
-func (a *App) makeCircle() {
+func (rn *renderer) makeCircle() {
 	const d = 2 * circleRadius
 	img := image.NewNRGBA(image.Rect(0, 0, d, d))
 	for y := range d {
@@ -278,17 +285,17 @@ func (a *App) makeCircle() {
 			img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = 255, 255, 255, uint8(cov*255)
 		}
 	}
-	a.circle = a.upload(img, true)
+	rn.circle = rn.upload(img, true)
 }
 
 // image draws t scaled to a size x size square at x, y, keeping its
 // aspect ratio: nearest-neighbour when enlarged (icons are pixel art),
 // linear when reduced.
-func (a *App) image(t *texture, x, y, size int32) {
+func (rn *renderer) image(t *texture, x, y, size int32) {
 	if t == nil {
 		return
 	}
-	t.used = a.frame
+	t.used = rn.frame
 	t.smooth = t.w >= size
 	w, h := size, size
 	if t.w > t.h {
@@ -296,38 +303,38 @@ func (a *App) image(t *texture, x, y, size int32) {
 	} else if t.h > t.w {
 		w = size * t.w / t.h
 	}
-	a.pnt.draw(t.img, nil, Rect{X: x + (size-w)/2, Y: y + (size-h)/2, W: w, H: h}, t.mod, t.smooth)
+	rn.pnt.draw(t.img, nil, Rect{X: x + (size-w)/2, Y: y + (size-h)/2, W: w, H: h}, t.mod, t.smooth)
 }
 
 // evict destroys cached text textures not drawn for a while.
-func (a *App) evict() {
-	for k, t := range a.texts {
-		if t == nil || a.frame-t.used > 600 {
+func (rn *renderer) evict() {
+	for k, t := range rn.texts {
+		if t == nil || rn.frame-t.used > 600 {
 			if t != nil {
-				a.pnt.free(t.img)
+				rn.pnt.free(t.img)
 			}
-			delete(a.texts, k)
+			delete(rn.texts, k)
 		}
 	}
 }
 
 // clearCaches destroys every cached texture and face, after the scale
 // changes.
-func (a *App) clearCaches() {
-	for k, t := range a.texts {
+func (rn *renderer) clearCaches() {
+	for k, t := range rn.texts {
 		if t != nil {
-			a.pnt.free(t.img)
+			rn.pnt.free(t.img)
 		}
-		delete(a.texts, k)
+		delete(rn.texts, k)
 	}
-	for k, f := range a.faces {
+	for k, f := range rn.faces {
 		f.Close()
-		delete(a.faces, k)
+		delete(rn.faces, k)
 	}
 }
 
 // wrap breaks s into lines of at most width pixels, at spaces.
-func (a *App) wrap(s string, width int32, size float64) []string {
+func (rn *renderer) wrap(s string, width int32, size float64) []string {
 	var out []string
 	for _, para := range strings.Split(s, "\n") {
 		line := ""
@@ -336,7 +343,7 @@ func (a *App) wrap(s string, width int32, size float64) []string {
 			if line != "" {
 				try = line + " " + w
 			}
-			if line != "" && a.textWidth(try, size, false) > width {
+			if line != "" && rn.textWidth(try, size, false) > width {
 				out = append(out, line)
 				line = w
 				continue
@@ -349,19 +356,19 @@ func (a *App) wrap(s string, width int32, size float64) []string {
 }
 
 // monoWidth is the monospaced face's character width in pixels.
-func (a *App) monoWidth() int32 {
-	return max(1, int32(font.MeasureString(a.faceOf(faceKey{px: a.fpx(12), mono: true}), "M").Ceil()))
+func (rn *renderer) monoWidth() int32 {
+	return max(1, int32(font.MeasureString(rn.faceOf(faceKey{px: rn.fpx(12), mono: true}), "M").Ceil()))
 }
 
 // wrapAny is wrap, also breaking a word longer than width (a path) by
 // characters.
-func (a *App) wrapAny(s string, width int32, size float64) []string {
+func (rn *renderer) wrapAny(s string, width int32, size float64) []string {
 	var out []string
-	for _, l := range a.wrap(s, width, size) {
-		for a.textWidth(l, size, false) > width {
+	for _, l := range rn.wrap(s, width, size) {
+		for rn.textWidth(l, size, false) > width {
 			r := []rune(l)
 			n := len(r)
-			for n > 1 && a.textWidth(string(r[:n]), size, false) > width {
+			for n > 1 && rn.textWidth(string(r[:n]), size, false) > width {
 				n--
 			}
 			out = append(out, string(r[:n]))
@@ -387,12 +394,15 @@ func (a *App) scrollbar(x, y, h int32, first, visible, total int) {
 // checkMark is a white anti-aliased check mark, the size of a checkbox,
 // drawn once per scale.
 func (a *App) checkMark() *texture {
-	s := int(a.ux(a.metrics().CheckSize))
-	if a.checkTex != nil && int(a.checkTex.w) == s {
-		return a.checkTex
+	return a.rd.checkMark(int(a.ux(a.metrics().CheckSize)))
+}
+
+func (rn *renderer) checkMark(s int) *texture {
+	if rn.checkTex != nil && int(rn.checkTex.w) == s {
+		return rn.checkTex
 	}
-	if a.checkTex != nil {
-		a.pnt.free(a.checkTex.img)
+	if rn.checkTex != nil {
+		rn.pnt.free(rn.checkTex.img)
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, s, s))
 	f := float64(s)
@@ -414,8 +424,8 @@ func (a *App) checkMark() *texture {
 			img.Pix[o], img.Pix[o+1], img.Pix[o+2], img.Pix[o+3] = 255, 255, 255, uint8(cov*255)
 		}
 	}
-	a.checkTex = a.upload(img, true)
-	return a.checkTex
+	rn.checkTex = rn.upload(img, true)
+	return rn.checkTex
 }
 
 func colorMod(t *texture, c RGBA) {
@@ -426,23 +436,11 @@ func colorMod(t *texture, c RGBA) {
 
 // MonoWidth is the width MonoText would draw s at.
 func (c *Canvas) MonoWidth(s string) int32 {
-	return int32(font.MeasureString(c.a.faceOf(faceKey{px: c.a.fpx(12), mono: true}), s).Ceil())
+	return int32(font.MeasureString(c.a.rd.faceOf(faceKey{px: c.a.rd.fpx(12), mono: true}), s).Ceil())
 }
 
 // MonoHeight is the line height of the monospaced face.
 func (c *Canvas) MonoHeight() int32 {
-	m := c.a.faceOf(faceKey{px: c.a.fpx(12), mono: true}).Metrics()
+	m := c.a.rd.faceOf(faceKey{px: c.a.rd.fpx(12), mono: true}).Metrics()
 	return int32((m.Ascent + m.Descent).Ceil())
-}
-
-// renderCache is what drawing keeps between frames: loaded faces, rendered
-// text, icons and the shared check and circle shapes. App embeds it; evict
-// trims it.
-type renderCache struct {
-	faces    map[faceKey]font.Face
-	texts    map[textKey]*texture
-	icons    map[string]*texture
-	checkTex *texture
-	circle   *texture
-	small    map[int32]*texture // exact-size circles by radius
 }

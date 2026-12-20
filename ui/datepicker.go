@@ -542,14 +542,14 @@ const (
 // and the height of its header and weekday row, in device pixels. In a
 // terminal every row is one cell row.
 func (a *App) calDims() (cw, ch, padX, padY, headH, daysH int32) {
-	if a.cell {
+	if a.rd.cell {
 		return 4 * cellW, cellH, cellW, 0, cellH, cellH
 	}
 	return a.px(calCellW), a.px(calCellH), a.px(calPad), a.px(calPad), a.px(calHeadH), a.px(calDaysH)
 }
 
 func (cal *calendar) width(a *App) int32 {
-	if a.cell {
+	if a.rd.cell {
 		cw, _, padX, _, _, _ := a.calDims()
 		return 7*cw + 2*padX
 	}
@@ -557,7 +557,7 @@ func (cal *calendar) width(a *App) int32 {
 }
 
 func (cal *calendar) height(a *App) int32 {
-	if a.cell {
+	if a.rd.cell {
 		_, ch, _, padY, headH, daysH := a.calDims()
 		return 2*padY + headH + daysH + 6*ch
 	}
@@ -681,7 +681,7 @@ func (cal *calendar) draw(a *App) {
 		y = cal.box.Y - h - gap
 	}
 	rad, b := a.deco(4), a.hair()
-	if !a.cell { // a terminal has no shadow
+	if !a.rd.cell { // a terminal has no shadow
 		sh := th.Shadow
 		if sh.A == 0 {
 			sh = RGBA{0, 0, 0, 20}

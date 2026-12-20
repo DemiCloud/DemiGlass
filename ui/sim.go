@@ -32,14 +32,15 @@ func NewSim(cfg Config, w, h int) *Sim {
 	a := New(cfg)
 	p := newSoftPainter()
 	p.resize(w, h)
-	a.pnt, a.win.w, a.win.h, a.win.scale, a.win.ratio = p, int32(w), int32(h), 1, 1
-	a.faces = map[faceKey]font.Face{}
-	a.texts = map[textKey]*texture{}
-	a.icons = map[string]*texture{}
+	a.rd.pnt, a.win.w, a.win.h, a.win.scale, a.win.ratio = p, int32(w), int32(h), 1, 1
+	a.rd.scale = 1
+	a.rd.faces = map[faceKey]font.Face{}
+	a.rd.texts = map[textKey]*texture{}
+	a.rd.icons = map[string]*texture{}
 	a.selText = map[string][]string{}
 	a.selSeps = map[string][]string{}
-	a.rec = true
-	a.makeCircle()
+	a.rd.rec = true
+	a.rd.makeCircle()
 	s := &Sim{a: a, p: p}
 	if cfg.Root == nil {
 		a.AddPage("", nullView{})
@@ -61,7 +62,7 @@ func (s *Sim) SetTextScale(f float64) {
 // Frame runs queued Post calls and draws a frame.
 func (s *Sim) Frame() {
 	s.a.drain()
-	s.a.seen = s.a.seen[:0]
+	s.a.rd.seen = s.a.rd.seen[:0]
 	s.a.render()
 }
 
@@ -105,15 +106,15 @@ func (s *Sim) Preedit(text string, cur int) {
 
 // Texts is everything the last frame drew as text, in drawing order (later
 // is on top).
-func (s *Sim) Texts() []Seen { return append([]Seen(nil), s.a.seen...) }
+func (s *Sim) Texts() []Seen { return append([]Seen(nil), s.a.rd.seen...) }
 
 // Find returns the topmost text equal to text, else the topmost containing it.
 func (s *Sim) Find(text string) (Seen, bool) {
 	for pass := 0; pass < 2; pass++ {
-		for i := len(s.a.seen) - 1; i >= 0; i-- {
-			t := s.a.seen[i].Text
+		for i := len(s.a.rd.seen) - 1; i >= 0; i-- {
+			t := s.a.rd.seen[i].Text
 			if pass == 0 && t == text || pass == 1 && strings.Contains(t, text) {
-				return s.a.seen[i], true
+				return s.a.rd.seen[i], true
 			}
 		}
 	}
@@ -153,7 +154,7 @@ func (s *Sim) Hover(text string) error {
 // Dump lists the text on screen with where it is: "text"@x,y, ...
 func (s *Sim) Dump() string {
 	var b strings.Builder
-	for i, t := range s.a.seen {
+	for i, t := range s.a.rd.seen {
 		if i > 0 {
 			b.WriteString(", ")
 		}

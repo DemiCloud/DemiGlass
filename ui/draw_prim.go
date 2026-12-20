@@ -59,7 +59,7 @@ type shapePainter interface {
 }
 
 func (a *App) shapes() shapePainter {
-	sp, _ := a.pnt.(shapePainter)
+	sp, _ := a.rd.pnt.(shapePainter)
 	return sp
 }
 
@@ -68,7 +68,7 @@ func nrgba(c RGBA) color.NRGBA { return color.NRGBA(c) }
 // halo is the width of the focus ring drawn round a control: none in a
 // terminal, where focus tints the control itself.
 func (a *App) halo() int32 {
-	if a.cell {
+	if a.rd.cell {
 		return 0
 	}
 	return a.px(2)

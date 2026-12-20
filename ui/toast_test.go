@@ -66,7 +66,7 @@ func TestToastViaCanvas(t *testing.T) {
 type toastView struct{}
 
 func (toastView) Draw(c *Canvas, r Rect) {
-	if len(c.a.toasts) == 0 && c.a.frame < 3 {
+	if len(c.a.toasts) == 0 && c.a.rd.frame < 3 {
 		c.Toast("hello")
 	}
 }

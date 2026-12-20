@@ -109,15 +109,15 @@ func (a *App) pushClip(x, y, w, h int32) {
 		r = Rect{X: x0, Y: y0, W: max(0, x1-x0), H: max(0, y1-y0)}
 	}
 	a.clips = append(a.clips, r)
-	a.pnt.setClip(r)
+	a.rd.pnt.setClip(r)
 }
 
 func (a *App) popClip() {
 	a.clips = a.clips[:len(a.clips)-1]
 	if n := len(a.clips); n > 0 {
-		a.pnt.setClip(a.clips[n-1])
+		a.rd.pnt.setClip(a.clips[n-1])
 	} else {
-		a.pnt.noClip()
+		a.rd.pnt.noClip()
 	}
 }
 
@@ -835,7 +835,7 @@ func (a *App) drawPopupLevel(p *popup) {
 	if sh.A == 0 {
 		sh = RGBA{0, 0, 0, 20}
 	}
-	for k := int32(1); k <= 3 && !a.cell; k++ { // a soft shadow, a little below
+	for k := int32(1); k <= 3 && !a.rd.cell; k++ { // a soft shadow, a little below
 		s := a.px(float64(k))
 		a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
 	}
@@ -1107,7 +1107,7 @@ func (a *App) stextW(id, sep, s string, x, y, hitW int32, size float64, bold boo
 func (a *App) smono(id, sep, s string, x, y int32, c RGBA) int32 {
 	idx := a.selAdd(id, s, sep)
 	k := faceKey{px: a.fpx(12), mono: true}
-	w := int32(font.MeasureString(a.faceOf(k), s).Ceil())
+	w := int32(font.MeasureString(a.rd.faceOf(k), s).Ceil())
 	a.selTextLine(id, idx, x, y, w+a.px(6), a.lineHeight(12, false)+a.px(4), s, x, k)
 	return a.monoText(s, x, y, c)
 }
@@ -1203,7 +1203,7 @@ func (a *App) colX(s string, col int, k faceKey) int32 {
 	if strings.HasSuffix(s, "…") && col >= len(r)-1 {
 		col = len(r)
 	}
-	return int32(font.MeasureString(a.faceOf(k), string(r[:min(col, len(r))])).Round())
+	return int32(font.MeasureString(a.rd.faceOf(k), string(r[:min(col, len(r))])).Round())
 }
 
 // colAt is the column of the hit's line nearest the mouse.
@@ -1214,7 +1214,7 @@ func (a *App) colAt(h *selHit) int {
 	r := []rune(h.text)
 	best, bestD := 0, int32(1<<30)
 	for i := 0; i <= len(r); i++ {
-		d := a.mx - h.tx - int32(font.MeasureString(a.faceOf(h.face), string(r[:i])).Round())
+		d := a.mx - h.tx - int32(font.MeasureString(a.rd.faceOf(h.face), string(r[:i])).Round())
 		if d < 0 {
 			d = -d
 		}
@@ -1386,7 +1386,7 @@ func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 	focus := fn != nil && a.stop(chkKey(label), Rect{X: x, Y: y, W: w, H: a.uy(a.metrics().ControlH)}, fn, nil)
 	a.note(Node{Role: RoleCheckBox, Name: label, R: Rect{X: x, Y: y, W: w, H: a.uy(a.metrics().ControlH)}, Focused: focus, Checked: on, Disabled: fn == nil, Invoke: fn})
 	box := Rect{x, by, s, s}
-	if a.cell { // the box is one row, on the row of the control
+	if a.rd.cell { // the box is one row, on the row of the control
 		box = Rect{x, y, s, a.uy(a.metrics().ControlH)}
 	}
 	mark := a.theme.Text

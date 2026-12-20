@@ -96,7 +96,7 @@ func (t Theme) Compact() Theme {
 // metrics is the theme's Metrics with the mode's defaults in the gaps.
 func (a *App) metrics() Metrics {
 	m := a.baseMetrics()
-	if k := a.tscale(); k != 1 { // what holds text grows with it; the rest (gaps, bars, thumbs) does not
+	if k := a.rd.tscale(); k != 1 { // what holds text grows with it; the rest (gaps, bars, thumbs) does not
 		for _, v := range []*float64{&m.ControlH, &m.RowH, &m.HeaderH, &m.ToolbarH, &m.StatusH, &m.MenuBarH,
 			&m.TabH, &m.ItemH, &m.ProgressLH, &m.CheckSize, &m.ArrowW, &m.MenuIndent, &m.MenuTail, &m.MenuExtra, &m.PopupW, &m.ButtonMinW, &m.FieldMinW} {
 			*v *= k
@@ -107,11 +107,11 @@ func (a *App) metrics() Metrics {
 
 func (a *App) baseMetrics() Metrics {
 	def := PixelMetrics()
-	if a.cell {
+	if a.rd.cell {
 		def = CellMetrics()
 	}
 	m := a.theme.Metrics
-	if m.Cells != a.cell {
+	if m.Cells != a.rd.cell {
 		return def
 	}
 	fill := func(v *float64, d float64) {
@@ -163,7 +163,7 @@ func (a *App) baseMetrics() Metrics {
 // ux converts a horizontal metric to device pixels: columns in cell mode,
 // logical pixels otherwise.
 func (a *App) ux(v float64) int32 {
-	if a.cell {
+	if a.rd.cell {
 		return int32(math.Round(v * cellW))
 	}
 	return a.px(v)
@@ -172,7 +172,7 @@ func (a *App) ux(v float64) int32 {
 // uy converts a vertical metric to device pixels: rows in cell mode, logical
 // pixels otherwise.
 func (a *App) uy(v float64) int32 {
-	if a.cell {
+	if a.rd.cell {
 		return int32(math.Round(v * cellH))
 	}
 	return a.px(v)
@@ -182,7 +182,7 @@ func (a *App) uy(v float64) int32 {
 // an inset around a highlight): v logical pixels in a window, nothing in a
 // terminal, where a cell is the smallest thing there is.
 func (a *App) deco(v float64) int32 {
-	if a.cell {
+	if a.rd.cell {
 		return 0
 	}
 	return a.px(v)
@@ -190,7 +190,7 @@ func (a *App) deco(v float64) int32 {
 
 // hair is the width of a one-pixel line: none in a terminal.
 func (a *App) hair() int32 {
-	if a.cell {
+	if a.rd.cell {
 		return 0
 	}
 	const one = 1.0
@@ -200,7 +200,7 @@ func (a *App) hair() int32 {
 // either is v logical pixels in a window, or cellPx device pixels in a
 // terminal, for the odd offset that has no metric of its own.
 func (a *App) either(v float64, cellPx int32) int32 {
-	if a.cell {
+	if a.rd.cell {
 		return cellPx
 	}
 	return a.px(v)

@@ -22,8 +22,8 @@ func TestTextScaleOnlyText(t *testing.T) {
 		t.Error("text size applied while not following the system")
 	}
 
-	a.follow, a.cell = true, true
-	if a.tscale() != 1 {
+	a.follow, a.rd.cell = true, true
+	if a.rd.tscale() != 1 {
 		t.Error("text size applied in cell mode")
 	}
 }

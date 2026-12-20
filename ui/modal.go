@@ -107,7 +107,7 @@ func (d *Dialog) Draw(c *Canvas, r Rect) {
 	bh := a.uy(a.metrics().ControlH)
 	title := a.either(40, 3*cellH)
 	bodyW, bodyH := a.px(float64(bs.W)), a.px(float64(bs.H))
-	if a.cell { // whole cells
+	if a.rd.cell { // whole cells
 		bodyW, bodyH = (bodyW+cellW-1)/cellW*cellW, (bodyH+cellH-1)/cellH*cellH
 	}
 	bw := func(g []DialogButton) (w int32) {
@@ -120,11 +120,11 @@ func (d *Dialog) Draw(c *Canvas, r Rect) {
 	w = min(w, r.W-2*gap)
 	h := title + bodyH + padY + bh + padY
 	h = min(h, r.H-2*gap)
-	if a.cell { // on the cell grid
+	if a.rd.cell { // on the cell grid
 		w, h = w/cellW*cellW, h/cellH*cellH
 	}
 	p := Rect{r.X + (r.W-w)/2, r.Y + (r.H-h)/2, w, h}
-	if a.cell {
+	if a.rd.cell {
 		p.X, p.Y = p.X/cellW*cellW, p.Y/cellH*cellH
 	}
 	bd, rad := a.hair(), a.deco(10) // none in a terminal: the fill alone sets the panel apart
@@ -132,7 +132,7 @@ func (d *Dialog) Draw(c *Canvas, r Rect) {
 	a.round(p.X, p.Y, p.W, p.H, rad, a.theme.Popup)
 	a.clipHit(p.X, p.Y, p.W, p.H, func(bool) {}) // a click on the panel is not on the backdrop
 	ty := p.Y + (title-a.lineHeight(14, true))/2 + a.px(2)
-	if a.cell {
+	if a.rd.cell {
 		ty = p.Y + cellH
 	}
 	a.text(a.ellipsize(d.Title, p.W-2*pad, 14, true), p.X+pad, ty, 14, true, a.theme.Text)

@@ -130,7 +130,7 @@ func (s *Spin) arrowsW() int32 { return min(s.app.either(20, 2*cellW), s.rect.W/
 // the top half in a window, the left cell in a terminal, where one row has
 // no halves.
 func (s *Spin) upHit(x, y int32) bool {
-	if s.app.cell {
+	if s.app.rd.cell {
 		return x < s.rect.X+s.rect.W-s.arrowsW()/2
 	}
 	return y < s.rect.Y+s.rect.H/2
@@ -172,7 +172,7 @@ func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
 	aw := s.arrowsW()
 	ax := x + w - aw
 	up, down := Rect{ax, y + 1, aw - 1, h / 2}, Rect{ax, y + h/2, aw - 1, h - h/2 - 1}
-	if a.cell { // side by side: ▴ raises, ▾ lowers
+	if a.rd.cell { // side by side: ▴ raises, ▾ lowers
 		up, down = Rect{ax, y, aw / 2, h}, Rect{ax + aw/2, y, aw - aw/2, h}
 	}
 	c.Fill(Rect{ax - 1, y + a.px(4), 1, max(h-2*a.px(4), 0)}, th.Line)
@@ -184,7 +184,7 @@ func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
 		if i == 1 {
 			g = "▼"
 		}
-		if a.cell {
+		if a.rd.cell {
 			g = [2]string{"▴", "▾"}[i]
 		}
 		c.Text(g, r.X+(r.W-c.TextWidth(g, 7, false))/2, r.Y+(r.H-lh)/2, 7, false, acol)

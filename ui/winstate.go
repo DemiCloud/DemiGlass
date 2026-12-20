@@ -9,8 +9,6 @@ type windowState struct {
 	ctrlDn  bool        // ctrlHeld and shiftHeld as this window left them
 	shiftDn bool
 
-	pnt   painter
-	frame int
 	dirty bool
 	quit  bool
 }

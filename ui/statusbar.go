@@ -105,7 +105,7 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 		}
 		c.Text(text, tx, cell.Y+(cell.H-c.LineHeight(13, false))/2, 13, false, col)
 		if i < n-1 {
-			if a.cell { // a rule glyph in the section's last column
+			if a.rd.cell { // a rule glyph in the section's last column
 				a.separator(Rect{cell.X + w - cellW, r.Y, cellW, r.H}, true, th.Line)
 			} else {
 				inset := a.px(6)

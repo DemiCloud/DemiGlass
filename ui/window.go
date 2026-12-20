@@ -106,7 +106,7 @@ func (a *App) NewWindow(cfg Config) (*App, error) {
 		if c.follow {
 			c.watchOS()
 		}
-		c.square, c.fontRegular, c.fontBold = a.square, a.fontRegular, a.fontBold
+		c.rd.square, c.rd.fontRegular, c.rd.fontBold = a.rd.square, a.rd.fontRegular, a.rd.fontBold
 	}
 	ready := make(chan error, 1)
 	go c.serve(ready)

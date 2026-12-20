@@ -137,16 +137,17 @@ func New(cfg Config) *App {
 		}
 	}
 	a := &App{cfg: cfg, themeState: themeState{theme: DefaultTheme()}, windowState: windowState{dirty: true}}
-	a.win = windowManager{ratio: 1, extra: cfg.Scale, post: a.Post, onUI: a.onUI, rescaled: a.clearCaches}
+	a.win = windowManager{ratio: 1, extra: cfg.Scale, post: a.Post, onUI: a.onUI, rescaled: a.rescale}
+	a.rd.osText = a.osTextScale
 	if s := cfg.Settings; s != nil && s.Rounded != nil && !*s.Rounded {
-		a.square = true
+		a.rd.square = true
 	}
 	if s := cfg.Settings; s != nil {
 		var err error
-		if a.fontRegular, err = loadFont(s.Font); err != nil {
+		if a.rd.fontRegular, err = loadFont(s.Font); err != nil {
 			warn = append(warn, err)
 		}
-		if a.fontBold, err = loadFont(s.FontBold); err != nil {
+		if a.rd.fontBold, err = loadFont(s.FontBold); err != nil {
 			warn = append(warn, err)
 		}
 	}
@@ -408,9 +409,9 @@ func (a *App) open() (backend, error) {
 	if err := b.open(opts); err != nil {
 		return nil, err
 	}
-	a.win.drv, a.pnt = b, b
+	a.win.drv, a.rd.pnt = b, b
 	if _, ok := b.(textPainter); ok {
-		a.square, a.cell = true, true // no rounded corners on a character grid
+		a.rd.square, a.rd.cell = true, true // no rounded corners on a character grid
 	}
 	return b, nil
 }
@@ -459,12 +460,12 @@ func (a *App) serve(ready chan<- error) (err error) {
 
 	a.with(func() {
 		a.dirty = true
-		a.faces = map[faceKey]font.Face{}
-		a.texts = map[textKey]*texture{}
-		a.icons = map[string]*texture{}
+		a.rd.faces = map[faceKey]font.Face{}
+		a.rd.texts = map[textKey]*texture{}
+		a.rd.icons = map[string]*texture{}
 		a.selText = map[string][]string{}
 		a.selSeps = map[string][]string{}
-		a.makeCircle()
+		a.rd.makeCircle()
 		a.measure()
 		a.draw()
 		if !a.cfg.Hidden {
@@ -610,7 +611,7 @@ func (a *App) event(e Event) {
 			return
 		}
 	}
-	if a.cell && (e.Kind == EventMouseDown || e.Kind == EventMouseUp || e.Kind == EventMouseMove) {
+	if a.rd.cell && (e.Kind == EventMouseDown || e.Kind == EventMouseUp || e.Kind == EventMouseMove) {
 		// A terminal reports modifiers on the mouse event itself, not as key
 		// presses. Terminals keep Shift+click for their own selection, so
 		// Alt+click extends a selection too.
@@ -722,15 +723,15 @@ func (a *App) event(e Event) {
 
 func (a *App) draw() {
 	a.render()
-	a.pnt.present()
+	a.rd.pnt.present()
 	a.win.applyCursor()
-	if a.frame%300 == 0 {
+	if a.rd.frame%300 == 0 {
 		a.evict()
 	}
 }
 
 func (a *App) render() {
-	a.frame++
+	a.rd.frame++
 	a.dirty = false
 	a.win.beginFrame()
 	a.beginIME()
@@ -739,7 +740,7 @@ func (a *App) render() {
 	a.a11yBegin()
 	a.beginSelect()
 	a.layer = layerPage
-	a.pnt.clear(color.NRGBA(a.theme.Background))
+	a.rd.pnt.clear(color.NRGBA(a.theme.Background))
 
 	if a.cfg.Root != nil {
 		a.cfg.Root.Draw(&Canvas{a}, Rect{0, 0, a.win.w, a.win.h})

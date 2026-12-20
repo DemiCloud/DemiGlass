@@ -71,7 +71,7 @@ func (r *Radio) Draw(c *Canvas, x, y, w int32) int32 {
 			dot = th.Faint
 		}
 		box := Rect{x, by, s, s}
-		if a.cell { // one row, on the row of the item
+		if a.rd.cell { // one row, on the row of the item
 			box = Rect{x, ry, s, r.rowH}
 		}
 		a.note(Node{Role: RoleRadio, Name: it, R: row, Focused: focus && !r.Disabled, Checked: on, Selected: on, Disabled: r.Disabled, Invoke: func() { r.Select(i) }})

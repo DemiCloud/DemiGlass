@@ -38,7 +38,7 @@ func (c *Canvas) Px(n float64) int32 { return c.a.px(n) }
 
 // Cells reports whether the canvas is a character grid (a terminal): sizes
 // are then whole cells and pixel decorations such as hairlines do not fit.
-func (c *Canvas) Cells() bool { return c.a.cell }
+func (c *Canvas) Cells() bool { return c.a.rd.cell }
 
 // Cols is a horizontal size: px logical pixels in a window, cols character
 // cells in a terminal. Use it (and Rows) for layout that should sit on the
@@ -175,7 +175,7 @@ func (c *Canvas) Toast(text string) { c.a.Toast(text) }
 // the x where they start: HitTest should not answer HitDrag from there on.
 func (c *Canvas) CaptionButtons(r Rect) int32 {
 	a, t := c.a, &c.a.theme
-	if a.cell { // the terminal has its own title bar and controls
+	if a.rd.cell { // the terminal has its own title bar and controls
 		return r.X + r.W
 	}
 	bw, g, s := a.px(46), a.px(10), max(a.px(1), 1)

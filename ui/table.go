@@ -568,7 +568,7 @@ func (t *Table) layout() {
 		if c.Hidden {
 			continue
 		}
-		w := int32(math.Round(float64(colWidth(c)) * a.win.scale * a.tscale())) // text-sized: widths grow with the text, not the window
+		w := int32(math.Round(float64(colWidth(c)) * a.win.scale * a.rd.tscale())) // text-sized: widths grow with the text, not the window
 		t.cols = append(t.cols, colPos{i, x, w})
 		x += w
 	}
@@ -719,7 +719,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 				kind = glyphSortDown
 			}
 			ax := x + cp.w - a.px(14)
-			if a.cell { // in the room kept after the title
+			if a.rd.cell { // in the room kept after the title
 				ax = x + cp.w - pad - resv/2
 			}
 			a.glyph(kind, Rect{ax, r.Y + t.hdrH/2, 0, 0}, th.Muted)
@@ -736,7 +736,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 		c.Fill(Rect{r.X + x - t.scrollX - 1, r.Y, 2, t.hdrH}, th.Accent)
 	}
 	c.PopClip()
-	if !a.cell { // a one-row header has no room for a rule
+	if !a.rd.cell { // a one-row header has no room for a rule
 		c.Fill(Rect{r.X, r.Y + t.hdrH - 1, r.W, 1}, th.Line)
 	}
 
@@ -815,7 +815,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 			c.Text(s, tx, y+ty, 13, false, fg)
 		}
 		if t.focused && row == t.cur {
-			if a.cell { // a rule would cover the row of text
+			if a.rd.cell { // a rule would cover the row of text
 				a.rowFocus(rr, th.Accent)
 			} else {
 				c.Fill(Rect{r.X, y, r.W, 1}, th.Accent)
@@ -1057,7 +1057,7 @@ func (t *Table) move(e Event) bool {
 		return true
 	case tblResize:
 		w := max(t.dragW+e.X-t.dragX, a.px(24))
-		t.size(t.cols[t.dragCol].idx, int(float64(w)/(a.win.scale*a.tscale())+.5))
+		t.size(t.cols[t.dragCol].idx, int(float64(w)/(a.win.scale*a.rd.tscale())+.5))
 		t.layout()
 		t.clamp()
 		return true
@@ -1129,7 +1129,7 @@ func (t *Table) autosize(col int) {
 	for _, r := range t.order[:min(len(t.order), 2000)] {
 		w = max(w, c.TextWidth(t.Cell(r, col), 13, false))
 	}
-	lw := int(float64(w+2*pad)/(t.app.win.scale*t.app.tscale()) + .5)
+	lw := int(float64(w+2*pad)/(t.app.win.scale*t.app.rd.tscale()) + .5)
 	t.size(col, min(max(lw, 24), 600))
 	t.layout()
 	t.clamp()

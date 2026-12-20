@@ -5,34 +5,22 @@ package ui
 import (
 	"strconv"
 	"time"
-
-	"golang.org/x/image/font/opentype"
 )
 
 type page int
 
-// frameState is what one frame's drawing walks through: the page being drawn,
-// the layer and clip stack, and (for Sim) the text drawn so far.
+// frameState is what one frame's drawing walks through: the page being drawn
+// and the layer and clip stack.
 type frameState struct {
 	page  page
 	layer int
 	clips []Rect
-	rec   bool   // record drawn text in seen (Sim)
-	seen  []Seen // text drawn this frame, in order
-}
-
-// styleState holds the font and cell rendering settings.
-type styleState struct {
-	fontRegular, fontBold *opentype.Font // Settings.Font and FontBold; nil is the built-in
-	cell                  bool           // a character grid: metrics are in cells
-	square                bool           // Settings.Rounded is false: corners are square
 }
 
 // App is the window and its UI state. Create one with New.
 type App struct {
 	cfg Config
 	themeState
-	styleState
 	skew time.Duration // Sim.Advance: time added to now()
 
 	pages []pageEntry
@@ -41,7 +29,7 @@ type App struct {
 	windowState
 	win windowManager
 
-	renderCache
+	rd renderer
 
 	customTitle bool
 	title       struct{}
