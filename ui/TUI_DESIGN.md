@@ -213,22 +213,19 @@ Runtime: `newBackend()` reads `DEMIGLASS_BACKEND` (`tui`, `win32`, `x11`,
 the TUI (done in the spike); Windows picks Win32. Add `ui.Backend()` returning
 the chosen name so an app can reflow (a `--tui` flag just sets the env var).
 
-Layout for `-tags tui` (TUI code is pure Go and small, so the default build
-keeps it; the tag only removes native code):
+Build: the terminal backend is opt-in, `-tags tui` (decided with the owner).
+Default builds do not link tcell.
 
-- `backend_tui.go`, `painter_cell.go`, `prim_cell.go`: no tag.
-- `backend_linux.go`, `backend_x11*.go`, `backend_wayland*.go`,
-  `shell_linux.go`: `//go:build linux && !tui`.
-- `backend_win32.go`, `shell_windows.go`, `system_windows.go`:
-  `//go:build windows && !tui`.
-- `backend_native_other.go`: `//go:build tui || (!windows && !linux)`; its
-  `newBackend` returns the TUI backend only. `shell_other.go` and
-  `system_other.go` widen to include `tui`.
-- Native-only symbols used by shared code (tray, dialogs, `windowHandle`) go
-  through `driver`, which the TUI already stubs.
-- CI: `go build -tags tui ./...` and `go vet -tags tui` on Linux and Windows,
-  plus a check that `go list -deps -tags tui` shows no X11, Wayland or user32
-  code. Optionally later: also exclude the GPU painters from the tagged build.
+- `backend_tui.go` and its tests: `//go:build tui`.
+- `backend_tui_off.go`: `//go:build !tui`; `newTUIBackend` is nil and
+  `DEMIGLASS_BACKEND=tui` prints a one-line "rebuild with -tags tui" note.
+- `painter_cell.go`, `prim_cell.go`, `cell_text.go`, `glyphs_ascii.go` and
+  `CellSim` have no tag and no tcell import, so cell layout stays testable.
+- The native backends stay built in; the tag adds the terminal, it does not
+  remove them.
+- CI: `go vet` and `go test` with and without `-tags tui`, plus
+  `GOOS=windows go vet` for both, and a check that `go list -deps` of the
+  default build shows no tcell.
 
 Windows console: tcell v2 supports it natively (console API, virtual terminal
 on Windows 10+). Tier 1 is Windows Terminal (truecolor, SGR mouse), tier 2 is

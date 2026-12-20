@@ -72,3 +72,5 @@ func TestCellMenuRowsAreOneCellRow(t *testing.T) {
 		t.Errorf("submenu rows %d %d, want one apart", rd, rl)
 	}
 }
+
+func tuiPtr[T any](v T) *T { return &v }

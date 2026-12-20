@@ -1,3 +1,5 @@
+//go:build tui
+
 package ui
 
 import (
@@ -74,8 +76,6 @@ func newTUIRig(t *testing.T, root View, cols, rows int) *tuiRig {
 	})
 	return r
 }
-
-func tuiPtr[T any](v T) *T { return &v }
 
 // text is the simulated terminal's contents, one line per row.
 func (r *tuiRig) text() string {

@@ -1,3 +1,5 @@
+//go:build tui
+
 package ui
 
 // The terminal backend: tcell is the driver (input, clipboard, output) and a
@@ -6,7 +8,6 @@ package ui
 // DISPLAY is set. The window is the terminal: cols*8 x rows*16 pixels, scale 1.
 
 import (
-	"image/color"
 	"os"
 	"os/signal"
 	"syscall"
@@ -14,7 +15,6 @@ import (
 	"unicode"
 
 	"github.com/gdamore/tcell/v2"
-	"golang.org/x/image/font"
 )
 
 // tuiScreen makes the terminal screen; tests replace it with a simulation.
@@ -46,17 +46,6 @@ type tuiBackend struct {
 	lastCy  int
 	clickAt time.Time
 	clicks  uint8
-}
-
-// cellText is App's text for a textPainter: measured with cellFace, handed
-// over whole.
-func (a *App) cellText(tp textPainter, s string, x, y int32, c RGBA) int32 {
-	w := int32(font.MeasureString(cellFace{}, s).Ceil())
-	if a.rec {
-		a.seen = append(a.seen, Seen{s, Rect{X: x, Y: y, W: w, H: cellH}})
-	}
-	tp.text(s, x, y, color.NRGBA(c))
-	return w
 }
 
 func (b *tuiBackend) open(o windowOpts) error {
