@@ -482,8 +482,10 @@ func initVtables() {
 					return hrOK
 				}
 				nodes, _ := o.p.br.nodes()
+				uiaLog("GetFocus (%d nodes)", len(nodes))
 				for i, n := range nodes {
 					if n.Focused {
+						uiaLog("GetFocus -> node %d %q", i, n.Name)
 						t := o.p.obj(i)
 						t.refs.Add(1)
 						comPut(ret, t.iface(ifFragment))
@@ -571,7 +573,8 @@ func (p *uiaProvider) focusChanged(i int) {
 	if call(pUiaClientsListen) == 0 {
 		return
 	}
-	call(pUiaRaiseEvent, p.obj(i).iface(ifSimple), uiaFocusChangedEvent)
+	hr := call(pUiaRaiseEvent, p.obj(i).iface(ifSimple), uiaFocusChangedEvent)
+	uiaLog("raise focus event for node %d: hr=%#x", i, hr)
 }
 
 // uiaLog appends a line to the file named by DEMIGLASS_A11Y_LOG, if set.
