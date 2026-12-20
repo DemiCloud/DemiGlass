@@ -127,7 +127,7 @@ func (d *Dialog) Draw(c *Canvas, r Rect) {
 	if a.cell {
 		ty = p.Y + cellH
 	}
-	a.text(d.Title, p.X+pad, ty, 14, true, a.theme.Text)
+	a.text(a.ellipsize(d.Title, p.W-2*pad, 14, true), p.X+pad, ty, 14, true, a.theme.Text)
 	if d.Body != nil {
 		br := Rect{p.X + pad, p.Y + title, p.W - 2*pad, p.H - title - bh - 2*padY}
 		c.PushClip(br)
@@ -136,12 +136,29 @@ func (d *Dialog) Draw(c *Canvas, r Rect) {
 	}
 	y := p.Y + p.H - padY - bh
 	x := p.X + pad
-	for _, b := range d.Left {
-		x += a.button(b.Label, x, y, b.style(), func() { d.press(b) }) + gap
+	// A row wider than the panel (long translated labels, a small screen)
+	// gives every button an equal share, ellipsizing the labels.
+	var cap int32
+	if n := int32(len(d.Left) + len(d.Right)); n > 0 && bw(d.Left)+bw(d.Right) > p.W-2*pad+gap {
+		cap = max((p.W-2*pad+gap)/n-gap, 0)
 	}
-	x = p.X + p.W - pad - bw(d.Right) + gap
+	for _, b := range d.Left {
+		x += a.buttonMax(b.Label, x, y, b.style(), func() { d.press(b) }, cap) + gap
+	}
+	rw := bw(d.Right)
+	if cap > 0 {
+		rw = 0
+		for _, b := range d.Right {
+			w := a.buttonW(b.Label)
+			if w > cap {
+				w = max(cap, a.ux(a.metrics().ButtonMinW))
+			}
+			rw += w + gap
+		}
+	}
+	x = p.X + p.W - pad - rw + gap
 	for _, b := range d.Right {
-		x += a.button(b.Label, x, y, b.style(), func() { d.press(b) }) + gap
+		x += a.buttonMax(b.Label, x, y, b.style(), func() { d.press(b) }, cap) + gap
 	}
 }
 

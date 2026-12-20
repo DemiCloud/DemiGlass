@@ -159,7 +159,12 @@ func lighten(c RGBA, f float64) RGBA {
 // buttonW is a button's width for label.
 func (a *App) buttonW(label string) int32 {
 	label, arrow := strings.CutSuffix(label, " ▼")
-	w := a.textWidth(label, 13, false) + a.px(24)
+	return max(a.textWidth(label, 13, false)+a.buttonPad(arrow), a.ux(a.metrics().ButtonMinW))
+}
+
+// buttonPad is the width of a button beyond its label.
+func (a *App) buttonPad(arrow bool) int32 {
+	w := a.px(24)
 	if arrow {
 		w += a.px(16)
 	}
@@ -169,8 +174,18 @@ func (a *App) buttonW(label string) int32 {
 // button draws a button whose label may end in " ▼" (a dropdown), runs fn
 // when clicked, and returns its width.
 func (a *App) button(label string, x, y int32, style int, fn func()) int32 {
+	return a.buttonMax(label, x, y, style, fn, 0)
+}
+
+// buttonMax is button, no wider than maxW (0: no limit); a label that does
+// not fit is ellipsized.
+func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int32) int32 {
 	w, h := a.buttonW(label), a.uy(a.metrics().ControlH)
 	label, arrow := strings.CutSuffix(label, " ▼")
+	if maxW > 0 && w > maxW {
+		w = max(maxW, a.ux(a.metrics().ButtonMinW))
+		label = a.ellipsize(label, max(w-a.buttonPad(arrow), 0), 13, false)
+	}
 	col, tc := a.theme.Button, a.theme.Text
 	switch style {
 	case btnOn:
@@ -719,6 +734,9 @@ func (p *popup) aim(now time.Time) bool {
 
 // itemText draws a popup item's label, with its hotkey underlined in a menu.
 func (a *App) itemText(p *popup, label string, x, y int32, c RGBA) {
+	if room := p.drawR.X + p.drawR.W - a.ux(a.metrics().MenuTail) - x; room > 0 {
+		label = a.ellipsize(label, room, 13, false)
+	}
 	if !p.mn {
 		a.text(label, x, y, 13, false, c)
 		return
@@ -765,6 +783,7 @@ func (a *App) drawPopupLevel(p *popup) {
 	}
 	h := ih*int32(len(p.items)-sep) + int32(sep)*sepH + a.uy(2*mt.PopupPad)
 	edge := a.either(8, 0)
+	w = min(w, a.w-2*edge) // never wider than the window
 	x, y := min(p.x, a.w-w-edge), p.y
 	if p.parentX > 0 && p.x+w > a.w-edge {
 		x = max(edge, p.parentX-w+a.deco(4)) // left of its parent, not over it
