@@ -34,3 +34,21 @@ func TestA11yTree(t *testing.T) {
 		t.Errorf("nodes = %+v", n)
 	}
 }
+
+func TestA11yFocus(t *testing.T) {
+	s := NewSim(Config{Root: &a11yView{}}, 400, 300)
+	s.App().a11yEnable()
+	s.Frame()
+	s.Key(scTab)
+	n, foc := s.App().a11yNodes()
+	t.Logf("focus index %d nodes %+v", foc, n)
+	got := -1
+	for i, x := range n {
+		if x.Focused {
+			got = i
+		}
+	}
+	if got < 0 {
+		t.Fatal("no node focused after Tab")
+	}
+}
