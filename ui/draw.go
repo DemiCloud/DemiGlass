@@ -434,3 +434,15 @@ func (c *Canvas) MonoHeight() int32 {
 	m := c.a.faceOf(faceKey{px: c.a.fpx(12), mono: true}).Metrics()
 	return int32((m.Ascent + m.Descent).Ceil())
 }
+
+// renderCache is what drawing keeps between frames: loaded faces, rendered
+// text, icons and the shared check and circle shapes. App embeds it; evict
+// trims it.
+type renderCache struct {
+	faces    map[faceKey]font.Face
+	texts    map[textKey]*texture
+	icons    map[string]*texture
+	checkTex *texture
+	circle   *texture
+	small    map[int32]*texture // exact-size circles by radius
+}

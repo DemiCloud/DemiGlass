@@ -76,3 +76,14 @@ func (a *App) drawToasts() {
 		y = top - gap
 	}
 }
+
+// noticeState is what the window tells the user without asking: this frame's
+// Status text, the Say message, and the Toasts still showing.
+type noticeState struct {
+	status  string // this frame's Status
+	message string
+	msgErr  bool
+	msgAt   time.Time
+
+	toasts []toast // Toast notifications still showing, oldest first
+}

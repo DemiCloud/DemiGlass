@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 )
 
@@ -47,17 +46,12 @@ type App struct {
 	cursor, curSet Cursor // the shape the page asked for this frame, and the one applied
 	quit           bool
 
-	faces map[faceKey]font.Face
-	texts map[textKey]*texture
-	icons map[string]*texture
+	renderCache
 
 	customTitle bool
 	title       struct{}
 	tip         string
 	tipState
-	checkTex *texture
-	circle   *texture
-	small    map[int32]*texture // exact-size circles by radius
 
 	page  page
 	layer int
@@ -74,13 +68,7 @@ type App struct {
 
 	popup  *popup
 	modals []modalEntry
-	status string
-
-	message string
-	msgErr  bool
-	msgAt   time.Time
-
-	toasts []toast // Toast notifications still showing, oldest first
+	noticeState
 
 	ax a11yState
 }
