@@ -30,7 +30,8 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 	a := c.a
 	th := a.theme
 	c.Fill(r, th.Bar)
-	c.Fill(Rect{r.X, r.Y, r.W, 1}, th.Line)
+	top := a.hair() // the bar's top edge: none in a terminal, where it is one row
+	c.Fill(Rect{r.X, r.Y, r.W, top}, th.Line)
 	n := len(s.Sections)
 	if n == 0 {
 		return
@@ -58,7 +59,7 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 		if i == n-1 && sec.Width == 0 { // rounding leaves the last flexible cell the remainder
 			w = max(r.X+r.W-x, 0)
 		}
-		cell := Rect{x, r.Y + 1, w, r.H - 1}
+		cell := Rect{x, r.Y + top, w, r.H - top}
 		x += w
 		text, col := sec.Text, th.Muted
 		if i == 0 && a.message != "" {
@@ -90,7 +91,12 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 		}
 		c.Text(text, tx, cell.Y+(cell.H-c.LineHeight(13, false))/2, 13, false, col)
 		if i < n-1 {
-			c.Fill(Rect{cell.X + w - 1, r.Y + a.px(6), 1, r.H - a.px(12)}, th.Line)
+			if a.cell { // a rule glyph in the section's last column
+				a.separator(Rect{cell.X + w - cellW, r.Y, cellW, r.H}, true, th.Line)
+			} else {
+				inset := a.px(6)
+				c.Fill(Rect{cell.X + w - 1, r.Y + inset, 1, r.H - 2*inset}, th.Line)
+			}
 		}
 	}
 }
