@@ -21,14 +21,19 @@ type frameState struct {
 	seen  []Seen // text drawn this frame, in order
 }
 
+// styleState holds the font and cell rendering settings.
+type styleState struct {
+	fontRegular, fontBold *opentype.Font // Settings.Font and FontBold; nil is the built-in
+	cell                  bool           // a character grid: metrics are in cells
+	square                bool           // Settings.Rounded is false: corners are square
+}
+
 // App is the window and its UI state. Create one with New.
 type App struct {
 	cfg Config
 	themeState
-	fontRegular, fontBold *opentype.Font // Settings.Font and FontBold; nil is the built-in
-	cell                  bool           // a character grid: metrics are in cells
-	square                bool           // Settings.Rounded is false: corners are square
-	skew                  time.Duration  // Sim.Advance: time added to now()
+	styleState
+	skew time.Duration // Sim.Advance: time added to now()
 
 	pages []pageEntry
 	posts postQueue
