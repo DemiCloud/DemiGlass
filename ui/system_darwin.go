@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"sync"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -11,8 +12,7 @@ import (
 
 // systemDark reports whether macOS is in dark mode: the global default
 // AppleInterfaceStyle is "Dark" then, and unset in light mode. It is read
-// once, when the app starts following the system; changes are not followed
-// yet.
+// each time the app applies the system theme; watchSystem reports changes.
 func systemDark() (dark, ok bool) {
 	if _, err := purego.Dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", purego.RTLD_NOW|purego.RTLD_GLOBAL); err != nil {
 		return false, false
@@ -43,6 +43,43 @@ func systemDark() (dark, ok bool) {
 // macOS isn't asked yet.
 func systemHighContrast() bool { return false }
 
-// watchSystem calls f whenever the OS appearance changes; nothing is
-// reported here yet.
-func watchSystem(f func()) {}
+var (
+	watchMu  sync.Mutex
+	watchFns []func()
+	watchCls objc.Class
+)
+
+// watchSystem calls f whenever the OS appearance changes: macOS posts
+// AppleInterfaceThemeChangedNotification to the distributed notification
+// center, which delivers it on the run loop of the thread that subscribed
+// (the UI thread, when this is called from FollowSystem).
+func watchSystem(f func()) {
+	watchMu.Lock()
+	defer watchMu.Unlock()
+	watchFns = append(watchFns, f)
+	if watchCls != 0 {
+		return
+	}
+	if _, err := purego.Dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", purego.RTLD_NOW|purego.RTLD_GLOBAL); err != nil {
+		return
+	}
+	cls, err := objc.RegisterClass("DemiGlassAppearanceObserver", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{{
+		Cmd: objc.RegisterName("appearanceChanged:"),
+		Fn: func(self objc.ID, _ objc.SEL, note objc.ID) {
+			watchMu.Lock()
+			fns := append([]func(){}, watchFns...)
+			watchMu.Unlock()
+			for _, f := range fns {
+				f()
+			}
+		},
+	}})
+	if err != nil {
+		return
+	}
+	watchCls = cls
+	obs := objc.ID(cls).Send(objc.RegisterName("new")) // kept for the life of the process
+	center := objc.ID(objc.GetClass("NSDistributedNotificationCenter")).Send(objc.RegisterName("defaultCenter"))
+	name := objc.ID(objc.GetClass("NSString")).Send(objc.RegisterName("stringWithUTF8String:"), "AppleInterfaceThemeChangedNotification")
+	center.Send(objc.RegisterName("addObserver:selector:name:object:"), obs, objc.RegisterName("appearanceChanged:"), name, objc.ID(0))
+}
