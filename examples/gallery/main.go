@@ -163,7 +163,8 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 			s.list.Items = append(s.list.Items, fmt.Sprintf("Item %d", i))
 		}
 	}
-	cols := ui.Across(inset(c, r), c.Cols(24, 3), ui.Fixed(c.Cols(260, 32)), ui.Flex(1))
+	rw, _ := s.radio.Measure(c)
+	cols := ui.Across(inset(c, r), c.Cols(24, 3), ui.Content(ui.Span{Min: rw.Min, Pref: max(rw.Pref, c.Cols(260, 32))}), ui.Flex(1))
 	st := ui.NewStack(cols[0], c.Rows(16, 1))
 	st.Put(func(x, y, w int32) int32 { return s.radio.Draw(c, x, y, w) })
 	st.Put(func(x, y, w int32) int32 { return s.slider.Draw(c, x, y, w) })
@@ -230,7 +231,7 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 		s.status = (fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
 		return
 	}
-	fw := c.Cols(300, 38)
+	fw := min(c.Cols(300, 38), body.W-2*c.Cols(16, 2)) // narrower when the window is
 	in := ui.Rect{X: body.X + c.Cols(16, 2), Y: body.Y + c.Rows(16, 1), W: fw, H: body.H}
 	st := ui.NewStack(in, c.Rows(8, 1)) // heights follow the text size, so nothing is placed by a fixed offset
 	s.name.Placeholder = "Your name"
@@ -297,7 +298,8 @@ func (s *gallery) drawTable(c *ui.Canvas, r ui.Rect) {
 	if !c.Cells() { // a hairline under the filter bar; a terminal row has no room for one
 		c.Fill(ui.Rect{X: bar.X, Y: bar.Y + bar.H - 1, W: bar.W, H: 1}, c.Theme().Line)
 	}
-	c.Field(&s.find, bar.X+c.Cols(8, 1), bar.Y+c.Rows(4, 0), c.Cols(240, 30))
+	fs, _ := (&s.find).Measure(c)
+	c.Field(&s.find, bar.X+c.Cols(8, 1), bar.Y+c.Rows(4, 0), min(max(fs.Pref, c.Cols(240, 30)), bar.W-2*c.Cols(8, 1)))
 	s.tbl.SetFilter(s.find.Text)
 	t := rows[1]
 	if !c.Cells() { // inset and framed in pixels, so the last column's edge is not the window's
