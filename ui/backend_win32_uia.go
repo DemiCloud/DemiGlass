@@ -54,6 +54,7 @@ var (
 	pSafeArrayAccess    = oleaut32.NewProc("SafeArrayAccessData")
 	pSafeArrayUnaccess  = oleaut32.NewProc("SafeArrayUnaccessData")
 	pClientToScreen     = user32.NewProc("ClientToScreen")
+	pNotifyWinEvent     = user32.NewProc("NotifyWinEvent")
 )
 
 type comGUID struct {
@@ -582,6 +583,10 @@ func (p *uiaProvider) focusChanged(i int) {
 	}
 	hr := call(pUiaRaiseEvent, p.obj(i).iface(ifSimple), uiaFocusChangedEvent)
 	uiaLog("raise focus event for node %d: hr=%#x", i, hr)
+	// Also the WinEvent route: UI Automation answers it by asking the root
+	// for GetFocus, which is how Narrator learns of focus in classic windows.
+	const eventObjectFocus, objidClient = 0x8005, ^uintptr(3) // -4
+	call(pNotifyWinEvent, eventObjectFocus, p.hwnd(), objidClient, uintptr(i+1))
 }
 
 // uiaLog appends a line to the file named by DEMIGLASS_A11Y_LOG, if set.
