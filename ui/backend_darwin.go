@@ -68,6 +68,9 @@ type cocoa struct {
 	cgImageRel           func(ref uintptr)
 	cgSpace              func() uintptr
 	closed, shown        bool
+	resizing             int     // Hit* of a toolkit edge being dragged; 0 for none
+	rsMouse              cgPoint // the pointer on screen when the drag began
+	rsFrame              cgRect  // the window's frame then
 	lastSize             [2]int32
 	wakeEv               func()
 }
@@ -284,18 +287,36 @@ func (d *cocoa) translate(ev objc.ID, handle func(Event)) {
 				}
 				return
 			}
+			if t == nsLeftMouseDown && d.opts.hitTest != nil {
+				if v := d.opts.hitTest(x, y); v >= HitResizeTopLeft && v <= HitResizeLeft {
+					d.resizing = v
+					d.rsMouse = objc.Send[cgPoint](d.class("NSEvent"), d.sel("mouseLocation"))
+					d.rsFrame = objc.Send[cgRect](d.win, d.sel("frame"))
+					return
+				}
+			}
 			e := mods
 			e.Kind, e.X, e.Y, e.Button = EventMouseDown, x, y, d.button(ev, t)
 			e.Clicks = uint8(clicks)
 			handle(e)
 		}
 	case nsLeftMouseUp, nsRightMouseUp, nsOtherMouseUp:
+		if t == nsLeftMouseUp && d.resizing != 0 {
+			d.resizing = 0
+			return
+		}
 		if x, y, ok := pos(); ok {
 			e := mods
 			e.Kind, e.X, e.Y, e.Button = EventMouseUp, x, y, d.button(ev, t)
 			handle(e)
 		}
 	case nsMouseMoved, nsLeftDragged, nsRightDragged, nsOtherDragged:
+		if d.resizing != 0 {
+			if t == nsLeftDragged {
+				d.dragResize()
+			}
+			return
+		}
 		if x, y, ok := pos(); ok {
 			forward = false
 			e := mods
@@ -330,6 +351,30 @@ func (d *cocoa) translate(ev objc.ID, handle func(Event)) {
 	if forward {
 		d.send(d.app, "sendEvent:", ev)
 	}
+}
+
+// dragResize sizes the window from the pointer's travel since the drag began.
+// AppKit has no call that starts a resize, so the toolkit's own edges do it.
+func (d *cocoa) dragResize() {
+	cur := objc.Send[cgPoint](d.class("NSEvent"), d.sel("mouseLocation"))
+	dx, dy := cur.X-d.rsMouse.X, cur.Y-d.rsMouse.Y // screen y grows upward
+	f := d.rsFrame
+	minW, minH := float64(max(d.opts.minSize.W, 100)), float64(max(d.opts.minSize.H, 100))
+	switch d.resizing {
+	case HitResizeTopLeft, HitResizeLeft, HitResizeBottomLeft:
+		f.W = max(f.W-dx, minW)
+		f.X = d.rsFrame.X + d.rsFrame.W - f.W
+	case HitResizeTopRight, HitResizeRight, HitResizeBottomRight:
+		f.W = max(f.W+dx, minW)
+	}
+	switch d.resizing {
+	case HitResizeTopLeft, HitResizeTop, HitResizeTopRight:
+		f.H = max(f.H+dy, minH)
+	case HitResizeBottomLeft, HitResizeBottom, HitResizeBottomRight:
+		f.H = max(f.H-dy, minH)
+		f.Y = d.rsFrame.Y + d.rsFrame.H - f.H
+	}
+	d.send(d.win, "setFrame:display:", f, true)
 }
 
 func (d *cocoa) button(ev objc.ID, t uint) uint8 {

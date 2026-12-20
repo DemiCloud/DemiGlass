@@ -40,7 +40,7 @@ which matches the driver contract. `wait(timeout)` calls
 No NSTextInputClient: dead keys and input methods do not compose (text is the
 event's `characters`). Borderless windows keep a transparent native title bar with the traffic lights
 hidden; `HitDrag` starts a native window drag (double-click zooms) and the edges
-resize natively, other `HitTest` results are ignored. no icon, no dark title bar, no file dialogs or shell
+resize natively and the toolkit's own `HitResize*` edges are dragged by hand (`setFrame:display:`). No icon, no dark title bar, no file dialogs or shell
 open (the `shell_other.go` stubs apply), no native menu bar, no drag and drop.
 Close is detected by polling `isVisible`, resize by polling the size, because
 no delegate class is registered.
