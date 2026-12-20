@@ -53,3 +53,12 @@ jobs:
           for t in windows/amd64 linux/arm64 darwin/arm64; do
             CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build ./... || exit 1
           done
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: CGO_ENABLED=0 go vet ./...
+      - run: CGO_ENABLED=0 go test -count=1 ./...

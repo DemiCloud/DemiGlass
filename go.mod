@@ -5,6 +5,7 @@ go 1.26.0
 require golang.org/x/image v0.49.0
 
 require (
+	github.com/ebitengine/purego v0.11.3
 	github.com/gdamore/tcell/v2 v2.13.10
 	github.com/jezek/xgb v1.3.1
 	github.com/rivo/uniseg v0.4.7
