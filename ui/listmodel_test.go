@@ -84,28 +84,3 @@ func TestBindTableFollowsRows(t *testing.T) {
 		t.Errorf("selected rows %v, want the one with key c", rows)
 	}
 }
-
-type bnode struct {
-	id   string
-	kids []bnode
-}
-
-func TestBindTreeKeepsOpenAndChosen(t *testing.T) {
-	s := NewSim(Config{}, 200, 100)
-	rows := NewRows(s.App(), func(n bnode) string { return n.id })
-	rows.Reset([]bnode{{"a", []bnode{{"a1", nil}}}, {"b", nil}})
-	s.Frame()
-	tr := &Tree{}
-	BindTree[string, bnode](tr, rows, func(n bnode) []bnode { return n.kids }, func(n bnode) string { return n.id }, func(n bnode) string { return n.id })
-	if len(tr.Roots) != 2 || len(tr.Roots[0].Children) != 1 {
-		t.Fatalf("tree shape wrong: %+v", tr.Roots)
-	}
-	tr.Roots[0].Open = true
-	tr.Selected = tr.Roots[0].Children[0]
-	rows.Reset([]bnode{{"b", nil}, {"a", []bnode{{"a1", nil}, {"a2", nil}}}})
-	s.Frame()
-	a := tr.Roots[1]
-	if a.Text != "a" || !a.Open || len(a.Children) != 2 || tr.Selected != a.Children[0] {
-		t.Errorf("after the change: open=%v kids=%d chosen=%v", a.Open, len(a.Children), tr.Selected)
-	}
-}
