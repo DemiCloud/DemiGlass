@@ -47,8 +47,8 @@ keyboard and wheel scrolling, field typing.
   runes untouched); check, radio and slider thumb use reverse video; carets,
   underlines and the selected-tab mark are cell attributes. Brackets appear
   only in the `[x]`/`(•)` boxes themselves.
-- FIXED (phase 3, driven on the real `examples/shell` via `CellSim`; tests in
-  `examples/shell/tui_test.go` and `tui_controls_test.go`):
+- FIXED (phase 3, driven on the real `examples/gallery` via `CellSim`; tests in
+  `examples/gallery/tui_test.go` and `tui_controls_test.go`):
   - Table: blank rows and missing headers. Root cause was half-cell offsets
     (shell uses `c.Px(36)` and `Inset(8px)`): text rounded a tie up, fills
     round it down (a fill covers the cells whose centre it covers), so odd-row

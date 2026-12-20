@@ -1,4 +1,4 @@
-// Shell shows a single-View app with its own title bar, a menu bar, a
+// Gallery shows a single-View app with its own title bar, a menu bar, a
 // dialog, a timer and file drops.
 package main
 
@@ -23,7 +23,7 @@ func tsv(rows [][]string) string {
 	return b.String()
 }
 
-type shell struct {
+type gallery struct {
 	app    *ui.App
 	menu   ui.MenuBar
 	name   ui.Field
@@ -59,7 +59,7 @@ type shell struct {
 
 const barH = 32
 
-func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
+func (s *gallery) Draw(c *ui.Canvas, r ui.Rect) {
 	h := s.bar.Height(c)
 	s.status = ""
 	parts := ui.Down(r, 0, ui.Flex(1), ui.Fixed(h))
@@ -87,7 +87,7 @@ func (s *shell) Draw(c *ui.Canvas, r ui.Rect) {
 }
 
 // drawSplit shows Splitter, Tree, Spin and Switch on the third tab.
-func (s *shell) drawSplit(c *ui.Canvas, r ui.Rect) {
+func (s *gallery) drawSplit(c *ui.Canvas, r ui.Rect) {
 	if s.tree.Roots == nil {
 		s.split = ui.Splitter{Vertical: true, Pos: 0.35}
 		s.spin = ui.Spin{Min: 0, Max: 10, Step: 0.5, Decimals: 1, Value: 2}
@@ -113,7 +113,7 @@ func (s *shell) drawSplit(c *ui.Canvas, r ui.Rect) {
 }
 
 // drawOverview shows GroupBox, DatePicker, Toast and ScrollView.
-func (s *shell) drawOverview(c *ui.Canvas, r ui.Rect) {
+func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	t := c.Theme()
 	s.group.Title = "Schedule"
 	cols := ui.Across(inset(c, r), c.Cols(24, 3), ui.Fixed(c.Cols(260, 32)), ui.Fixed(c.Cols(240, 30)))
@@ -151,7 +151,7 @@ func (s *shell) drawOverview(c *ui.Canvas, r ui.Rect) {
 }
 
 // drawControls shows Radio, Slider, Progress and List on the Settings tab.
-func (s *shell) drawControls(c *ui.Canvas, r ui.Rect) {
+func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 	if s.radio.Items == nil {
 		s.radio = ui.Radio{Items: []string{"Fast", "Balanced", "Thorough"}, Selected: 1}
 		s.slider = ui.Slider{Max: 100, Step: 5, Value: 40}
@@ -170,13 +170,13 @@ func (s *shell) drawControls(c *ui.Canvas, r ui.Rect) {
 	s.status = fmt.Sprintf("%s, level %.0f", s.radio.Items[s.radio.Selected], s.slider.Value)
 }
 
-func (s *shell) drawPage(c *ui.Canvas, r ui.Rect) {
+func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	t := c.Theme()
 	c.Fill(r, t.Background)
 	rows := ui.Down(r, 0, ui.Fixed(c.Rows(barH, 1)), ui.Fixed(c.Rows(28, 1)), ui.Flex(1))
 	title, menuBar, body := rows[0], rows[1], rows[2]
 	c.Fill(title, t.Bar)
-	c.Text("Shell", r.X+c.Cols(12, 1), r.Y+c.Rows(8, 0), 13, true, t.Text)
+	c.Text("Gallery", r.X+c.Cols(12, 1), r.Y+c.Rows(8, 0), 13, true, t.Text)
 	s.capX = c.CaptionButtons(title)
 
 	s.menu.Menus = []ui.Menu{
@@ -249,7 +249,7 @@ func (s *shell) drawPage(c *ui.Canvas, r ui.Rect) {
 
 // drawTable draws a filter field over a sortable, resizable table of made-up
 // processes.
-func (s *shell) drawTable(c *ui.Canvas, r ui.Rect) {
+func (s *gallery) drawTable(c *ui.Canvas, r ui.Rect) {
 	if s.rows == nil {
 		names := []string{"agent", "browser", "compiler", "daemon", "editor", "indexer", "player", "shell"}
 		for i := 0; i < 200; i++ {
@@ -307,14 +307,14 @@ func inset(c *ui.Canvas, r ui.Rect) ui.Rect {
 	return ui.Rect{X: r.X + dx, Y: r.Y + dy, W: r.W - 2*dx, H: r.H - 2*dy}
 }
 
-func (s *shell) about() {
+func (s *gallery) about() {
 	d := &ui.Dialog{Title: "About", BodySize: ui.Size{W: 280, H: 60}}
 	d.Left = []ui.DialogButton{{Label: "Help", Keep: true}}
 	d.Right = []ui.DialogButton{{Label: "OK", Default: true}, {Label: "Cancel", Cancel: true}}
 	d.Open(s.app)
 }
 
-func (s *shell) Event(e ui.Event) bool {
+func (s *gallery) Event(e ui.Event) bool {
 	if s.menu.Event(e) {
 		return true
 	}
@@ -355,10 +355,10 @@ func main() {
 			lw = f
 		}
 	}
-	s := &shell{}
+	s := &gallery{}
 	s.app = ui.New(ui.Config{
 		Log:        lw,
-		Title:      "Shell",
+		Title:      "Gallery",
 		Size:       ui.Size{W: 640, H: 400},
 		MinSize:    ui.Size{W: 320, H: 200},
 		Root:       s,

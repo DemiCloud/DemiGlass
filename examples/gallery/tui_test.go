@@ -9,9 +9,9 @@ import (
 
 const gridCols, gridRows = 100, 32
 
-// realShell runs the real shell example on a character grid, on its tab page.
-func realShell(tab int) (*shell, *ui.CellSim) {
-	s := &shell{}
+// realGallery runs the real gallery example on a character grid, on its tab page.
+func realGallery(tab int) (*gallery, *ui.CellSim) {
+	s := &gallery{}
 	sim := ui.NewCellSim(ui.Config{Root: lazy{s}}, gridCols, gridRows)
 	s.app = sim.App()
 	s.page, s.tabs.Selected = 2, tab
@@ -30,7 +30,7 @@ func rowOf(sim *ui.CellSim, sub string) int {
 }
 
 // colOf is the rune column of sub on row (grid text is one rune per cell, bar
-// the wide runes the shell does not use).
+// the wide runes the gallery does not use).
 func colOf(sim *ui.CellSim, row int, sub string) int {
 	l := []rune(sim.Line(row))
 	i := strings.Index(string(l), sub)
@@ -40,15 +40,15 @@ func colOf(sim *ui.CellSim, row int, sub string) int {
 	return len([]rune(string(l)[:i]))
 }
 
-func TestShellDump(t *testing.T) {
+func TestGalleryDump(t *testing.T) {
 	for i, n := range []string{"overview", "details", "split", "controls"} {
-		_, sim := realShell(i)
+		_, sim := realGallery(i)
 		t.Logf("%s\n%s", n, sim.Grid())
 	}
 }
 
-func TestShellTableRows(t *testing.T) {
-	s, sim := realShell(1)
+func TestGalleryTableRows(t *testing.T) {
+	s, sim := realGallery(1)
 	h := rowOf(sim, "Name")
 	if h < 0 {
 		t.Fatalf("no header row:\n%s", sim.Grid())
@@ -73,8 +73,8 @@ func TestShellTableRows(t *testing.T) {
 	_ = s
 }
 
-func TestShellTableSortArrowAndScrollbar(t *testing.T) {
-	_, sim := realShell(1)
+func TestGalleryTableSortArrowAndScrollbar(t *testing.T) {
+	_, sim := realGallery(1)
 	h := rowOf(sim, "Name")
 	if strings.ContainsAny(sim.Line(h), "▲▼") {
 		t.Fatalf("sort arrow before any sort: %q", sim.Line(h))

@@ -16,7 +16,7 @@ func TestShots(t *testing.T) {
 		t.Skip("SHOTS_DIR not set")
 	}
 	for _, mode := range []string{"dark", "light"} {
-		s := &shell{}
+		s := &gallery{}
 		sim := ui.NewSim(ui.Config{Root: lazy{s}}, 640, 400)
 		s.app = sim.App()
 		if mode == "light" {
@@ -40,8 +40,8 @@ func TestShots(t *testing.T) {
 	}
 }
 
-// lazy skips drawing until the shell has its app (NewSim draws once first).
-type lazy struct{ s *shell }
+// lazy skips drawing until the gallery has its app (NewSim draws once first).
+type lazy struct{ s *gallery }
 
 func (l lazy) Draw(c *ui.Canvas, r ui.Rect) {
 	if l.s.app != nil {

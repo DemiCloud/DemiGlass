@@ -8,8 +8,8 @@ import (
 
 // A toast is one row per line, and a dialog keeps rows between its title and
 // its buttons, and Enter presses the default button.
-func TestShellToastAndDialogRows(t *testing.T) {
-	_, sim := realShell(0)
+func TestGalleryToastAndDialogRows(t *testing.T) {
+	_, sim := realGallery(0)
 	sim.App().Toast("Saved")
 	sim.Frame()
 	tr := rowOf(sim, "Saved")

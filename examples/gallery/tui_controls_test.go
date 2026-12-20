@@ -7,8 +7,8 @@ import (
 	"github.com/DemiCloud/DemiGlass/ui"
 )
 
-func TestShellExpanderHitsItsText(t *testing.T) {
-	s, sim := realShell(0)
+func TestGalleryExpanderHitsItsText(t *testing.T) {
+	s, sim := realGallery(0)
 	r := rowOf(sim, "▸ Details")
 	if r < 0 {
 		t.Fatalf("no expander:\n%s", sim.Grid())
@@ -28,8 +28,8 @@ func TestShellExpanderHitsItsText(t *testing.T) {
 	}
 }
 
-func TestShellTreeFocusIsOnTheRow(t *testing.T) {
-	_, sim := realShell(2)
+func TestGalleryTreeFocusIsOnTheRow(t *testing.T) {
+	_, sim := realGallery(2)
 	// a blank cell of the tree pane, and the row we select
 	empty := func() (int, int) { return 5, gridRows - 8 }
 	ec, er := empty()
@@ -50,8 +50,8 @@ func TestShellTreeFocusIsOnTheRow(t *testing.T) {
 	}
 }
 
-func TestShellSpinBothArrows(t *testing.T) {
-	s, sim := realShell(2)
+func TestGallerySpinBothArrows(t *testing.T) {
+	s, sim := realGallery(2)
 	r := rowOf(sim, "2.0")
 	if r < 0 || !strings.Contains(sim.Line(r), "▴") || !strings.Contains(sim.Line(r), "▾") {
 		t.Fatalf("spin row %d lacks both arrows: %q", r, sim.Line(r))
@@ -71,8 +71,8 @@ func TestShellSpinBothArrows(t *testing.T) {
 	}
 }
 
-func TestShellSwitchOnOff(t *testing.T) {
-	s, sim := realShell(2)
+func TestGallerySwitchOnOff(t *testing.T) {
+	s, sim := realGallery(2)
 	r := rowOf(sim, "Notifications")
 	if r < 0 || !strings.Contains(sim.Line(r), "[ •]") {
 		t.Fatalf("switch should read on: %q", sim.Line(r))
@@ -90,15 +90,15 @@ func TestShellSwitchOnOff(t *testing.T) {
 	}
 }
 
-func TestShellGroupFrameAndDivider(t *testing.T) {
-	_, sim := realShell(0)
+func TestGalleryGroupFrameAndDivider(t *testing.T) {
+	_, sim := realGallery(0)
 	g := sim.Grid()
 	for _, want := range []string{"┌Schedule", "┐", "└", "┘", "│ YYYY-MM-DD"} {
 		if !strings.Contains(g, want) {
 			t.Errorf("group frame lacks %q", want)
 		}
 	}
-	_, sim = realShell(2)
+	_, sim = realGallery(2)
 	r := rowOf(sim, "Notes.md")
 	if r < 0 || !strings.Contains(sim.Line(r), "│") {
 		t.Errorf("splitter divider not drawn on %q", sim.Line(r))

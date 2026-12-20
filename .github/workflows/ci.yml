@@ -28,7 +28,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: "! go list -deps ./... | grep -q tcell"
-      - run: go list -deps -tags tui ./examples/shell | grep -q tcell
+      - run: go list -deps -tags tui ./examples/gallery | grep -q tcell
   window:
     # Real X11 window under Xvfb.
     runs-on: ubuntu-latest
