@@ -64,11 +64,9 @@ type App struct {
 	hits  []hit
 	clips []Rect
 	focusState
-	pre              preedit     // text an input method is composing
-	imeRect, imeSent Rect        // where the caret is this frame, and where the driver was told
-	imeOn, imeSet    bool        // a text widget has the caret this frame, and the driver was told
-	stops            []tabStop   // the controls Tab visits, in draw order
-	stopN            map[any]int // how often each stop key was used this frame
+	pre              preedit // text an input method is composing
+	imeRect, imeSent Rect    // where the caret is this frame, and where the driver was told
+	imeOn, imeSet    bool    // a text widget has the caret this frame, and the driver was told
 	areaUnderMouse   *TextArea
 	menuAt           func()
 	rightClicking    bool

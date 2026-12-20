@@ -611,19 +611,6 @@ func (a *App) kbKey(sc int32, ctrl, alt bool) bool {
 	return false
 }
 
-// stopIndex is the place in stops of the keyboard-focused stop, or -1.
-func (a *App) stopIndex() int {
-	if a.focusKey == nil {
-		return -1
-	}
-	for i, s := range a.stops {
-		if s.key == a.focusKey {
-			return i
-		}
-	}
-	return -1
-}
-
 // refocus redraws without presenting, so widgets that learn whether they
 // have the focus while drawing know before the next event of a batch.
 func (a *App) refocus() {
@@ -802,9 +789,7 @@ func (a *App) render() {
 	a.imeOn = false
 	a.beginFrame()
 	a.hits = a.hits[:0]
-	a.stops = a.stops[:0]
 	a.a11yBegin()
-	clear(a.stopN)
 	a.selHits = a.selHits[:0]
 	a.areaUnderMouse = nil
 	clear(a.selText)
