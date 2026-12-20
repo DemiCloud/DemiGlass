@@ -41,3 +41,10 @@ name already says it).
 ## Actions
 
 Invoke patterns run `Node.Invoke` on the UI goroutine via `Post`.
+
+## Live announcements
+
+`App.Announce(text)` has a listening screen reader speak text without moving
+focus; `Toast` calls it. On Windows it raises `EVENT_SYSTEM_ALERT` on a
+reserved child id (`alertChild`, far above node indexes, which shift between
+frames) whose name is the text and whose role is `ROLE_SYSTEM_ALERT`.

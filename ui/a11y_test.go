@@ -106,3 +106,18 @@ func TestA11yListRows(t *testing.T) {
 		t.Fatalf("want 2 list rows, got %d: %+v", got, n)
 	}
 }
+
+func TestAnnounce(t *testing.T) {
+	s := NewSim(Config{Root: &a11yView{}}, 400, 300)
+	var got []string
+	a := s.App()
+	a.ax.br = &a11yBridge{alert: func(t string) { got = append(got, t) }}
+	a.Announce("off")
+	a.ax.on = true
+	a.Announce("saved")
+	a.Toast("copied")
+	a.Announce("")
+	if len(got) != 2 || got[0] != "saved" || got[1] != "copied" {
+		t.Fatalf("announcements = %q", got)
+	}
+}

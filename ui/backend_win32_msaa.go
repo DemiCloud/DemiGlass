@@ -108,6 +108,11 @@ func childID(v uintptr) int {
 
 // nodeOf finds the node for a child id.
 func (m *msaaObj) nodeOf(id int) (Node, bool) {
+	if id == alertChild {
+		m.p.mu.Lock()
+		defer m.p.mu.Unlock()
+		return Node{Role: RoleAlert, Name: m.p.live}, true
+	}
 	nodes, _ := m.p.br.nodes()
 	if id < 1 || id > len(nodes) {
 		return Node{}, false
@@ -141,6 +146,8 @@ func msaaRole(r Role) uintptr {
 		return 0x19
 	case RoleText:
 		return 0x29
+	case RoleAlert:
+		return 0x08
 	}
 	return 0x0A // client
 }

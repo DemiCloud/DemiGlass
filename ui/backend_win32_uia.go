@@ -106,6 +106,7 @@ type uiaProvider struct {
 	objs map[int]*uiaObj // by idx; the window is -1
 	ma   *msaaObj        // the MSAA client object, made on demand
 	foc  atomic.Int32    // node the last focus event named, plus one
+	live string          // the last announcement, under mu
 }
 
 var (
@@ -569,6 +570,7 @@ func newUIA(hwnd func() uintptr, title string, br *a11yBridge) *uiaProvider {
 	initVtables()
 	p := &uiaProvider{hwnd: hwnd, title: title, br: br}
 	br.focus = p.focusChanged
+	br.alert = p.announce
 	return p
 }
 
@@ -594,6 +596,19 @@ func (p *uiaProvider) getObject(hwnd, wp, lp uintptr) (uintptr, bool) {
 	p.br.enable()
 	r := p.obj(-1)
 	return call(pUiaReturnProvider, hwnd, wp, lp, r.iface(ifSimple)), true
+}
+
+// alertChild is the child id of the live message: node indexes shift from
+// frame to frame, so it sits far above them.
+const alertChild = 0x7FFF0000
+
+// announce raises a system alert named text; MSAA clients speak its name.
+func (p *uiaProvider) announce(text string) {
+	const eventSystemAlert = 0x0002
+	p.mu.Lock()
+	p.live = text
+	p.mu.Unlock()
+	call(pNotifyWinEvent, eventSystemAlert, p.hwnd(), objidClient, alertChild)
 }
 
 // focusChanged tells clients the keyboard focus moved to node i.

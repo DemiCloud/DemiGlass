@@ -21,6 +21,7 @@ func (a *App) Toast(text string) {
 		a.toasts = a.toasts[len(a.toasts)-toastMax:]
 	}
 	a.dirty = true
+	a.Announce(text)
 }
 
 // expireToasts drops the toasts that have run their time and reports whether

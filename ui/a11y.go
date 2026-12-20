@@ -21,6 +21,7 @@ const (
 	RoleSwitch
 	RoleColumnHeader
 	RoleCustom // a focusable control with no better role
+	RoleAlert  // a live message, spoken when it appears (see App.Announce)
 )
 
 // Node describes one control for assistive technology (see A11Y_DESIGN.md).
@@ -54,6 +55,7 @@ type a11yBridge struct {
 	nodes  func() ([]Node, int) // the last whole frame (any thread)
 	post   func(fn func())      // run fn on the UI goroutine (any thread)
 	focus  func(i int)          // set by the backend: the focused node changed (UI thread)
+	alert  func(text string)    // set by the backend: speak text now (UI thread)
 }
 
 // newBridge makes the App's side of the bridge.
@@ -61,6 +63,15 @@ func (a *App) newBridge() *a11yBridge {
 	a.ax.br = &a11yBridge{enable: a.a11yEnable, nodes: a.a11yNodes, post: a.Post}
 	a.ax.foc = -1
 	return a.ax.br
+}
+
+// Announce has an active screen reader speak text without moving the focus,
+// as a status change or a toast should. It does nothing when none is
+// listening. Call it on the UI goroutine (see Post).
+func (a *App) Announce(text string) {
+	if a.ax.on && text != "" && a.ax.br != nil && a.ax.br.alert != nil {
+		a.ax.br.alert(text)
+	}
 }
 
 // note records a node for this frame when a screen reader is listening.
