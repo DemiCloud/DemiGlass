@@ -4,7 +4,6 @@ package ui
 
 import (
 	"sync"
-	"unsafe"
 
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
@@ -28,16 +27,7 @@ func systemDark() (dark, ok bool) {
 	if s == 0 {
 		return false, true // light
 	}
-	p := objc.Send[uintptr](s, objc.RegisterName("UTF8String"))
-	if p == 0 {
-		return false, false
-	}
-	ptr := *(*unsafe.Pointer)(unsafe.Pointer(&p))
-	n := 0
-	for *(*byte)(unsafe.Add(ptr, n)) != 0 {
-		n++
-	}
-	return string(unsafe.Slice((*byte)(ptr), n)) == "Dark", true
+	return goString(s) == "Dark", true
 }
 
 // systemTextScale is the OS text size as a multiplier; 1 where there is none.

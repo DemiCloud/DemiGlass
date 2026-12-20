@@ -1,5 +1,11 @@
 package ui
 
+import (
+	"os"
+	"runtime"
+	"strings"
+)
+
 // FileFilter is one entry of a file dialog's type list. Exts are extensions
 // without the dot ("csv"); none, or "*", matches every file.
 type FileFilter struct {
@@ -26,7 +32,7 @@ func RunInTerminal(name string, args ...string) error { return osRunInTerminal(n
 
 // OpenFile shows the system's open-file dialog. done is called on the UI
 // thread with the chosen path; path is "" and err nil if the user cancelled.
-// On Linux it uses the XDG desktop portal (Wayland and X11), then zenity or
+// On macOS the dialog blocks the UI thread while it is open. On Linux it uses the XDG desktop portal (Wayland and X11), then zenity or
 // kdialog; err says so if none is there.
 func (a *App) OpenFile(d FileDialog, done func(path string, err error)) {
 	a.fileDialog(d, false, done)
@@ -40,12 +46,49 @@ func (a *App) SaveFile(d FileDialog, done func(path string, err error)) {
 
 func (a *App) fileDialog(d FileDialog, save bool, done func(string, error)) {
 	owner := a.WindowHandle()
+	finish := func(p string, err error) {
+		if done != nil {
+			done(p, err)
+		}
+	}
+	if dialogOnUI {
+		a.Post(func() { finish(osFileDialog(owner, d, save)) })
+		return
+	}
 	go func() {
 		p, err := osFileDialog(owner, d, save)
-		a.Post(func() {
-			if done != nil {
-				done(p, err)
-			}
-		})
+		a.Post(func() { finish(p, err) })
 	}()
+}
+
+// dialogOnUI is set where the OS dialog must run on the UI thread (AppKit's
+// panels): it blocks that thread in its own loop instead of a goroutine.
+const dialogOnUI = runtime.GOOS == "darwin"
+
+// startDir is the folder a dialog opens in: Dir, or the working directory
+// when only a name is suggested.
+func startDir(d FileDialog) string {
+	if d.Dir == "" && d.Name != "" {
+		dir, _ := os.Getwd()
+		return dir
+	}
+	return d.Dir
+}
+
+// allowedExts is every extension the filters name, without dots; a filter
+// that matches everything allows everything.
+func allowedExts(fs []FileFilter) []string {
+	var out []string
+	for _, f := range fs {
+		if len(f.Exts) == 0 {
+			return nil
+		}
+		for _, e := range f.Exts {
+			if e == "" || e == "*" {
+				return nil
+			}
+			out = append(out, strings.TrimPrefix(e, "."))
+		}
+	}
+	return out
 }
