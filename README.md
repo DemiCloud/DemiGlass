@@ -22,6 +22,7 @@ Known gaps: Wayland has no input method, horizontal wheel or raise, and a text-o
 - **Screen readers:** Windows exposes the widget tree through MSAA (roles, names, descriptions from tooltips, focus). `App.Announce` speaks a live message, and toasts use it. A `StatusSection` with `Live: true` announces each change. `sim` can inspect the tree in tests (`Nodes`, `FindNode`, `Invoke`, `Tree`).
 - **High contrast:** `HighContrastTheme` is a black-and-white theme; an app that follows the OS switches to it live when the OS asks for high contrast (Windows high-contrast mode; "more contrast" in the XDG settings portal on Linux).
 - **Text size:** an app that follows the OS scales its text (and the rows and controls sized from it, not padding) by Windows' Settings > Accessibility > Text size (100 to 225 percent), live. Other platforms have no such factor yet.
+- **Layout:** widgets report a `Measure` span (min, preferred, max) and one solver (`Fixed`, `Flex`, `Pref`, `Content` tracks) shares the space, so a date picker or a long translated label stays usable at large text sizes. Dialogs and popups never exceed the window.
 - **Dark/light:** an app that follows the OS tracks Windows' app mode and, on Linux, the XDG settings portal's color scheme (read over D-Bus, no cgo) and, on macOS, the system appearance (live, via the distributed notification center; untested, as it is only cross-compiled here).
 - **IME:** Windows shows the composition inline in fields and text areas, with the candidate list at the caret.
 
