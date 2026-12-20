@@ -1,0 +1,36 @@
+package ui
+
+import "testing"
+
+type a11yView struct{ f Field }
+
+func (v *a11yView) Draw(c *Canvas, r Rect) {
+	c.Button("Save", 10, 10, 0, func() {})
+	c.Checkbox(10, 50, true, "Dark", func() {})
+	c.Field(&v.f, 10, 90, 200)
+	c.Text("Hello", 10, 140, 13, false, c.Theme().Text)
+}
+func (v *a11yView) Event(Event) bool { return false }
+
+func TestA11yTree(t *testing.T) {
+	s := NewSim(Config{Root: &a11yView{}}, 400, 300)
+	s.Frame()
+	if n, _ := s.App().a11yNodes(); len(n) != 0 {
+		t.Fatal("recorded while off")
+	}
+	s.App().a11yEnable()
+	s.Frame()
+	n, _ := s.App().a11yNodes()
+	want := []Role{RoleButton, RoleCheckBox, RoleEdit, RoleText}
+	if len(n) != len(want) {
+		t.Fatalf("nodes = %+v", n)
+	}
+	for i, r := range want {
+		if n[i].Role != r {
+			t.Errorf("node %d role %v, want %v (%+v)", i, n[i].Role, r, n[i])
+		}
+	}
+	if n[0].Name != "Save" || !n[1].Checked || n[3].Name != "Hello" {
+		t.Errorf("nodes = %+v", n)
+	}
+}

@@ -1,0 +1,43 @@
+# Accessibility design
+
+Goal: screen readers (Narrator, NVDA, Orca, VoiceOver) can read and drive a
+DemiGlass window. The window is one pixel surface to the OS, so the toolkit
+describes its own controls and each backend translates that to the platform
+API. The terminal backend needs none: terminal screen readers read the grid.
+
+## Semantic tree
+
+Each frame the widgets that draw also record a `Node`:
+
+- `Role`: Button, CheckBox, Edit, Text, ...
+- `Name`: the label a reader speaks.
+- `Value`: current text, for fields.
+- `R`: bounds in window pixels.
+- state: `Focused`, `Checked`, `Disabled`, `Selected`.
+- `Invoke`: what the default action does (click, toggle); may be nil.
+
+The tree is flat (a list in draw order under one window node). Nesting
+(menus, tab lists, table cells) can be added per role later.
+
+Recording is off by default. A backend turns it on when an assistive
+technology connects (Windows: first `WM_GETOBJECT` for UI Automation), so an
+app with no screen reader pays one bool test per widget. When on, `render`
+publishes a copy of the frame's nodes under a mutex; the OS calls the
+provider from other threads and only ever sees whole frames. Text drawn
+inside a control's bounds is dropped from the published tree (the control's
+name already says it).
+
+## Platform layers
+
+1. Windows: UI Automation provider in pure Go (COM vtables built with
+   `syscall.NewCallback`), answering `WM_GETOBJECT` through
+   `UiaReturnRawElementProvider`. Elements: window root plus one per node,
+   supporting `IRawElementProviderSimple`, `IRawElementProviderFragment`,
+   `IRawElementProviderFragmentRoot`, and the Invoke, Toggle and Value
+   patterns. Focus changes raise `UiaRaiseAutomationEvent`.
+2. Linux: AT-SPI over D-Bus (pure Go).
+3. macOS: NSAccessibility through the purego bridge.
+
+## Actions
+
+Invoke patterns run `Node.Invoke` on the UI goroutine via `Post`.

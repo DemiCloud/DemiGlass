@@ -91,6 +91,8 @@ type App struct {
 	msgAt   time.Time
 
 	toasts []toast // Toast notifications still showing, oldest first
+
+	ax a11yState
 }
 
 func (a *App) say(msg string, isErr bool) {

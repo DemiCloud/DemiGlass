@@ -199,7 +199,9 @@ func (a *App) button(label string, x, y int32, style int, fn func()) int32 {
 	if style == btnDanger && fn != nil {
 		tc = RGBA{255, 255, 255, 255}
 	}
-	if fn != nil && a.stop(btnKey(label), Rect{X: x, Y: y, W: w, H: h}, fn, nil) {
+	foc := fn != nil && a.stop(btnKey(label), Rect{X: x, Y: y, W: w, H: h}, fn, nil)
+	a.note(Node{Role: RoleButton, Name: label, R: Rect{X: x, Y: y, W: w, H: h}, Focused: foc, Disabled: fn == nil, Selected: style == btnOn, Invoke: fn})
+	if foc {
 		g := a.px(2)
 		a.round(x-g, y-g, w+2*g, h+2*g, a.px(6)+g, a.theme.Accent)
 		a.round(x, y, w, h, a.px(6), a.theme.Background)
@@ -464,6 +466,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 		border, tcol = a.theme.Disabled, a.theme.Faint
 	}
 	a.border(x, y, w, h, a.deco(6), a.hair(), border, a.theme.Field, focused)
+	a.note(Node{Role: RoleEdit, Name: f.Placeholder, Value: f.Text, R: Rect{X: x, Y: y, W: w, H: h}, Focused: focused, Disabled: f.Disabled})
 	lh := a.lineHeight(13, false)
 	ty := y + (h-lh)/2
 	fp := a.padX() + a.ux(a.metrics().PadSmall)
@@ -1285,6 +1288,7 @@ func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 		border = a.theme.Muted
 	}
 	focus := fn != nil && a.stop(chkKey(label), Rect{X: x, Y: y, W: w, H: a.uy(a.metrics().ControlH)}, fn, nil)
+	a.note(Node{Role: RoleCheckBox, Name: label, R: Rect{X: x, Y: y, W: w, H: a.uy(a.metrics().ControlH)}, Focused: focus, Checked: on, Disabled: fn == nil, Invoke: fn})
 	box := Rect{x, by, s, s}
 	if a.cell { // the box is one row, on the row of the control
 		box = Rect{x, y, s, a.uy(a.metrics().ControlH)}

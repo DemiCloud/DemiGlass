@@ -87,7 +87,11 @@ func (a *App) text(s string, x, y int32, size float64, bold bool, c RGBA) int32 
 	if s == "" {
 		return 0
 	}
-	return a.drawText(textKey{s, faceKey{px: int(a.px(size)), bold: bold}}, x, y, c)
+	w := a.drawText(textKey{s, faceKey{px: int(a.px(size)), bold: bold}}, x, y, c)
+	if a.ax.on {
+		a.note(Node{Role: RoleText, Name: s, R: Rect{X: x, Y: y, W: w, H: a.lineHeight(size, bold)}})
+	}
+	return w
 }
 
 // monoText draws s in the monospaced face, 12 logical pixels.

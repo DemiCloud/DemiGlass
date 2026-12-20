@@ -1,0 +1,100 @@
+package ui
+
+import "sync"
+
+// Role is what a control is, as a screen reader says it.
+type Role int
+
+// The roles.
+const (
+	RoleText Role = iota
+	RoleButton
+	RoleCheckBox
+	RoleEdit
+	RoleTab
+	RoleListItem
+	RoleMenuItem
+	RoleSlider
+	RoleProgress
+	RoleLink
+	RoleRadio
+	RoleSwitch
+)
+
+// Node describes one control for assistive technology (see A11Y_DESIGN.md).
+type Node struct {
+	Role     Role
+	Name     string
+	Value    string
+	R        Rect
+	Focused  bool
+	Checked  bool
+	Disabled bool
+	Selected bool
+	Invoke   func() // default action, run on the UI goroutine; nil if none
+}
+
+// a11yState is the accessibility tree: the frame being drawn and the last
+// whole frame, which assistive technology reads from other threads.
+type a11yState struct {
+	on   bool // recording; set by a backend when a client connects
+	cur  []Node
+	mu   sync.Mutex
+	last []Node
+	seq  int // bumped when last changes
+}
+
+// note records a node for this frame when a screen reader is listening.
+func (a *App) note(n Node) {
+	if !a.ax.on {
+		return
+	}
+	a.ax.cur = append(a.ax.cur, n)
+}
+
+// a11yBegin starts a frame's tree.
+func (a *App) a11yBegin() { a.ax.cur = a.ax.cur[:0] }
+
+// a11yEnd publishes the frame: plain text inside a control is dropped.
+func (a *App) a11yEnd() {
+	if !a.ax.on {
+		return
+	}
+	var out []Node
+	for _, n := range a.ax.cur {
+		if n.Role == RoleText && a.inControl(n.R) {
+			continue
+		}
+		out = append(out, n)
+	}
+	a.ax.mu.Lock()
+	a.ax.last = out
+	a.ax.seq++
+	a.ax.mu.Unlock()
+}
+
+// inControl reports whether r lies inside a recorded non-text node.
+func (a *App) inControl(r Rect) bool {
+	for _, c := range a.ax.cur {
+		if c.Role != RoleText && r.X >= c.R.X && r.Y >= c.R.Y && r.X+r.W <= c.R.X+c.R.W && r.Y+r.H <= c.R.Y+c.R.H {
+			return true
+		}
+	}
+	return false
+}
+
+// A11yNodes returns the last frame's tree (nil until a backend enables
+// recording). Safe from any goroutine.
+func (a *App) a11yNodes() ([]Node, int) {
+	a.ax.mu.Lock()
+	defer a.ax.mu.Unlock()
+	return a.ax.last, a.ax.seq
+}
+
+// a11yEnable turns recording on; the next frame fills the tree.
+func (a *App) a11yEnable() {
+	if !a.ax.on {
+		a.ax.on = true
+		a.dirty = true
+	}
+}

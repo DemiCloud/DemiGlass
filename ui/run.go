@@ -752,6 +752,7 @@ func (a *App) render() {
 	a.cursor = CursorArrow
 	a.hits = a.hits[:0]
 	a.stops = a.stops[:0]
+	a.a11yBegin()
 	clear(a.stopN)
 	a.selHits = a.selHits[:0]
 	a.areaUnderMouse = nil
@@ -813,4 +814,5 @@ func (a *App) render() {
 	a.drawPopup()
 	a.drawToasts()
 	a.drawTooltip()
+	a.a11yEnd()
 }
