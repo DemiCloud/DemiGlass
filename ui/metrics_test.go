@@ -21,7 +21,7 @@ var pxLiteralAllowance = map[string]int{
 	"tree.go": 6, "widgets.go": 43,
 	// draw_prim.go holds the pixel fallbacks moved out of the widgets above
 	// (the pixel look, kept byte-identical); it must not grow.
-	"draw_prim.go": 20, "ime.go": 3,
+	"draw_prim.go": 20, "app_glue.go": 3,
 }
 
 func TestNoNewPxLiterals(t *testing.T) {

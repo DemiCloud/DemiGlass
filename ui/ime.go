@@ -64,27 +64,3 @@ type inputMethod struct {
 	rect, sent Rect    // where the caret is this frame, and where the driver was told
 	on, set    bool    // a text widget has the caret this frame, and the driver was told
 }
-
-// setPreedit makes s, with the cursor at byte offset cur, the pending text.
-func (a *App) setPreedit(s string, cur int) {
-	if a.ime.setPreedit(s, cur) {
-		a.dirty = true
-	}
-}
-
-// imeAt records that a text widget has the caret, spanning r.
-func (a *App) imeAt(r Rect) { a.ime.at(r) }
-
-// imeMark underlines the pending text spanning r and returns r, at least as
-// wide as a caret, for imeAt.
-func (a *App) imeMark(r Rect, c RGBA) Rect {
-	a.fill(r.X, r.Y+r.H-a.hair(), r.W, a.hair(), c)
-	r.W = max(r.W, a.hair())
-	return r
-}
-
-// composing reports whether an input method has pending text.
-func (a *App) composing() bool { return a.ime.composing() }
-
-// syncIME tells the driver where the caret is, once per change.
-func (a *App) syncIME() { a.ime.sync(a.win.drv) }
