@@ -98,6 +98,8 @@ type x11Backend struct {
 
 	dndSource  xproto.Window
 	dndOK      bool
+	dndAtom    xproto.Atom // the type asked of the source: file list, or else text
+	dndKind    DropKind
 	dndX, dndY int32 // where the drag is over the window
 	dndVer     uint32
 }
@@ -911,11 +913,22 @@ func (b *x11Backend) clientMessage(ev xproto.ClientMessageEvent) {
 				}
 			}
 		}
-		for _, t := range types {
-			if xproto.Atom(t) == b.a.uriList {
-				b.dndOK = true
+		b.dndAtom, b.dndKind = 0, 0
+		for _, t := range types { // a file list wins over text
+			switch xproto.Atom(t) {
+			case b.a.uriList:
+				b.dndAtom, b.dndKind = b.a.uriList, DropFiles
+			case b.a.plainUTF8:
+				if b.dndKind != DropFiles {
+					b.dndAtom, b.dndKind = b.a.plainUTF8, DropText
+				}
+			case b.a.plainText:
+				if b.dndAtom == 0 {
+					b.dndAtom, b.dndKind = b.a.plainText, DropText
+				}
 			}
 		}
+		b.dndOK = b.dndAtom != 0
 	case b.a.xdndPosition:
 		accept := uint32(0)
 		act := uint32(0)
@@ -926,7 +939,7 @@ func (b *x11Backend) clientMessage(ev xproto.ClientMessageEvent) {
 		if b.dndOK { // d[2] is the pointer in root coordinates
 			if r, err := xproto.TranslateCoordinates(b.c, b.root, b.win, int16(d[2]>>16), int16(d[2])).Reply(); err == nil {
 				b.dndX, b.dndY = int32(r.DstX), int32(r.DstY)
-				b.out = append(b.out, Event{Kind: eventDragOver, X: b.dndX, Y: b.dndY})
+				b.out = append(b.out, Event{Kind: eventDragOver, drop: b.dndKind, X: b.dndX, Y: b.dndY})
 			}
 		}
 	case b.a.xdndLeave:
@@ -944,7 +957,7 @@ func (b *x11Backend) clientMessage(ev xproto.ClientMessageEvent) {
 		if b.dndVer >= 1 {
 			t = xproto.Timestamp(d[2])
 		}
-		xproto.ConvertSelection(b.c, b.win, b.a.xdndSelection, b.a.uriList, b.a.selProp, t)
+		xproto.ConvertSelection(b.c, b.win, b.a.xdndSelection, b.dndAtom, b.a.selProp, t)
 	}
 }
 
@@ -953,6 +966,13 @@ func (b *x11Backend) dropData(ev xproto.SelectionNotifyEvent) {
 	ok := uint32(0)
 	if ev.Property != 0 {
 		data, _ := b.readProp(b.win, ev.Property)
+		if b.dndKind == DropText {
+			if t := strings.ToValidUTF8(string(data), "\uFFFD"); t != "" {
+				b.out = append(b.out, Event{Kind: EventDropText, X: b.dndX, Y: b.dndY, Text: t})
+				ok = 1
+			}
+			data = nil
+		}
 		var files []string
 		for _, l := range strings.Split(string(data), "\n") {
 			l = strings.TrimSpace(l)

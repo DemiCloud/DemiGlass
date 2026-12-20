@@ -43,6 +43,7 @@ func (b *win32Backend) setTray(t *Tray, post func(func())) bool {
 		return false
 	}
 	nid := &notifyIconData{hwnd: h, id: 1}
+	b.nidKeep = nid
 	nid.size = uint32(unsafe.Sizeof(*nid))
 	if t == nil || t.Icon == nil {
 		if b.tray != nil {

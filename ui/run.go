@@ -71,6 +71,7 @@ type Event struct {
 	Files       []string // EventDropFile: the paths dropped; X, Y is where
 	Wheel       int32    // EventWheel
 	Cursor      int32    // EventPreedit: the IME cursor's byte offset in Text
+	drop        DropKind // eventDragOver: what the drag from another application carries
 }
 
 // EventKind is what an Event is.
@@ -85,6 +86,7 @@ const (
 	EventMouseMove
 	EventKeyUp
 	EventDropFile // files dropped on the window, none of its drop targets took: Files, at X, Y
+	EventDropText // text dropped on the window, none of its drop targets took: Text, at X, Y
 	EventPreedit  // an input method is composing Text, its cursor at byte offset Cursor; empty Text ends it
 )
 
@@ -604,9 +606,11 @@ func (a *App) event(e Event) {
 			typed(t, s)
 		}
 	case EventDropFile:
-		a.dropFiles(e.X, e.Y, e.Files)
+		a.dropData(e.X, e.Y, DragData{Files: e.Files})
+	case EventDropText:
+		a.dropData(e.X, e.Y, DragData{Text: e.Text})
 	case eventDragOver:
-		a.dragOver(e.X, e.Y)
+		a.dragOver(e.X, e.Y, e.drop)
 	case eventDragLeave:
 		a.drag.cancel()
 	case EventKeyUp:

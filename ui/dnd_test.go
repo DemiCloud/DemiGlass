@@ -86,14 +86,31 @@ func TestDropExternal(t *testing.T) {
 	if d.target(0) == nil || d.ghost() != "" {
 		t.Fatal("external hover")
 	}
-	if !d.dropExternal(220, 10, []string{"/a/b.txt"}, 0) || len(*got) != 1 {
+	if !d.dropExternal(220, 10, DragData{Files: []string{"/a/b.txt"}}, 0) || len(*got) != 1 {
 		t.Fatal("files not taken")
 	}
-	if d.dropExternal(120, 10, []string{"/a/b.txt"}, 0) {
+	if d.dropExternal(120, 10, DragData{Files: []string{"/a/b.txt"}}, 0) {
 		t.Fatal("text target took files")
 	}
 	if d.active {
 		t.Fatal("drag left active")
+	}
+}
+
+func TestDropExternalText(t *testing.T) {
+	d, got := dragFixture()
+	if d.dropExternal(220, 10, DragData{Text: "hi"}, 0) {
+		t.Fatal("files target took text")
+	}
+	if len(*got) != 0 {
+		t.Fatal("files target called")
+	}
+	d.enterExternal(120, 10, DropText)
+	if d.target(0) == nil {
+		t.Fatal("text hover has no target")
+	}
+	if !d.dropExternal(120, 10, DragData{Text: "hi"}, 0) {
+		t.Fatal("text not taken")
 	}
 }
 

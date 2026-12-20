@@ -72,21 +72,27 @@ func (a *App) drawDrag() {
 	}
 }
 
-// dropFiles handles files dropped on the window at window coordinates x, y:
-// a target there takes them, else the page sees an EventDropFile.
-func (a *App) dropFiles(x, y int32, files []string) {
-	if len(files) == 0 {
+// dropData handles data dropped on the window from another application at
+// window coordinates x, y: a target there takes it, else the page sees an
+// EventDropFile or EventDropText.
+func (a *App) dropData(x, y int32, data DragData) {
+	if data.kinds() == 0 {
 		return
 	}
 	x, y = int32(float64(x)*a.win.ratio), int32(float64(y)*a.win.ratio)
 	a.mx, a.my = x, y
-	if !a.drag.dropExternal(x, y, files, a.top()) {
-		a.give(Event{Kind: EventDropFile, X: x, Y: y, Files: files})
+	if a.drag.dropExternal(x, y, data, a.top()) {
+		return
+	}
+	if len(data.Files) > 0 {
+		a.give(Event{Kind: EventDropFile, X: x, Y: y, Files: data.Files})
+	} else {
+		a.give(Event{Kind: EventDropText, X: x, Y: y, Text: data.Text})
 	}
 }
 
-// dragOver notes files from another application hovering at x, y.
-func (a *App) dragOver(x, y int32) {
+// dragOver notes a drag carrying k from another application hovering at x, y.
+func (a *App) dragOver(x, y int32, k DropKind) {
 	a.mx, a.my = int32(float64(x)*a.win.ratio), int32(float64(y)*a.win.ratio)
-	a.drag.enterExternal(a.mx, a.my, DropFiles)
+	a.drag.enterExternal(a.mx, a.my, k)
 }

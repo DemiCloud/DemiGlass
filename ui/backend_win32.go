@@ -282,7 +282,9 @@ type win32Backend struct {
 	cw, ch   int32    // client size, kept through minimize
 	startMax bool     // maximize at the first show
 	hicon    uintptr
-	tray     *Tray // the notification-area icon, or nil
+	drop     *dropObj        // the OLE drop target; nil if OLE did not start
+	tray     *Tray           // the notification-area icon, or nil
+	nidKeep  *notifyIconData // the shell reads it through a bare pointer: keeping it here puts it on the heap, where the stack cannot move it
 	trayIcon uintptr
 	trayPost func(func())
 	cursor   uintptr // pointer handle over the client area; 0 is the class default
@@ -410,6 +412,7 @@ func (b *win32Backend) open(o windowOpts) (err error) {
 		return errors.New("ui: CreateWindowExW failed")
 	}
 	b.hwnd.Store(h)
+	b.registerDrop(h)
 	if o.a11y != nil {
 		b.uia = newUIA(b.hwnd.Load, o.title, o.a11y)
 	}
@@ -472,6 +475,7 @@ func (b *win32Backend) setIcon(src image.Image) {
 
 func (b *win32Backend) close() {
 	if h := b.hwnd.Swap(0); h != 0 {
+		b.revokeDrop(h)
 		call(pDestroyWindow, h)
 		winMu.Lock()
 		delete(winReg, h)

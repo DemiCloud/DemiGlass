@@ -24,7 +24,7 @@ const (
 	eventResize                           // the window's size changed
 	eventOther                            // anything else: just redraw
 	eventSettings                         // the OS settings changed (light or dark mode)
-	eventDragOver                         // files from another application hover at X, Y
+	eventDragOver                         // a drag from another application hovers at X, Y, carrying drop
 	eventDragLeave                        // they left, or the drag was cancelled
 )
 

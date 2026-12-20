@@ -1341,9 +1341,9 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 		b.endDrag()
 		if o := b.offers[d.object()]; o != nil {
 			b.drag, b.dragSer = o, serial
-			if o.has(wlURIList) {
+			if mime := dragMime(o); mime != "" {
 				b.dragAt(x, y)
-				b.conn.send(o.id, wlOfferAccept, serial, wlURIList)
+				b.conn.send(o.id, wlOfferAccept, serial, mime)
 				if b.ddmVer >= 3 {
 					b.conn.send(o.id, wlOfferSetActions, uint32(1), uint32(1)) // copy
 				}
@@ -1357,7 +1357,7 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 	case 3: // motion
 		d.u32()
 		x, y := d.fixed(), d.fixed()
-		if b.drag != nil && b.drag.has(wlURIList) {
+		if b.drag != nil && dragMime(b.drag) != "" {
 			b.dragAt(x, y)
 		}
 	case 4: // drop
@@ -1366,9 +1366,13 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 		if o == nil {
 			return
 		}
-		if o.has(wlURIList) {
-			if files := parseURIList(b.readOffer(o, wlURIList)); len(files) > 0 {
-				b.out = append(b.out, Event{Kind: EventDropFile, X: b.dragX, Y: b.dragY, Files: files})
+		if mime := dragMime(o); mime != "" {
+			if mime == wlURIList {
+				if files := parseURIList(b.readOffer(o, wlURIList)); len(files) > 0 {
+					b.out = append(b.out, Event{Kind: EventDropFile, X: b.dragX, Y: b.dragY, Files: files})
+				}
+			} else if t := b.readOffer(o, mime); t != "" {
+				b.out = append(b.out, Event{Kind: EventDropText, X: b.dragX, Y: b.dragY, Text: t})
 			}
 			if b.ddmVer >= 3 {
 				b.conn.send(o.id, wlOfferFinish)
@@ -1384,11 +1388,31 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 	}
 }
 
+// dragMime is the type to take of a drag: a file list, or else plain text.
+func dragMime(o *wlOffer) string {
+	if o.has(wlURIList) {
+		return wlURIList
+	}
+	for _, m := range wlTextMimes {
+		if o.has(m) {
+			return m
+		}
+	}
+	return ""
+}
+
+func dragKind(o *wlOffer) DropKind {
+	if o != nil && o.has(wlURIList) {
+		return DropFiles
+	}
+	return DropText
+}
+
 // dragAt notes where the drag is over the window and tells the app.
 func (b *waylandBackend) dragAt(x, y wlFixed) {
 	s := float64(b.scale120()) / 120
 	b.dragX, b.dragY = int32(math.Round(x.float()*s)), int32(math.Round(y.float()*s))
-	b.out = append(b.out, Event{Kind: eventDragOver, X: b.dragX, Y: b.dragY})
+	b.out = append(b.out, Event{Kind: eventDragOver, drop: dragKind(b.drag), X: b.dragX, Y: b.dragY})
 }
 
 // endDrag releases the offer of a drag that left the window.

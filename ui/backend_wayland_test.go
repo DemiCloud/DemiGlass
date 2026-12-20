@@ -330,8 +330,14 @@ func (f *fakeCompositor) drags(dev uint32) {
 			case 0:
 				note("accept " + mimeOf(d))
 			case 1:
-				note("receive " + d.str())
+				m := d.str()
+				note("receive " + m)
 				fd := d.fd()
+				if m != "text/uri-list" {
+					unix.Write(fd, []byte("dropped \u00e9text"))
+					unix.Close(fd)
+					return
+				}
 				unix.Write(fd, []byte("# c\r\nfile:///tmp/a%20b.txt\r\nhttp://example.org/x\r\nfile://host/tmp/\u00e9\r\n"))
 				unix.Close(fd)
 			case 2:
@@ -351,6 +357,9 @@ func (f *fakeCompositor) drags(dev uint32) {
 	offer(0xFF000002, "text/uri-list")
 	f.c.send(dev, 1, uint32(8), f.surf, wlFixed(5*256), wlFixed(5*256), uint32(0xFF000002))
 	f.c.send(dev, 2)
+	offer(0xFF000003, "text/plain;charset=utf-8")
+	f.c.send(dev, 1, uint32(9), f.surf, wlFixed(5*256), wlFixed(5*256), uint32(0xFF000003))
+	f.c.send(dev, 4)
 }
 
 func mimeOf(d *wlDecoder) string { d.u32(); return d.str() }
@@ -530,11 +539,24 @@ func TestWaylandDrop(t *testing.T) {
 		<-f.done
 	}()
 	var drops []string
+	var text string
+	var kinds []DropKind
 	b.wait(100*time.Millisecond, func(e Event) {
-		if e.Kind == EventDropFile {
+		switch e.Kind {
+		case EventDropFile:
 			drops = append(drops, e.Files...)
+		case EventDropText:
+			text = e.Text
+		case eventDragOver:
+			kinds = append(kinds, e.drop)
 		}
 	})
+	if text != "dropped \u00e9text" {
+		t.Errorf("dropped text = %q", text)
+	}
+	if want := []DropKind{DropFiles, DropFiles, DropText}; !slices.Equal(kinds, want) {
+		t.Errorf("hover kinds = %v, want %v", kinds, want)
+	}
 	if want := []string{"/tmp/a b.txt", "/tmp/\u00e9"}; !slices.Equal(drops, want) {
 		t.Errorf("drops = %q, want %q", drops, want)
 	}
@@ -542,7 +564,8 @@ func TestWaylandDrop(t *testing.T) {
 	reqs := f.reqs
 	f.mu.Unlock()
 	want := []string{"accept text/uri-list", "actions", "receive text/uri-list", "finish", "destroy",
-		"accept text/uri-list", "actions", "destroy"}
+		"accept text/uri-list", "actions", "destroy",
+		"accept text/plain;charset=utf-8", "actions", "receive text/plain;charset=utf-8", "finish", "destroy"}
 	if !slices.Equal(reqs, want) {
 		t.Errorf("offer requests = %q, want %q", reqs, want)
 	}

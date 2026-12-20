@@ -192,18 +192,18 @@ func (d *dragState) enterExternal(x, y int32, k DropKind) {
 	d.x, d.y = x, y
 }
 
-// dropExternal drops files from another application at x, y, and reports
-// whether a target took them.
-func (d *dragState) dropExternal(x, y int32, files []string, top int) bool {
+// dropExternal drops data from another application at x, y, and reports
+// whether a target took it.
+func (d *dragState) dropExternal(x, y int32, data DragData, top int) bool {
 	d.cancel()
 	d.x, d.y = x, y
-	d.active, d.ext, d.extK = true, true, DropFiles
+	d.active, d.ext, d.extK = true, true, data.kinds()
 	t := d.target(top)
 	d.cancel()
 	if t == nil {
 		return false
 	}
-	t.drop(DragData{Files: files})
+	t.drop(data)
 	return true
 }
 
