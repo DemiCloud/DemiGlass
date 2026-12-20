@@ -22,6 +22,8 @@ Used by (or planned for): AproPoEs, doszer, net-scope.
 
 Buttons, fields and text areas (undo, selection, edit menu), combo boxes (optionally editable), date pickers, spin boxes, radios, sliders, switches, progress bars, lists, tables, trees, tabs, splitters, group boxes, scroll views, expanders, links, labels, menus, toasts, tooltips and status bars. The [shell example](examples/shell) shows them, here in dark and light.
 
+The same example runs in a window with `go run ./examples/shell` and in a terminal with `go build -tags tui ./examples/shell && DEMIGLASS_BACKEND=tui ./shell`.
+
 | Dark | Light |
 | --- | --- |
 | ![Form](docs/default-dark.png) | ![Form](docs/default-light.png) |

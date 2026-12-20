@@ -285,7 +285,7 @@ F10 and `Config.MenuKey`, clipboard behaviour, glyph fallback by `TERM`,
 clean terminal restore on panic and suspend.
 
 Phase 5, build tag and CI (about 15 header edits, CI matrix, README and
-`.wiki` pages, an example with one tree and two builds). Low risk; it can move
+`.wiki` pages, an example with one tree and two builds: done, `examples/shell` is it). Low risk; it can move
 earlier if the tagged build is wanted sooner, though its value depends on
 phases 2 to 4.
 
