@@ -4,10 +4,12 @@ package ui
 
 import (
 	"bytes"
+	"fmt"
 	"image/color"
 	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -202,7 +204,7 @@ func (f *fakeCompositor) display(op uint16, d *wlDecoder) {
 			name string
 			ver  uint32
 		}{{"wl_compositor", 4}, {"wl_shm", 1}, {"xdg_wm_base", 2}, {"wl_seat", 5}, {"wl_output", 3},
-			{"wl_data_device_manager", 3}, {"wp_viewporter", 1}, {"wp_fractional_scale_manager_v1", 1}} {
+			{"wl_data_device_manager", 3}, {"wp_viewporter", 1}, {"wp_fractional_scale_manager_v1", 1}, {"xdg_session_manager_v1", 1}} {
 			if i >= 5 && !slices.Contains(f.extra, g.name) {
 				continue
 			}
@@ -267,6 +269,28 @@ func (f *fakeCompositor) registry(op uint16, d *wlDecoder) {
 					f.c.send(tid, 0, f.conf[0], f.conf[1], []byte{})
 					f.c.send(xid, 0, uint32(42))
 				}
+			}
+		}
+	case "xdg_session_manager_v1":
+		f.c.objs[id] = func(op uint16, d *wlDecoder) {
+			if op != 1 {
+				return
+			}
+			sid, reason, name := d.newObject(), d.u32(), d.str()
+			f.mu.Lock()
+			f.reqs = append(f.reqs, fmt.Sprintf("get_session %d %q", reason, name))
+			f.mu.Unlock()
+			f.c.objs[sid] = func(op uint16, d *wlDecoder) {
+				if op == 3 {
+					d.newObject()
+					d.object()
+					f.mu.Lock()
+					f.reqs = append(f.reqs, "restore "+d.str())
+					f.mu.Unlock()
+				}
+			}
+			if name == "" {
+				f.c.send(sid, 0, "new-session")
 			}
 		}
 	case "wl_output":
@@ -632,5 +656,35 @@ xkb_symbols "p" { key <AD01> { [ dead_acute, dead_diaeresis ] }; key <AC01> { [ 
 	}
 	if !slices.Equal(text, []string{"\u00e1"}) {
 		t.Errorf("text = %q", text)
+	}
+}
+
+func TestWaylandSession(t *testing.T) {
+	for _, saved := range []string{"", "old-id"} {
+		sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := startFakeCompositor(t, sv[1], 80, 40, "xdg_session_manager_v1")
+		b := &waylandBackend{dial: func() (*wlConn, error) { return newWlConn(sv[0]), nil }}
+		var got string
+		o := windowOpts{title: "s", size: Size{200, 100}, minSize: Size{50, 50}, session: saved, onSession: func(id string) { got = id }}
+		if err := b.open(o); err != nil {
+			t.Fatal(err)
+		}
+		b.wait(50*time.Millisecond, func(Event) {})
+		f.mu.Lock()
+		reqs := strings.Join(f.reqs, "|")
+		f.mu.Unlock()
+		want := `get_session 1 ""|restore main`
+		wantID := "new-session"
+		if saved != "" {
+			want, wantID = `get_session 1 "old-id"|restore main`, ""
+		}
+		if !strings.Contains(reqs, want) || got != wantID {
+			t.Errorf("saved %q: reqs %q, saved id %q; want %q, %q", saved, reqs, got, want, wantID)
+		}
+		b.close()
+		<-f.done
 	}
 }

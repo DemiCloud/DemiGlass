@@ -31,15 +31,17 @@ type Config struct {
 	Borderless bool                 // no title bar or frame: draw your own and set HitTest
 	HitTest    func(x, y int32) int // a borderless window's regions at x, y in pixels, inside the resize edges the toolkit adds: HitDrag, HitResize*; nil is HitNormal
 	Icon       image.Image
-	MinSize    Size       // logical pixels; zero is half of Size
-	Hidden     bool       // stay hidden until App.Show
-	Log        io.Writer  // diagnostics, one line per decision; nil is off (or the file named by $DEMIGLASS_LOG)
-	MenuKey    int32      // key that opens a MenuBar's first menu; 0 is F10 (some terminals keep F10 for themselves)
-	Maximized  bool       // start maximized; with Size, for restoring state the app saved (Size is the restored size, so save it only while !App.Maximized)
-	Pos        *Point     // screen pixels of the window's top-left; nil, or a spot off every screen (a changed monitor layout), lets the OS place it (see App.Position for where it is honoured)
-	OnShow     func()     // called once, under the UI lock, after the first frame is drawn: widgets exist, so App.Focus works here
-	OnClose    func()     // called once, under the UI lock, when the window has closed
-	OnResize   func(Size) // called after the window's size changed, with its logical size
+	MinSize    Size            // logical pixels; zero is half of Size
+	Hidden     bool            // stay hidden until App.Show
+	Log        io.Writer       // diagnostics, one line per decision; nil is off (or the file named by $DEMIGLASS_LOG)
+	MenuKey    int32           // key that opens a MenuBar's first menu; 0 is F10 (some terminals keep F10 for themselves)
+	Maximized  bool            // start maximized; with Size, for restoring state the app saved (Size is the restored size, so save it only while !App.Maximized)
+	Pos        *Point          // screen pixels of the window's top-left; nil, or a spot off every screen (a changed monitor layout), lets the OS place it (see App.Position for where it is honoured)
+	SessionID  string          // Wayland: the session to restore (position, size) from OnSession's last id; "" starts a new one. Compositors without xdg-session-management ignore it
+	OnSession  func(id string) // called once with the id to save for SessionID, where the compositor keeps sessions
+	OnShow     func()          // called once, under the UI lock, after the first frame is drawn: widgets exist, so App.Focus works here
+	OnClose    func()          // called once, under the UI lock, when the window has closed
+	OnResize   func(Size)      // called after the window's size changed, with its logical size
 }
 
 // Results for Config.HitTest.
@@ -412,7 +414,7 @@ func (a *App) open() (backend, error) {
 		title: a.cfg.Title, size: size, minSize: ms,
 		borderless: a.cfg.Borderless, maximized: a.cfg.Maximized, pos: a.cfg.Pos, icon: a.cfg.Icon,
 		dark: luminance(a.theme.Background) < 0.5,
-		a11y: a.newBridge(),
+		a11y: a.newBridge(), session: a.cfg.SessionID, onSession: a.cfg.OnSession,
 		frame: func() { // from the window procedure, inside wait, where the lock is not held
 			a.with(func() {
 				if a.drv != nil && !a.quit {

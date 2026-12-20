@@ -84,11 +84,17 @@ const (
 	xdgTopSetMaximized    = 9
 	xdgTopUnsetMaximized  = 10
 	xdgTopSetMinimized    = 13
-	xdgDecoSetMode        = 1
-	xdgDecoClientSide     = 1
-	xdgDecoServerSide     = 2
-	shapeManagerGet       = 1
-	shapeSet              = 1
+	// xdg-session-management-v1 (staging); opcodes follow the protocol's
+	// listing order. The session manager's get_session is 1; a session's
+	// restore_toplevel is 3.
+	xdgSessGet             = 1
+	xdgSessRestoreToplevel = 3
+	xdgSessLaunch          = 1
+	xdgDecoSetMode         = 1
+	xdgDecoClientSide      = 1
+	xdgDecoServerSide      = 2
+	shapeManagerGet        = 1
+	shapeSet               = 1
 
 	xdgStateMaximized = 1
 	wlBtnLeft         = 0x110
@@ -149,9 +155,9 @@ type waylandBackend struct {
 	live bool
 
 	// Globals and the objects made from them (0 for none).
-	registry, compositor, shm, wm, seat, ddm, decoMgr, shapeMgr uint32
-	compVer                                                     uint32
-	outputs                                                     []*wlOutput
+	registry, compositor, shm, wm, seat, ddm, decoMgr, shapeMgr, sessionMgr uint32
+	compVer                                                                 uint32
+	outputs                                                                 []*wlOutput
 
 	surface, xsurf, top, pointer, keyboard, dataDev, shapeDev uint32
 
@@ -205,6 +211,28 @@ type waylandBackend struct {
 	source    uint32
 	offers    map[uint32]*wlOffer
 	sel       *wlOffer
+}
+
+// restoreSession asks the compositor, before the first commit, to place the
+// window where the saved session had it. Without the global it does nothing.
+func (b *waylandBackend) restoreSession() {
+	if b.sessionMgr == 0 {
+		return
+	}
+	c := b.conn
+	sess := c.newID(func(op uint16, d *wlDecoder) {
+		if op == 0 { // created(session_id)
+			if id := d.str(); id != "" && b.opts.onSession != nil {
+				b.opts.onSession(id)
+			}
+		}
+	})
+	var id any = []byte(nil) // a null string starts a new session
+	if b.opts.session != "" {
+		id = b.opts.session
+	}
+	c.send(b.sessionMgr, xdgSessGet, sess, uint32(xdgSessLaunch), id)
+	c.send(sess, xdgSessRestoreToplevel, c.newID(nil), b.top, "main")
 }
 
 func (b *waylandBackend) open(o windowOpts) (err error) {
@@ -268,6 +296,7 @@ func (b *waylandBackend) open(o windowOpts) (err error) {
 		}
 		c.send(deco, xdgDecoSetMode, mode)
 	}
+	b.restoreSession()
 	if b.seat != 0 && b.ddm != 0 {
 		b.dataDev = c.newID(b.dataDeviceEvent)
 		c.send(b.ddm, wlDDMGetDevice, b.dataDev, b.seat)
@@ -500,6 +529,8 @@ func (b *waylandBackend) bind(name uint32, iface string, ver uint32) {
 		b.decoMgr = bindAs(1, nil)
 	case iface == "wp_cursor_shape_manager_v1" && b.shapeMgr == 0:
 		b.shapeMgr = bindAs(1, nil)
+	case iface == "xdg_session_manager_v1" && b.sessionMgr == 0:
+		b.sessionMgr = bindAs(1, nil)
 	case iface == "wl_output":
 		o := &wlOutput{name: name, scale: 1}
 		o.id = bindAs(3, func(op uint16, d *wlDecoder) { b.outputEvent(o, op, d) })
