@@ -1,0 +1,98 @@
+package ui
+
+import "testing"
+
+func TestStops(t *testing.T) {
+	// "e" + combining acute, a thumbs-up with a skin tone, a flag, then "x".
+	s := "e\u0301" + "\U0001F44D\U0001F3FD" + "\U0001F1E9\U0001F1EA" + "x"
+	var fwd []int
+	for i := 0; i < len(s); i = nextStop(s, i) {
+		fwd = append(fwd, i)
+	}
+	want := []int{0, 3, 11, 19}
+	if len(fwd) != len(want) {
+		t.Fatalf("clusters start at %v, want %v", fwd, want)
+	}
+	for i := range want {
+		if fwd[i] != want[i] {
+			t.Fatalf("clusters start at %v, want %v", fwd, want)
+		}
+	}
+	for i := len(want) - 1; i > 0; i-- {
+		if got := prevStop(s, want[i]); got != want[i-1] {
+			t.Errorf("prevStop(%d) = %d, want %d", want[i], got, want[i-1])
+		}
+	}
+	if prevStop(s, 0) != 0 || nextStop(s, len(s)) != len(s) {
+		t.Error("stops must stay inside the text")
+	}
+}
+
+func TestWords(t *testing.T) {
+	s := "foo  bar.baz_1 qux"
+	for _, c := range []struct{ from, next, prev int }{
+		{0, 5, 0},
+		{3, 5, 0},
+		{5, 8, 0},
+		{8, 9, 5},
+		{9, 15, 8},
+		{14, 15, 9},
+		{18, 18, 15},
+	} {
+		if got := nextWord(s, c.from); got != c.next {
+			t.Errorf("nextWord(%d) = %d, want %d", c.from, got, c.next)
+		}
+		if got := prevWord(s, c.from); got != c.prev {
+			t.Errorf("prevWord(%d) = %d, want %d", c.from, got, c.prev)
+		}
+	}
+}
+
+func TestClean(t *testing.T) {
+	if got := cleanPaste("a\r\nb\rc\x00d\x1b[0me\tf"); got != "a\nb\ncd[0me\tf" {
+		t.Errorf("cleanPaste = %q", got)
+	}
+	if got := cleanLine("a\r\nb\tc\x07"); got != "abc" {
+		t.Errorf("cleanLine = %q", got)
+	}
+}
+
+func TestFieldEditsByGrapheme(t *testing.T) {
+	f := &Field{}
+	f.set("hi " + "\U0001F44D\U0001F3FD")
+	f.keyRaw(scBackspace, false)
+	if f.Text != "hi " {
+		t.Errorf("Backspace left %q, want the whole emoji gone", f.Text)
+	}
+	f.set("one two three")
+	f.keyRaw(scBackspace, true)
+	if f.Text != "one two " {
+		t.Errorf("Ctrl+Backspace left %q", f.Text)
+	}
+	f.cur = 0
+	f.keyRaw(scDelete, true)
+	if f.Text != "two " {
+		t.Errorf("Ctrl+Delete left %q", f.Text)
+	}
+	f.keyRaw(scRight, true)
+	if f.cur != 4 {
+		t.Errorf("Ctrl+Right put the caret at %d", f.cur)
+	}
+	f.keyRaw(scLeft, true)
+	if f.cur != 0 {
+		t.Errorf("Ctrl+Left put the caret at %d", f.cur)
+	}
+}
+
+func TestTextAreaEditsByGrapheme(t *testing.T) {
+	a := NewTextArea("ab " + "e\u0301")
+	a.row, a.col = 0, len(a.lines[0])
+	a.keyRaw(scBackspace, false, 10)
+	if a.lines[0] != "ab " {
+		t.Errorf("Backspace left %q, want the accented letter gone", a.lines[0])
+	}
+	a.keyRaw(scBackspace, true, 10)
+	if a.lines[0] != "" {
+		t.Errorf("Ctrl+Backspace left %q", a.lines[0])
+	}
+}

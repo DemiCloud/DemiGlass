@@ -335,12 +335,7 @@ func (f *Field) move(to int) {
 
 func (f *Field) insert(s string) {
 	f.deleteSel()
-	s = strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\r' || r == '\t' {
-			return -1
-		}
-		return r
-	}, s)
+	s = cleanLine(s)
 	f.Text = f.Text[:f.cur] + s + f.Text[f.cur:]
 	f.cur += len(s)
 	if f.OnChange != nil {
@@ -402,21 +397,22 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 		if f.deleteSel() {
 			changed = true
 		} else if f.cur > 0 {
+			to := prevStop(f.Text, f.cur)
 			if ctrl {
-				f.Text, f.cur = f.Text[f.cur:], 0
-			} else {
-				_, n := utf8.DecodeLastRuneInString(f.Text[:f.cur])
-				f.Text = f.Text[:f.cur-n] + f.Text[f.cur:]
-				f.cur -= n
+				to = prevWord(f.Text, f.cur)
 			}
+			f.Text, f.cur = f.Text[:to]+f.Text[f.cur:], to
 			changed = true
 		}
 	case scDelete:
 		if f.deleteSel() {
 			changed = true
 		} else if f.cur < len(f.Text) {
-			_, n := utf8.DecodeRuneInString(f.Text[f.cur:])
-			f.Text = f.Text[:f.cur] + f.Text[f.cur+n:]
+			to := nextStop(f.Text, f.cur)
+			if ctrl {
+				to = nextWord(f.Text, f.cur)
+			}
+			f.Text = f.Text[:f.cur] + f.Text[to:]
 			changed = true
 		}
 	case scLeft:
@@ -426,8 +422,11 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 		if lo, hi := f.span(); lo != hi && !shiftHeld {
 			f.move(lo)
 		} else if f.cur > 0 {
-			_, n := utf8.DecodeLastRuneInString(f.Text[:f.cur])
-			f.move(f.cur - n)
+			if ctrl {
+				f.move(prevWord(f.Text, f.cur))
+			} else {
+				f.move(prevStop(f.Text, f.cur))
+			}
 		}
 	case scRight:
 		if f.Nav {
@@ -436,8 +435,11 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 		if lo, hi := f.span(); lo != hi && !shiftHeld {
 			f.move(hi)
 		} else if f.cur < len(f.Text) {
-			_, n := utf8.DecodeRuneInString(f.Text[f.cur:])
-			f.move(f.cur + n)
+			if ctrl {
+				f.move(nextWord(f.Text, f.cur))
+			} else {
+				f.move(nextStop(f.Text, f.cur))
+			}
 		}
 	case scHome:
 		if f.Nav {

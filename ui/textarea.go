@@ -68,8 +68,7 @@ func (t *TextArea) text() string { return strings.Join(t.lines, "\n") }
 // insert types s at the caret; newlines split the line.
 func (t *TextArea) insert(s string) {
 	t.deleteSel()
-	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
-	s = strings.ReplaceAll(s, "\t", "    ")
+	s = strings.ReplaceAll(cleanPaste(s), "\t", "    ")
 	parts := strings.Split(s, "\n")
 	line := t.lines[t.row]
 	head, tail := line[:t.col], line[t.col:]
@@ -187,8 +186,11 @@ func (t *TextArea) keyRaw(sc int32, ctrl bool, page int) bool {
 	case scLeft:
 		switch {
 		case t.col > 0:
-			_, n := utf8.DecodeLastRuneInString(line[:t.col])
-			t.col -= n
+			if ctrl {
+				t.col = prevWord(line, t.col)
+			} else {
+				t.col = prevStop(line, t.col)
+			}
 		case t.row > 0:
 			t.row--
 			t.col = len(t.lines[t.row])
@@ -196,8 +198,11 @@ func (t *TextArea) keyRaw(sc int32, ctrl bool, page int) bool {
 	case scRight:
 		switch {
 		case t.col < len(line):
-			_, n := utf8.DecodeRuneInString(line[t.col:])
-			t.col += n
+			if ctrl {
+				t.col = nextWord(line, t.col)
+			} else {
+				t.col = nextStop(line, t.col)
+			}
 		case t.row < len(t.lines)-1:
 			t.row, t.col = t.row+1, 0
 		}
@@ -239,9 +244,12 @@ func (t *TextArea) keyRaw(sc int32, ctrl bool, page int) bool {
 		switch {
 		case t.deleteSel():
 		case t.col > 0:
-			_, n := utf8.DecodeLastRuneInString(line[:t.col])
-			t.lines[t.row] = line[:t.col-n] + line[t.col:]
-			t.col -= n
+			to := prevStop(line, t.col)
+			if ctrl {
+				to = prevWord(line, t.col)
+			}
+			t.lines[t.row] = line[:to] + line[t.col:]
+			t.col = to
 		case t.row > 0:
 			prev := t.lines[t.row-1]
 			t.lines[t.row-1] = prev + line
@@ -254,8 +262,11 @@ func (t *TextArea) keyRaw(sc int32, ctrl bool, page int) bool {
 		switch {
 		case t.deleteSel():
 		case t.col < len(line):
-			_, n := utf8.DecodeRuneInString(line[t.col:])
-			t.lines[t.row] = line[:t.col] + line[t.col+n:]
+			to := nextStop(line, t.col)
+			if ctrl {
+				to = nextWord(line, t.col)
+			}
+			t.lines[t.row] = line[:t.col] + line[to:]
 		case t.row < len(t.lines)-1:
 			t.lines[t.row] = line + t.lines[t.row+1]
 			t.lines = append(t.lines[:t.row+1], t.lines[t.row+2:]...)
