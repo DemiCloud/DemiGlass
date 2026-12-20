@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestWin32Present(t *testing.T) {
@@ -42,6 +43,31 @@ func TestWin32Present(t *testing.T) {
 		t.Error("not maximized")
 	}
 	b.restore()
+}
+
+// WM_DPICHANGED moves the window to the suggested rectangle and asks for a
+// new frame.
+func TestWin32DPIChanged(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	d := &win32Backend{}
+	b := newSoftBackend(d)
+	if err := b.open(windowOpts{title: "dpi", size: Size{200, 100}, minSize: Size{100, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	defer b.close()
+	b.wait(50*time.Millisecond, func(Event) {})
+	w0 := d.cw
+	r := [4]int32{50, 50, 850, 650} // 800x600, far larger than the window
+	call(pSendMessage, d.hwnd.Load(), wmDpiChanged, 0, uintptr(unsafe.Pointer(&r)))
+	resized := false
+	b.wait(50*time.Millisecond, func(e Event) { resized = resized || e.Kind == eventResize })
+	if !resized {
+		t.Error("no resize event")
+	}
+	if d.cw <= w0 {
+		t.Errorf("client width %d, was %d: window not moved to the suggested rect", d.cw, w0)
+	}
 }
 
 // A double-click on a borderless window's caption maximizes, and restores.
