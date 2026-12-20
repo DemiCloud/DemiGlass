@@ -99,3 +99,22 @@ func TestBindSwitchSliderRadio(t *testing.T) {
 		t.Errorf("radio %d, model %d", r.Selected, i.Get())
 	}
 }
+
+func TestComboBindText(t *testing.T) {
+	s := NewSim(Config{}, 200, 100)
+	m := NewValue(s.App(), "Two")
+	cb := &Combo{Items: []string{"One", "Two", "Three"}, Editable: true}
+	cb.BindText(m)
+	if cb.Selected != 1 {
+		t.Fatalf("selected %d, want the item the model names", cb.Selected)
+	}
+	m.Set("free")
+	s.Frame()
+	if cb.Selected != -1 || cb.Text() != "free" {
+		t.Errorf("selected %d text %q after the model changed", cb.Selected, cb.Text())
+	}
+	cb.Select(2)
+	if m.Get() != "Three" {
+		t.Errorf("model %q after choosing an item", m.Get())
+	}
+}
