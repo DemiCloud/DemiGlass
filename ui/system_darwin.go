@@ -43,9 +43,23 @@ func systemDark() (dark, ok bool) {
 // systemTextScale is the OS text size as a multiplier; 1 where there is none.
 func systemTextScale() float64 { return 1 }
 
-// systemHighContrast reports whether the OS is in a high-contrast mode;
-// macOS isn't asked yet.
-func systemHighContrast() bool { return false }
+// systemHighContrast reports whether the "Increase contrast" accessibility
+// setting is on: NSWorkspace.accessibilityDisplayShouldIncreaseContrast.
+func systemHighContrast() bool {
+	if _, err := purego.Dlopen("/System/Library/Frameworks/AppKit.framework/AppKit", purego.RTLD_NOW|purego.RTLD_GLOBAL); err != nil {
+		return false
+	}
+	ws := objc.ID(objc.GetClass("NSWorkspace"))
+	if ws == 0 {
+		return false
+	}
+	ws = ws.Send(objc.RegisterName("sharedWorkspace"))
+	sel := objc.RegisterName("accessibilityDisplayShouldIncreaseContrast")
+	if ws == 0 || !objc.Send[bool](ws, objc.RegisterName("respondsToSelector:"), sel) {
+		return false // before macOS 10.10
+	}
+	return objc.Send[bool](ws, sel)
+}
 
 var (
 	watchMu  sync.Mutex
@@ -86,4 +100,13 @@ func watchSystem(f func()) {
 	center := objc.ID(objc.GetClass("NSDistributedNotificationCenter")).Send(objc.RegisterName("defaultCenter"))
 	name := objc.ID(objc.GetClass("NSString")).Send(objc.RegisterName("stringWithUTF8String:"), "AppleInterfaceThemeChangedNotification")
 	center.Send(objc.RegisterName("addObserver:selector:name:object:"), obs, objc.RegisterName("appearanceChanged:"), name, objc.ID(0))
+	// "Increase contrast" is announced on the workspace's own center instead.
+	if _, err := purego.Dlopen("/System/Library/Frameworks/AppKit.framework/AppKit", purego.RTLD_NOW|purego.RTLD_GLOBAL); err != nil {
+		return
+	}
+	if ws := objc.ID(objc.GetClass("NSWorkspace")); ws != 0 {
+		wc := ws.Send(objc.RegisterName("sharedWorkspace")).Send(objc.RegisterName("notificationCenter"))
+		wn := objc.ID(objc.GetClass("NSString")).Send(objc.RegisterName("stringWithUTF8String:"), "NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification")
+		wc.Send(objc.RegisterName("addObserver:selector:name:object:"), obs, objc.RegisterName("appearanceChanged:"), wn, objc.ID(0))
+	}
 }
