@@ -33,6 +33,9 @@ type tuiBackend struct {
 	wakec chan struct{}
 	out   []Event
 
+	pasting bool // inside a bracketed paste
+	paste   []rune
+
 	cb      string // the clipboard as last set here or reported by the terminal
 	btn     tcell.ButtonMask
 	lastCx  int // last pointer cell
@@ -206,7 +209,17 @@ func (b *tuiBackend) translate(ev tcell.Event) {
 		b.out = append(b.out, Event{Kind: eventResize})
 	case *tcell.EventClipboard:
 		b.cb = string(ev.Data())
+	case *tcell.EventPaste:
+		b.pasting = ev.Start()
+		if !b.pasting && len(b.paste) > 0 {
+			b.out = append(b.out, Event{Kind: EventText, Text: string(b.paste)})
+		}
+		b.paste = b.paste[:0]
 	case *tcell.EventKey:
+		if b.pasting {
+			b.pasteKey(ev)
+			return
+		}
 		b.key(ev)
 	case *tcell.EventMouse:
 		b.mouse(ev)
@@ -260,6 +273,19 @@ func runeKey(r rune) (sc int32, shift bool) {
 		}
 	}
 	return 0, false
+}
+
+// pasteKey collects one key of a bracketed paste; the whole paste is sent as
+// one EventText, so it never fires shortcuts or Enter.
+func (b *tuiBackend) pasteKey(ev *tcell.EventKey) {
+	switch ev.Key() {
+	case tcell.KeyRune:
+		b.paste = append(b.paste, ev.Rune())
+	case tcell.KeyEnter:
+		b.paste = append(b.paste, '\n')
+	case tcell.KeyTab:
+		b.paste = append(b.paste, '\t')
+	}
 }
 
 func (b *tuiBackend) key(ev *tcell.EventKey) {
