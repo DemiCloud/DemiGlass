@@ -2,10 +2,8 @@ package ui
 
 // modalEntry is a modal View and the focus to give back when it closes.
 type modalEntry struct {
-	view      View
-	focus     *Field
-	focusArea *TextArea
-	focusKey  any // the keyboard-focused tab stop
+	view  View
+	focus focusSave
 }
 
 // PushModal shows v over the window, full size, on a dimmed backdrop. Only
@@ -13,8 +11,8 @@ type modalEntry struct {
 // v has a Closed() method, it is called when the modal closes. Call it from
 // the loop (an event, a click or a Post func).
 func (a *App) PushModal(v View) {
-	a.modals = append(a.modals, modalEntry{v, a.focus, a.focusArea, a.focusKey})
-	a.focus, a.focusArea, a.popup, a.focusKey = nil, nil, nil, nil
+	a.modals = append(a.modals, modalEntry{v, a.saveFocus()})
+	a.popup = nil
 	a.dirty = true
 }
 
@@ -26,7 +24,8 @@ func (a *App) PopModal() {
 	}
 	m := a.modals[n-1]
 	a.modals = a.modals[:n-1]
-	a.focus, a.focusArea, a.popup, a.focusKey = m.focus, m.focusArea, nil, m.focusKey
+	a.restoreFocus(m.focus)
+	a.popup = nil
 	if c, ok := m.view.(interface{ Closed() }); ok {
 		c.Closed()
 	}

@@ -59,18 +59,15 @@ type App struct {
 	circle   *texture
 	small    map[int32]*texture // exact-size circles by radius
 
-	page             page
-	layer            int
-	hits             []hit
-	clips            []Rect
-	focus            *Field
-	focusArea        *TextArea
+	page  page
+	layer int
+	hits  []hit
+	clips []Rect
+	focusState
 	pre              preedit     // text an input method is composing
 	imeRect, imeSent Rect        // where the caret is this frame, and where the driver was told
 	imeOn, imeSet    bool        // a text widget has the caret this frame, and the driver was told
 	stops            []tabStop   // the controls Tab visits, in draw order
-	focusSeen        bool        // the focused Field or TextArea was drawn this frame
-	focusKey         any         // key of the keyboard-focused stop, nil none
 	stopN            map[any]int // how often each stop key was used this frame
 	areaUnderMouse   *TextArea
 	menuAt           func()

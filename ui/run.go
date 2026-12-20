@@ -800,7 +800,7 @@ func (a *App) render() {
 	a.dirty = false
 	a.cursor = CursorArrow
 	a.imeOn = false
-	a.focusSeen = false
+	a.beginFrame()
 	a.hits = a.hits[:0]
 	a.stops = a.stops[:0]
 	a.a11yBegin()
@@ -866,9 +866,6 @@ func (a *App) render() {
 	a.drawToasts()
 	a.drawTooltip()
 	a.a11yEnd()
-	if !a.focusSeen {
-		// The focused editor left the tree: drop the pointer, don't keep typing into it.
-		a.focus, a.focusArea = nil, nil
-	}
+	a.endFrame()
 	a.syncIME()
 }
