@@ -238,7 +238,20 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	s.log.ReadOnly = true
 	s.log.Text = fmt.Sprintf("ticks %d, dropped %q", s.ticks, s.last)
 	st.Put(func(x, y, w int32) int32 { c.Field(&s.name, x, y, w); return c.RowHeight() })
-	st.Put(func(x, y, w int32) int32 { c.Field(&s.log, x, y, w); return c.RowHeight() })
+	st.Put(func(x, y, w int32) int32 {
+		c.Field(&s.log, x, y, w)
+		// Files from the file manager, or the name dragged from the chip below.
+		c.DropTarget(ui.Rect{X: x, Y: y, W: w, H: c.RowHeight()}, ui.DropFiles|ui.DropText, "Drop here",
+			func(d ui.DragData) { s.last = strings.Join(d.Files, ", ") + d.Text })
+		return c.RowHeight()
+	})
+	st.Put(func(x, y, w int32) int32 {
+		bw := c.Button("Drag the name", x, y, ui.ButtonNormal, func() {})
+		c.DragSource(ui.Rect{X: x, Y: y, W: bw, H: c.RowHeight()}, func() (ui.DragData, bool) {
+			return ui.DragData{Text: s.name.Text}, s.name.Text != ""
+		})
+		return c.RowHeight()
+	})
 	st.Put(func(x, y, w int32) int32 {
 		gap := c.Cols(10, 1)
 		bw := c.Button("About", x, y, ui.ButtonAccent, func() { s.about() })
@@ -351,7 +364,7 @@ func (s *gallery) Event(e ui.Event) bool {
 		return true
 	}
 	if e.Kind == ui.EventDropFile {
-		s.last = e.Text
+		s.last = strings.Join(e.Files, ", ")
 		return true
 	}
 	return false

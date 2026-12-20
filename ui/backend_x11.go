@@ -96,9 +96,10 @@ type x11Backend struct {
 	clipText string
 	clipOwn  bool
 
-	dndSource xproto.Window
-	dndOK     bool
-	dndVer    uint32
+	dndSource  xproto.Window
+	dndOK      bool
+	dndX, dndY int32 // where the drag is over the window
+	dndVer     uint32
 }
 
 func (b *x11Backend) intern(ptrs map[string]*xproto.Atom) {
@@ -922,7 +923,16 @@ func (b *x11Backend) clientMessage(ev xproto.ClientMessageEvent) {
 			accept, act = 1, uint32(b.a.xdndActionCopy)
 		}
 		b.sendTo(xproto.Window(d[0]), b.a.xdndStatus, uint32(b.win), accept, 0, 0, act)
+		if b.dndOK { // d[2] is the pointer in root coordinates
+			if r, err := xproto.TranslateCoordinates(b.c, b.root, b.win, int16(d[2]>>16), int16(d[2])).Reply(); err == nil {
+				b.dndX, b.dndY = int32(r.DstX), int32(r.DstY)
+				b.out = append(b.out, Event{Kind: eventDragOver, X: b.dndX, Y: b.dndY})
+			}
+		}
 	case b.a.xdndLeave:
+		if b.dndOK {
+			b.out = append(b.out, Event{Kind: eventDragLeave})
+		}
 		b.dndOK = false
 	case b.a.xdndDrop:
 		src := xproto.Window(d[0])
@@ -943,6 +953,7 @@ func (b *x11Backend) dropData(ev xproto.SelectionNotifyEvent) {
 	ok := uint32(0)
 	if ev.Property != 0 {
 		data, _ := b.readProp(b.win, ev.Property)
+		var files []string
 		for _, l := range strings.Split(string(data), "\n") {
 			l = strings.TrimSpace(l)
 			rest, isFile := strings.CutPrefix(l, "file://")
@@ -953,9 +964,12 @@ func (b *x11Backend) dropData(ev xproto.SelectionNotifyEvent) {
 				rest = rest[i:]
 			}
 			if p, err := url.PathUnescape(rest); err == nil && p != "" {
-				b.out = append(b.out, Event{Kind: EventDropFile, Text: p})
+				files = append(files, p)
 				ok = 1
 			}
+		}
+		if len(files) > 0 {
+			b.out = append(b.out, Event{Kind: EventDropFile, X: b.dndX, Y: b.dndY, Files: files})
 		}
 	}
 	act := uint32(0)

@@ -169,7 +169,8 @@ type waylandBackend struct {
 	ddmVer                                 uint32
 	drag                                   *wlOffer // the offer of a drag over the window
 	dragSer                                uint32
-	dead                                   rune // the mark of a dead key waiting for the next key
+	dragX, dragY                           int32 // where the drag is over the window
+	dead                                   rune  // the mark of a dead key waiting for the next key
 
 	lw, lh       int32 // the window's logical size
 	scale        int32 // applied buffer scale
@@ -1336,12 +1337,12 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 	case 1: // enter: a drag; file lists are taken
 		serial := d.u32()
 		d.object()
-		d.fixed()
-		d.fixed()
+		x, y := d.fixed(), d.fixed()
 		b.endDrag()
 		if o := b.offers[d.object()]; o != nil {
 			b.drag, b.dragSer = o, serial
 			if o.has(wlURIList) {
+				b.dragAt(x, y)
 				b.conn.send(o.id, wlOfferAccept, serial, wlURIList)
 				if b.ddmVer >= 3 {
 					b.conn.send(o.id, wlOfferSetActions, uint32(1), uint32(1)) // copy
@@ -1349,7 +1350,16 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 			}
 		}
 	case 2: // leave
+		if b.drag != nil {
+			b.out = append(b.out, Event{Kind: eventDragLeave})
+		}
 		b.endDrag()
+	case 3: // motion
+		d.u32()
+		x, y := d.fixed(), d.fixed()
+		if b.drag != nil && b.drag.has(wlURIList) {
+			b.dragAt(x, y)
+		}
 	case 4: // drop
 		o := b.drag
 		b.drag = nil
@@ -1357,8 +1367,8 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 			return
 		}
 		if o.has(wlURIList) {
-			for _, p := range parseURIList(b.readOffer(o, wlURIList)) {
-				b.out = append(b.out, Event{Kind: EventDropFile, Text: p})
+			if files := parseURIList(b.readOffer(o, wlURIList)); len(files) > 0 {
+				b.out = append(b.out, Event{Kind: EventDropFile, X: b.dragX, Y: b.dragY, Files: files})
 			}
 			if b.ddmVer >= 3 {
 				b.conn.send(o.id, wlOfferFinish)
@@ -1372,6 +1382,13 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 		}
 		b.sel = b.offers[id]
 	}
+}
+
+// dragAt notes where the drag is over the window and tells the app.
+func (b *waylandBackend) dragAt(x, y wlFixed) {
+	s := float64(b.scale120()) / 120
+	b.dragX, b.dragY = int32(math.Round(x.float()*s)), int32(math.Round(y.float()*s))
+	b.out = append(b.out, Event{Kind: eventDragOver, X: b.dragX, Y: b.dragY})
 }
 
 // endDrag releases the offer of a drag that left the window.

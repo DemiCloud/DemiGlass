@@ -89,6 +89,7 @@ var (
 	pGlobalFree      = kernel32.NewProc("GlobalFree")
 	pDragQueryFile   = shell32.NewProc("DragQueryFileW")
 	pDragFinish      = shell32.NewProc("DragFinish")
+	pDragQueryPoint  = shell32.NewProc("DragQueryPoint")
 	pDwmSetWinAttr   = dwmapi.NewProc("DwmSetWindowAttribute")
 	pDwmExtendFrame  = dwmapi.NewProc("DwmExtendFrameIntoClientArea")
 )
@@ -902,14 +903,20 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 		b.push(Event{Kind: EventPreedit})
 		return 0
 	case wmDropFiles:
+		var pt struct{ x, y int32 }
+		call(pDragQueryPoint, wp, uintptr(unsafe.Pointer(&pt)))
 		n := call(pDragQueryFile, wp, 0xFFFFFFFF, 0, 0)
+		var files []string
 		for i := uintptr(0); i < n; i++ {
 			l := call(pDragQueryFile, wp, i, 0, 0)
 			u := make([]uint16, l+1)
 			call(pDragQueryFile, wp, i, uintptr(unsafe.Pointer(&u[0])), l+1)
-			b.push(Event{Kind: EventDropFile, Text: windows.UTF16ToString(u)})
+			files = append(files, windows.UTF16ToString(u))
 		}
 		call(pDragFinish, wp)
+		if len(files) > 0 {
+			b.push(Event{Kind: EventDropFile, X: pt.x, Y: pt.y, Files: files})
+		}
 		return 0
 	}
 	return def(hwnd, m, wp, lp)

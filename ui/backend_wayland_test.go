@@ -532,7 +532,7 @@ func TestWaylandDrop(t *testing.T) {
 	var drops []string
 	b.wait(100*time.Millisecond, func(e Event) {
 		if e.Kind == EventDropFile {
-			drops = append(drops, e.Text)
+			drops = append(drops, e.Files...)
 		}
 	})
 	if want := []string{"/tmp/a b.txt", "/tmp/\u00e9"}; !slices.Equal(drops, want) {

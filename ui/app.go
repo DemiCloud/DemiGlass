@@ -40,6 +40,7 @@ type App struct {
 	focusState
 	ime inputMethod
 	pointerState
+	drag dragState
 
 	selectState
 

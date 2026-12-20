@@ -66,10 +66,11 @@ type Event struct {
 	Clicks      uint8
 	Key         int32 // USB HID scancode, EventKey only
 	Ctrl, Shift bool
-	Alt, Repeat bool   // EventKey, EventKeyUp
-	Text        string // EventText; the file's path for EventDropFile
-	Wheel       int32  // EventWheel
-	Cursor      int32  // EventPreedit: the IME cursor's byte offset in Text
+	Alt, Repeat bool     // EventKey, EventKeyUp
+	Text        string   // EventText
+	Files       []string // EventDropFile: the paths dropped; X, Y is where
+	Wheel       int32    // EventWheel
+	Cursor      int32    // EventPreedit: the IME cursor's byte offset in Text
 }
 
 // EventKind is what an Event is.
@@ -83,7 +84,7 @@ const (
 	EventMouseUp
 	EventMouseMove
 	EventKeyUp
-	EventDropFile // a file dropped on the window: Text is its path
+	EventDropFile // files dropped on the window, none of its drop targets took: Files, at X, Y
 	EventPreedit  // an input method is composing Text, its cursor at byte offset Cursor; empty Text ends it
 )
 
@@ -603,7 +604,11 @@ func (a *App) event(e Event) {
 			typed(t, s)
 		}
 	case EventDropFile:
-		a.give(Event{Kind: EventDropFile, Text: e.Text})
+		a.dropFiles(e.X, e.Y, e.Files)
+	case eventDragOver:
+		a.dragOver(e.X, e.Y)
+	case eventDragLeave:
+		a.drag.cancel()
 	case EventKeyUp:
 		switch e.Key {
 		case 224, 228:
@@ -648,6 +653,12 @@ func (a *App) event(e Event) {
 		}
 		a.give(Event{Kind: EventMouseMove, X: a.mx, Y: a.my})
 	case EventMouseUp:
+		a.drag.x, a.drag.y = a.mx, a.my
+		if a.drag.release(a.top()) {
+			a.tsel.drag = false
+			a.dragFld, a.dragArea, a.dragBar = nil, nil, nil
+			break
+		}
 		a.tsel.drag = false
 		a.dragFld, a.dragArea, a.dragBar = nil, nil, nil
 		a.give(Event{Kind: EventMouseUp, X: a.mx, Y: a.my, Button: e.Button})
@@ -695,6 +706,7 @@ func (a *App) render() {
 	a.ime.begin()
 	a.beginFrame()
 	a.beginPointer()
+	a.drag.beginDrag()
 	a.a11yBegin()
 	a.beginSelect()
 	a.layer = layerPage
@@ -752,6 +764,7 @@ func (a *App) render() {
 
 	a.drawPopup()
 	a.drawToasts()
+	a.drawDrag()
 	a.drawTooltip()
 	a.a11yEnd()
 	a.endFrame()

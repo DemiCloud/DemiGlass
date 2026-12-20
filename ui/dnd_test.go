@@ -1,0 +1,109 @@
+package ui
+
+import "testing"
+
+func dragFixture() (*dragState, *[]DragData) {
+	var got []DragData
+	d := &dragState{}
+	d.addSource(dragSrc{r: Rect{0, 0, 50, 50}, fn: func() (DragData, bool) {
+		return DragData{Text: "hello"}, true
+	}})
+	d.addTarget(dropTgt{r: Rect{100, 0, 50, 50}, kinds: DropText, drop: func(x DragData) { got = append(got, x) }})
+	d.addTarget(dropTgt{r: Rect{200, 0, 50, 50}, kinds: DropFiles, drop: func(x DragData) { got = append(got, x) }})
+	return d, &got
+}
+
+func TestDragSlop(t *testing.T) {
+	d, _ := dragFixture()
+	d.pressAt(10, 10, 0)
+	if d.moveTo(12, 12) {
+		t.Fatal("drag started inside the slop")
+	}
+	if !d.moveTo(30, 10) {
+		t.Fatal("drag did not start past the slop")
+	}
+}
+
+func TestDragDrop(t *testing.T) {
+	d, got := dragFixture()
+	d.pressAt(10, 10, 0)
+	d.moveTo(120, 10)
+	if !d.over(Rect{100, 0, 50, 50}, 0) || d.over(Rect{200, 0, 50, 50}, 0) {
+		t.Fatal("wrong target under pointer")
+	}
+	if all, on := d.zones(0); len(all) != 1 || on == nil {
+		t.Fatalf("zones = %d, on = %v", len(all), on)
+	}
+	if !d.release(0) || len(*got) != 1 || (*got)[0].Text != "hello" {
+		t.Fatalf("drop = %v", *got)
+	}
+	if d.active || d.release(0) {
+		t.Fatal("drag still active")
+	}
+}
+
+func TestDragWrongKindAndCancel(t *testing.T) {
+	d, got := dragFixture()
+	d.pressAt(10, 10, 0)
+	d.moveTo(220, 10) // a files target; the drag carries text
+	if d.target(0) != nil {
+		t.Fatal("target took the wrong kind")
+	}
+	d.release(0)
+	d.pressAt(10, 10, 0)
+	d.moveTo(120, 10)
+	d.cancel()
+	if d.release(0) || len(*got) != 0 {
+		t.Fatal("cancelled drag dropped")
+	}
+}
+
+func TestDragAccept(t *testing.T) {
+	d := &dragState{}
+	d.addSource(dragSrc{r: Rect{0, 0, 10, 10}, fn: func() (DragData, bool) { return DragData{Value: 3}, true }})
+	n := 0
+	d.addTarget(dropTgt{r: Rect{50, 0, 10, 10}, kinds: DropValue, accept: func(x DragData) bool { return x.Value == 4 }, drop: func(DragData) { n++ }})
+	d.pressAt(1, 1, 0)
+	d.moveTo(55, 5)
+	d.release(0)
+	if n != 0 {
+		t.Fatal("accept ignored")
+	}
+}
+
+func TestDragLayers(t *testing.T) {
+	d := &dragState{}
+	d.addSource(dragSrc{r: Rect{0, 0, 10, 10}, layer: 0, fn: func() (DragData, bool) { return DragData{Text: "x"}, true }})
+	d.pressAt(1, 1, 1) // a dialog is open: the page source is covered
+	if d.press != nil {
+		t.Fatal("covered source took the press")
+	}
+}
+
+func TestDropExternal(t *testing.T) {
+	d, got := dragFixture()
+	d.enterExternal(220, 10, DropFiles)
+	if d.target(0) == nil || d.ghost() != "" {
+		t.Fatal("external hover")
+	}
+	if !d.dropExternal(220, 10, []string{"/a/b.txt"}, 0) || len(*got) != 1 {
+		t.Fatal("files not taken")
+	}
+	if d.dropExternal(120, 10, []string{"/a/b.txt"}, 0) {
+		t.Fatal("text target took files")
+	}
+	if d.active {
+		t.Fatal("drag left active")
+	}
+}
+
+func TestDragGhost(t *testing.T) {
+	d := &dragState{active: true, data: DragData{Files: []string{`C:\x\a.txt`, "b"}}}
+	if g := d.ghost(); g != "a.txt +1" {
+		t.Fatalf("ghost = %q", g)
+	}
+	d.data = DragData{Value: 1, Label: "Row"}
+	if d.ghost() != "Row" {
+		t.Fatal("label")
+	}
+}
