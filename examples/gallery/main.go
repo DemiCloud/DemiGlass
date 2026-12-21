@@ -244,8 +244,8 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	fw := min(c.Cols(300, 38), body.W-2*c.Cols(16, 2)) // narrower when the window is
 	// The whole page takes files, shown as a panel over it; the field below
 	// still takes text and files itself.
-	c.DropTarget(body, ui.DropFiles, "Drop files here",
-		func(d ui.DragData) { s.last = strings.Join(d.Files, ", ") })
+	c.DropZone(ui.DropZone{Rect: body, Kinds: ui.DropFiles, Hint: "Drop files here",
+		Drop: func(d ui.DragData) { s.last = strings.Join(d.Files, ", ") }})
 	in := ui.Rect{X: body.X + c.Cols(16, 2), Y: body.Y + c.Rows(16, 1), W: fw, H: body.H}
 	st := ui.NewStack(in, c.Rows(8, 1)) // heights follow the text size, so nothing is placed by a fixed offset
 	s.name.Placeholder = "Your name"
@@ -255,8 +255,8 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	st.Put(func(x, y, w int32) int32 {
 		c.Field(&s.log, x, y, w)
 		// Files from the file manager, or the name dragged from the chip below.
-		c.DropTarget(ui.Rect{X: x, Y: y, W: w, H: c.RowHeight()}, ui.DropFiles|ui.DropText, "Drop here",
-			func(d ui.DragData) { s.last = strings.Join(d.Files, ", ") + d.Text })
+		c.DropZone(ui.DropZone{Rect: ui.Rect{X: x, Y: y, W: w, H: c.RowHeight()}, Kinds: ui.DropFiles | ui.DropText, Hint: "Drop here",
+			Drop: func(d ui.DragData) { s.last = strings.Join(d.Files, ", ") + d.Text }})
 		return c.RowHeight()
 	})
 	st.Put(func(x, y, w int32) int32 {

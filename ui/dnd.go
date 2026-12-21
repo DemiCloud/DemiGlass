@@ -2,7 +2,7 @@ package ui
 
 // Drag and drop. A drag starts inside the window (a DragSource the pointer
 // pulls away from) or outside it (files from the file manager); either ends on
-// a DropTarget. dragState decides who is dragged and who is dropped on; the
+// a DropZone. dragState decides who is dragged and who is dropped on; the
 // app feeds it pointer positions and draws the feedback.
 
 // DropKind says what a drag carries, and what a target takes.
@@ -52,6 +52,7 @@ type dropTgt struct {
 	layer  int
 	kinds  DropKind
 	hint   string
+	style  DropStyle
 	accept func(DragData) bool
 	drop   func(DragData)
 }

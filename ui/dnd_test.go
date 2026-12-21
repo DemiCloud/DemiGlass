@@ -136,4 +136,35 @@ func TestDropPanelOnlyForLargeZones(t *testing.T) {
 	if s.a.dropPanel(small, RGBA{}, RGBA{}, true) {
 		t.Fatal("a one-row zone should stay a plain highlight")
 	}
+	big.style = DropHighlight
+	if s.a.dropPanel(big, RGBA{}, RGBA{}, true) {
+		t.Fatal("DropHighlight must not draw a panel")
+	}
+}
+
+type zoneView struct {
+	got   *[]string
+	inner Rect
+}
+
+func (v zoneView) Draw(c *Canvas, r Rect) {
+	c.DropWindow(DropZone{Kinds: DropFiles, Hint: "Drop ISOs",
+		Drop: func(d DragData) { *v.got = append(*v.got, d.Files...) }})
+	c.DropZone(DropZone{Rect: v.inner, Kinds: DropText, Style: DropHighlight, Drop: func(DragData) {}})
+}
+func (v zoneView) Event(Event) bool { return false }
+
+func TestDropWindowTakesFilesAnywhere(t *testing.T) {
+	var got []string
+	s := NewSim(Config{Root: zoneView{&got, Rect{10, 10, 100, 24}}}, 400, 300)
+	s.Frame()
+	s.a.dragOver(350, 250, DropFiles)
+	s.Frame()
+	if zones, on := s.a.drag.zones(s.a.top()); len(zones) != 1 || on == nil || on.r.W != s.a.win.w {
+		t.Fatalf("zones %d, on %v", len(zones), on)
+	}
+	s.a.dropData(350, 250, DragData{Files: []string{"a.iso"}})
+	if len(got) != 1 || got[0] != "a.iso" {
+		t.Fatalf("got %v", got)
+	}
 }

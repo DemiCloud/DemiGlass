@@ -9,7 +9,7 @@ func (a *App) dropPanel(z dropTgt, fill, accent RGBA, on bool) bool {
 	lh := a.lineHeight(13, true)
 	icon := min(r.W, r.H) / 3
 	icon = min(icon, 4*lh)
-	if r.H < icon+3*lh+2*lh || r.W < 2*icon || icon < lh {
+	if z.style == DropHighlight || r.H < icon+3*lh+2*lh || r.W < 2*icon || icon < lh {
 		return false
 	}
 	m := a.metrics()

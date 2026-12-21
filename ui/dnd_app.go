@@ -7,20 +7,54 @@ func (c *Canvas) DragSource(r Rect, fn func() (DragData, bool)) {
 	c.a.drag.addSource(dragSrc{r, c.a.layer, fn})
 }
 
-// DropTarget makes r a place a drag can end. kinds says what it takes; while
-// a drag it takes is in progress the toolkit marks r with an overlay showing
-// hint (empty: none), brighter under the pointer, and calls drop on release
-// over it. Files dragged in from another application arrive here too, with
-// the position they were dropped at deciding the target.
-func (c *Canvas) DropTarget(r Rect, kinds DropKind, hint string, drop func(DragData)) {
-	c.a.drag.addTarget(dropTgt{r: r, layer: c.a.layer, kinds: kinds, hint: hint, drop: drop})
+// DropStyle is how a DropZone looks while a drag it takes is in progress.
+type DropStyle int
+
+const (
+	// DropAuto draws a panel when the zone is big enough to hold the icon and
+	// a plain highlight otherwise.
+	DropAuto DropStyle = iota
+	// DropHighlight always draws the plain highlight with the hint centred.
+	DropHighlight
+	// DropPanel draws a panel (wash, dashed border, download icon, hint),
+	// falling back to the highlight only if the zone is too small for it.
+	DropPanel
+)
+
+// DropZone is a place a drag can end. While a drag it takes is in progress
+// the toolkit marks the zone with an overlay, brighter under the pointer, and
+// calls Drop on release over it. Files dragged in from another application
+// arrive here too, the position they were dropped at deciding the zone.
+type DropZone struct {
+	Rect  Rect     // where it takes drops (ignored by DropWindow)
+	Kinds DropKind // what it takes: DropFiles, DropText or both
+	Hint  string   // shown in the overlay; empty for none
+	Style DropStyle
+	// Accept, if set, approves a drag from this window by its Value before the
+	// zone takes it: a list that takes only its own rows, say. It is not asked
+	// about drags from other applications.
+	Accept func(DragData) bool
+	Drop   func(DragData)
 }
 
-// DropTargetIf is DropTarget for a drag from this window that accept must
-// approve first, by looking at its Value: a list that takes only its own
-// rows, say. accept is not asked about drags from other applications.
-func (c *Canvas) DropTargetIf(r Rect, kinds DropKind, hint string, accept func(DragData) bool, drop func(DragData)) {
-	c.a.drag.addTarget(dropTgt{r: r, layer: c.a.layer, kinds: kinds, hint: hint, accept: accept, drop: drop})
+// DropZone registers z for this frame; call it each frame, like DragSource.
+// Of zones that overlap, the one registered last is on top and decides, so
+// register a page-wide zone first and the smaller ones inside it after.
+func (c *Canvas) DropZone(z DropZone) {
+	c.a.drag.addTarget(dropTgt{r: z.Rect, layer: c.a.layer, kinds: z.Kinds, hint: z.Hint,
+		style: z.Style, accept: z.Accept, drop: z.Drop})
+}
+
+// DropWindow registers z over the whole window, for an application that takes
+// files anywhere, such as a build tool that starts a job for each file
+// dropped. Its Style defaults to DropPanel, covering the window. Zones
+// registered after it, and dialogs above it, still take their own drops.
+func (c *Canvas) DropWindow(z DropZone) {
+	z.Rect = Rect{0, 0, c.a.win.w, c.a.win.h}
+	if z.Style == DropAuto {
+		z.Style = DropPanel
+	}
+	c.DropZone(z)
 }
 
 // DropOver reports whether a drag the target at r takes is over it now, for a
