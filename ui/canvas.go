@@ -131,6 +131,8 @@ func (c *Canvas) Focused(t Focusable) bool {
 	switch v := t.(type) {
 	case *TextArea:
 		return c.a.focusArea == v
+	case *CodeBlock:
+		return c.a.focusArea == &v.TextArea
 	case *Field:
 		return c.a.focus == v
 	}

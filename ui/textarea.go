@@ -46,8 +46,9 @@ type TextArea struct {
 	gx, gy, glh, gcw, gtx int32
 
 	bar    barDrag
-	by, bh int32 // where the scrollbar was last drawn
-	seen   pos   // the caret when the view last followed it
+	by, bh int32       // where the scrollbar was last drawn
+	seen   pos         // the caret when the view last followed it
+	hl     [][]synSpan // syntax colours per line, when the text has any
 }
 
 // NewTextArea returns a multi-line editor holding s.
@@ -365,7 +366,11 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 			r = append(r[:ccol:ccol], append(pr, r[ccol:]...)...)
 		}
 		if t.left < len(r) {
-			a.monoText(string(r[t.left:]), tx, ly, tcol)
+			if pn == 0 && len(t.hl) == len(t.lines) {
+				a.drawSpans(r, t.hl[i], t.left, tx, ly, cw, tcol)
+			} else {
+				a.monoText(string(r[t.left:]), tx, ly, tcol)
+			}
 		}
 		if focused && i == t.row && !t.ReadOnly {
 			ci, ch := ccol, lh-a.deco(2)

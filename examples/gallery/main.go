@@ -29,7 +29,7 @@ type gallery struct {
 	menu   ui.MenuBar
 	name   ui.Field
 	log    ui.Field
-	doc    *ui.TextArea // a text file dropped on the form page
+	doc    *ui.CodeBlock // a text file dropped on the form page
 	ticks  int
 	last   string
 	grid   bool
@@ -297,9 +297,9 @@ func (s *gallery) drawDoc(c *ui.Canvas, r ui.Rect) {
 		return // too narrow to be useful
 	}
 	if s.doc == nil {
-		s.doc = ui.NewTextArea("Drop a text file here (txt, md, toml, json, yaml, ini, csv, xml, go...).")
+		s.doc = ui.NewCodeBlock("// Drop a text file here: txt, md, toml, json, yaml, ini, csv, xml or go.\n// It opens in this code block, coloured by its type.\npackage main\n\nfunc main() {\n\tprintln(\"hello\", 42)\n}\n", "go")
 	}
-	c.TextArea(s.doc, r, c.Focused(s.doc))
+	c.CodeBlock(s.doc, r)
 	c.DropZone(ui.DropZone{Rect: r, Kinds: ui.DropFiles, Hint: "Drop a text file", Reject: "Only text files",
 		Accept: func(d ui.DragData) bool {
 			for _, f := range d.Files {
@@ -315,6 +315,7 @@ func (s *gallery) drawDoc(c *ui.Canvas, r ui.Rect) {
 				c.Say("cannot read "+filepath.Base(d.Files[0]), true)
 				return
 			}
+			s.doc.SetLang(ui.LangForFile(d.Files[0]))
 			s.doc.Set(string(b))
 			s.last = d.Files[0]
 		}})
