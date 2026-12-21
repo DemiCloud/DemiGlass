@@ -19,8 +19,9 @@ type TreeNode struct {
 type Tree struct {
 	Roots      []*TreeNode
 	Selected   *TreeNode
-	OnChange   func(n *TreeNode) // the user (or Select) chose n
-	OnActivate func(n *TreeNode) // double click, or Enter on the chosen node
+	OnChange   func(n *TreeNode)            // the user (or Select) chose n
+	OnActivate func(n *TreeNode)            // double click, or Enter on the chosen node
+	OnMenu     func(n *TreeNode) []MenuItem // right click: n is chosen first (nil for empty space); the items to show
 
 	app     *App
 	rect    Rect
@@ -233,6 +234,19 @@ func (t *Tree) Event(e Event) bool {
 		}
 		in := t.inRect(e.X, e.Y)
 		t.focused = in
+		if in && e.Button == 3 {
+			var n *TreeNode // nil for empty space
+			if i := t.top + int((e.Y-t.inner().Y)/t.rowH); e.Y >= t.inner().Y && i < len(t.rows) {
+				n = t.rows[i].n
+				t.Select(n)
+			}
+			if t.OnMenu != nil {
+				if items := t.OnMenu(n); len(items) > 0 {
+					a.openItems(e.X, e.Y, items, nil)
+				}
+			}
+			return true
+		}
 		if !in || e.Button != 1 {
 			return false
 		}

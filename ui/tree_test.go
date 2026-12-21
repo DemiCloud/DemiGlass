@@ -185,3 +185,24 @@ func TestTreeEmpty(t *testing.T) {
 		t.Fatalf("%q", shown(tr))
 	}
 }
+
+func TestTreeContextMenu(t *testing.T) {
+	s, tr, m, _, _ := newTreeSim()
+	var asked []string
+	tr.OnMenu = func(n *TreeNode) []MenuItem {
+		if n == nil {
+			asked = append(asked, "")
+			return nil
+		}
+		asked = append(asked, n.Text)
+		return []MenuItem{{Label: "Rename " + n.Text}}
+	}
+	_, y, _ := s.centre("C")
+	s.send(Event{Kind: EventMouseDown, X: 30, Y: y, Button: 3, Clicks: 1})
+	if len(asked) != 1 || asked[0] != "C" || tr.Selected != m["C"] {
+		t.Fatalf("asked %v selected %v", asked, tr.Selected)
+	}
+	if !s.Has("Rename C") {
+		t.Fatal("menu not shown")
+	}
+}
