@@ -206,3 +206,30 @@ func TestTreeContextMenu(t *testing.T) {
 		t.Fatal("menu not shown")
 	}
 }
+
+func TestTreeLazyExpand(t *testing.T) {
+	s, tr, m, _, _ := newTreeSim()
+	lazy := &TreeNode{Text: "L", Lazy: true}
+	tr.Roots = append(tr.Roots, lazy)
+	var asked []string
+	tr.OnExpand = func(n *TreeNode) {
+		asked = append(asked, n.Text)
+		n.Children = []*TreeNode{{Text: "L1"}}
+	}
+	s.Frame()
+	if shown(tr) != "A B C L " {
+		t.Fatalf("closed: %q", shown(tr))
+	}
+	s.Key(scTab)
+	tr.Select(lazy)
+	s.Key(scRight)
+	if len(asked) != 1 || asked[0] != "L" || !lazy.Open || lazy.Lazy || shown(tr) != "A B C L L1 " {
+		t.Fatalf("asked %v open %v lazy %v shown %q", asked, lazy.Open, lazy.Lazy, shown(tr))
+	}
+	s.Key(scLeft)
+	s.Key(scRight)
+	if len(asked) != 1 {
+		t.Fatalf("asked again: %v", asked)
+	}
+	_ = m
+}

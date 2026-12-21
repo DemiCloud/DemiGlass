@@ -5,6 +5,7 @@ type TreeNode struct {
 	Text     string
 	Children []*TreeNode
 	Open     bool // Children are shown
+	Lazy     bool // Children are not loaded yet: the node shows an arrow, and Tree.OnExpand is asked when it first opens
 }
 
 // Tree is a scrolling outline of nodes that open and close. Selected is nil
@@ -21,6 +22,7 @@ type Tree struct {
 	Selected   *TreeNode
 	OnChange   func(n *TreeNode)            // the user (or Select) chose n
 	OnActivate func(n *TreeNode)            // double click, or Enter on the chosen node
+	OnExpand   func(n *TreeNode)            // n is about to open with Lazy set: add its Children now, or later (App.Post) while it stays open; Lazy is cleared first, set it again to load afresh
 	OnMenu     func(n *TreeNode) []MenuItem // right click: n is chosen first (nil for empty space); the items to show
 
 	app     *App
@@ -33,6 +35,9 @@ type Tree struct {
 	bar     barDrag
 	ta      typeahead
 }
+
+// expandable is whether n shows an arrow: it has children, or will load them.
+func (n *TreeNode) expandable() bool { return len(n.Children) > 0 || n.Lazy }
 
 // treeRow is a node that is shown.
 type treeRow struct {
@@ -96,10 +101,16 @@ func (t *Tree) Select(n *TreeNode) {
 // Toggle opens n if it is closed and closes it if it is open. Closing a node
 // that holds the choice moves the choice to it.
 func (t *Tree) Toggle(n *TreeNode) {
-	if n == nil || len(n.Children) == 0 {
+	if n == nil || !n.expandable() {
 		return
 	}
 	n.Open = !n.Open
+	if n.Open && n.Lazy {
+		n.Lazy = false
+		if t.OnExpand != nil {
+			t.OnExpand(n)
+		}
+	}
 	t.rebuild()
 	if !n.Open && t.Selected != nil && t.index(t.Selected) < 0 && t.within(n, t.Selected) {
 		t.Select(n)
@@ -196,7 +207,7 @@ func (t *Tree) Draw(c *Canvas, r Rect) {
 		x := in.X + pad + int32(row.depth)*indent
 		n := row.n
 		a.note(Node{Role: RoleListItem, Name: n.Text, R: rr, Focused: t.kbOn && n == t.Selected, Selected: n == t.Selected, Invoke: func() { t.Select(n) }})
-		if len(row.n.Children) > 0 {
+		if row.n.expandable() {
 			kind := glyphDiscloseShut
 			if row.n.Open {
 				kind = glyphDiscloseOpen
@@ -263,7 +274,7 @@ func (t *Tree) Event(e Event) bool {
 		pad, indent, gw := t.geom()
 		glyph := t.inner().X + pad + int32(row.depth)*indent
 		switch {
-		case e.X >= glyph && e.X < glyph+gw && len(row.n.Children) > 0:
+		case e.X >= glyph && e.X < glyph+gw && row.n.expandable():
 			t.Toggle(row.n)
 		case e.Clicks >= 2:
 			t.Toggle(row.n)
@@ -320,12 +331,12 @@ func (t *Tree) Event(e Event) bool {
 		case scEnd:
 			t.Select(t.rows[n-1].n)
 		case scRight:
-			if cur < 0 || len(t.Selected.Children) == 0 {
+			if cur < 0 || !t.Selected.expandable() {
 				return false
 			}
 			if !t.Selected.Open {
 				t.Toggle(t.Selected)
-			} else {
+			} else if len(t.Selected.Children) > 0 {
 				t.Select(t.Selected.Children[0])
 			}
 		case scLeft:
