@@ -53,6 +53,9 @@ func (a *App) drawDrag() {
 		if isOn {
 			fill = strong
 		}
+		if a.dropPanel(z, fill, accent, isOn) {
+			continue
+		}
 		a.round(r.X, r.Y, r.W, r.H, rad, fill)
 		a.outline(r.X, r.Y, r.W, r.H, rad, max(a.ux(m.DropBorder), 1), accent, RGBA{})
 		if z.hint != "" {

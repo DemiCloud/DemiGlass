@@ -242,6 +242,10 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 		return
 	}
 	fw := min(c.Cols(300, 38), body.W-2*c.Cols(16, 2)) // narrower when the window is
+	// The whole page takes files, shown as a panel over it; the field below
+	// still takes text and files itself.
+	c.DropTarget(body, ui.DropFiles, "Drop files here",
+		func(d ui.DragData) { s.last = strings.Join(d.Files, ", ") })
 	in := ui.Rect{X: body.X + c.Cols(16, 2), Y: body.Y + c.Rows(16, 1), W: fw, H: body.H}
 	st := ui.NewStack(in, c.Rows(8, 1)) // heights follow the text size, so nothing is placed by a fixed offset
 	s.name.Placeholder = "Your name"

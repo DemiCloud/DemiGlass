@@ -124,3 +124,16 @@ func TestDragGhost(t *testing.T) {
 		t.Fatal("label")
 	}
 }
+
+func TestDropPanelOnlyForLargeZones(t *testing.T) {
+	s := NewSim(Config{Root: vlView{&VirtualList{Len: func() int { return 0 }}}}, 400, 300)
+	s.Frame()
+	big := dropTgt{r: Rect{0, 0, 380, 280}, hint: "Drop files"}
+	small := dropTgt{r: Rect{0, 0, 120, 24}, hint: "Drop"}
+	if !s.a.dropPanel(big, RGBA{}, RGBA{}, true) {
+		t.Fatal("a large zone should draw as a panel")
+	}
+	if s.a.dropPanel(small, RGBA{}, RGBA{}, true) {
+		t.Fatal("a one-row zone should stay a plain highlight")
+	}
+}

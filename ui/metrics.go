@@ -42,6 +42,7 @@ type Metrics struct {
 	ProgressLH float64 // progress bar with a label
 	SwitchW    float64 // switch track
 	DropBorder float64 // outline of a highlighted drop zone
+	DropDash   float64 // dash length of a large drop zone's border
 	DropGap    float64 // room under a control Canvas.OpenPopup adds to the list's top
 	ButtonMinW float64 // narrowest button, so "OK" is still easy to hit
 	FieldMinW  float64 // narrowest text field, room for a few characters
@@ -56,7 +57,7 @@ type Metrics struct {
 func PixelMetrics() Metrics {
 	return Metrics{
 		ControlH: 32, RowH: 24, HeaderH: 26, ToolbarH: 44, StatusH: 28, MenuBarH: 28,
-		Pad: 8, Gap: 6, PadSmall: 4, DropBorder: 2, ScrollW: 4, ScrollHit: 12, ScrollInset: 6,
+		Pad: 8, Gap: 6, PadSmall: 4, DropBorder: 2, DropDash: 6, ScrollW: 4, ScrollHit: 12, ScrollInset: 6,
 		ThumbMin: 24, CheckSize: 20, TabH: 30, TabPad: 14, ArrowW: 12,
 		ItemH: 30, SepH: 9, PopupPad: 4, MenuIndent: 28, MenuTail: 14, PopupW: 200, MenuExtra: 72,
 		BarPad: 6, LabelPad: 10, ThumbW: 16, ProgressH: 8, ProgressLH: 20, SwitchW: 36, DropGap: 4,
@@ -80,7 +81,7 @@ func CellMetrics() Metrics {
 	return Metrics{
 		Cells:    true,
 		ControlH: 1, RowH: 1, HeaderH: 1, ToolbarH: 1, StatusH: 1, MenuBarH: 1,
-		Pad: 1, Gap: 1, PadSmall: 0, DropBorder: 1, ScrollW: 1, ScrollHit: 1, ScrollInset: 1,
+		Pad: 1, Gap: 1, PadSmall: 0, DropBorder: 1, DropDash: 1, ScrollW: 1, ScrollHit: 1, ScrollInset: 1,
 		ThumbMin: 1, CheckSize: 3, TabH: 1, TabPad: 1, ArrowW: 1,
 		ItemH: 1, SepH: 1, PopupPad: 0, MenuIndent: 3, MenuTail: 1, PopupW: 20, MenuExtra: 8,
 		BarPad: 0, LabelPad: 1, ThumbW: 1, ProgressH: 1, ProgressLH: 1, SwitchW: 4, DropGap: 0,
@@ -130,6 +131,7 @@ func (a *App) baseMetrics() Metrics {
 	fill(&m.Gap, def.Gap)
 	fill(&m.PadSmall, def.PadSmall)
 	fill(&m.DropBorder, def.DropBorder)
+	fill(&m.DropDash, def.DropDash)
 	fill(&m.ScrollW, def.ScrollW)
 	fill(&m.ScrollHit, def.ScrollHit)
 	fill(&m.ScrollInset, def.ScrollInset)
