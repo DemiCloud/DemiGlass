@@ -40,6 +40,7 @@ type gallery struct {
 	slider ui.Slider
 	prog   ui.Progress
 	list   ui.List
+	vlist  ui.VirtualList
 	split  ui.Splitter
 	tree   ui.Tree
 	spin   ui.Spin
@@ -162,15 +163,24 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 		for i := 1; i <= 40; i++ {
 			s.list.Items = append(s.list.Items, fmt.Sprintf("Item %d", i))
 		}
+		s.vlist = ui.VirtualList{
+			Selected: -1,
+			Len:      func() int { return 100000 },
+			RowH:     func(i int) int32 { return 28 + int32(i%3)*10 },
+			Row: func(c *ui.Canvas, i int, r ui.Rect) {
+				c.Text(fmt.Sprintf("Row %d of 100000", i+1), r.X+6, r.Y+4, 13, i%3 == 0, c.Theme().Text)
+			},
+		}
 	}
 	rw, _ := s.radio.Measure(c)
-	cols := ui.Across(inset(c, r), c.Cols(24, 3), ui.Content(ui.Span{Min: rw.Min, Pref: max(rw.Pref, c.Cols(260, 32))}), ui.Flex(1))
+	cols := ui.Across(inset(c, r), c.Cols(24, 3), ui.Content(ui.Span{Min: rw.Min, Pref: max(rw.Pref, c.Cols(260, 32))}), ui.Flex(1), ui.Flex(1))
 	st := ui.NewStack(cols[0], c.Rows(16, 1))
 	st.Put(func(x, y, w int32) int32 { return s.radio.Draw(c, x, y, w) })
 	st.Put(func(x, y, w int32) int32 { return s.slider.Draw(c, x, y, w) })
 	s.prog.Value, s.prog.Label = s.slider.Value/100, fmt.Sprintf("%.0f%%", s.slider.Value)
 	st.Put(func(x, y, w int32) int32 { return s.prog.Draw(c, x, y, w) })
 	s.list.Draw(c, ui.Rect{X: cols[1].X, Y: cols[1].Y, W: min(cols[1].W, c.Cols(200, 25)), H: c.Rows(220, 14)})
+	s.vlist.Draw(c, ui.Rect{X: cols[2].X, Y: cols[2].Y, W: min(cols[2].W, c.Cols(200, 25)), H: c.Rows(220, 14)})
 	s.status = fmt.Sprintf("%s, level %.0f", s.radio.Items[s.radio.Selected], s.slider.Value)
 }
 
@@ -351,7 +361,7 @@ func (s *gallery) Event(e ui.Event) bool {
 	if s.page == 2 && s.tabs.Selected == 2 && (s.split.Event(e) || s.tree.Event(e) || s.spin.Event(e) || s.sw.Event(e)) {
 		return true
 	}
-	if s.page == 2 && s.tabs.Selected == 3 && (s.radio.Event(e) || s.slider.Event(e) || s.list.Event(e)) {
+	if s.page == 2 && s.tabs.Selected == 3 && (s.radio.Event(e) || s.slider.Event(e) || s.list.Event(e) || s.vlist.Event(e)) {
 		return true
 	}
 	if s.page == 2 && s.tabs.Selected == 1 && s.tbl.Event(e) {

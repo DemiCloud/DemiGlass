@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"cmp"
 	"encoding/json"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -224,17 +226,40 @@ func (t *Table) resort() {
 				return t.Less(col, a, b)
 			})
 		} else {
-			keys := make(map[int]string, len(t.order))
-			for _, r := range t.order {
-				keys[r] = t.Cell(r, col)
+			// Parse and lower-case each cell once, not on every comparison.
+			type entry struct {
+				row   int
+				num   float64
+				isNum bool
+				text  string
 			}
-			sort.SliceStable(t.order, func(i, j int) bool {
-				a, b := t.order[i], t.order[j]
-				if desc {
-					a, b = b, a
+			es := make([]entry, len(t.order))
+			for i, r := range t.order {
+				c := t.Cell(r, col)
+				es[i].row = r
+				if f, ok := cellNum(c); ok {
+					es[i].num, es[i].isNum = f, true
+				} else {
+					es[i].text = strings.ToLower(c)
 				}
-				return cmpCell(keys[a], keys[b]) < 0
+			}
+			slices.SortStableFunc(es, func(x, y entry) int {
+				if desc {
+					x, y = y, x
+				}
+				switch {
+				case x.isNum && y.isNum:
+					return cmp.Compare(x.num, y.num)
+				case x.isNum:
+					return -1
+				case y.isNum:
+					return 1
+				}
+				return strings.Compare(x.text, y.text)
 			})
+			for i, e := range es {
+				t.order[i] = e.row
+			}
 		}
 	}
 	if cap(t.pos) < t.n {
@@ -256,13 +281,7 @@ func cmpCell(a, b string) int {
 	fb, okb := cellNum(b)
 	switch {
 	case oka && okb:
-		switch {
-		case fa < fb:
-			return -1
-		case fa > fb:
-			return 1
-		}
-		return 0
+		return cmp.Compare(fa, fb)
 	case oka:
 		return -1
 	case okb:
