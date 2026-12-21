@@ -100,3 +100,15 @@ func TestTextAreaScrollsSideways(t *testing.T) {
 		t.Fatalf("bar end: left %d, want %d", ta.left, want)
 	}
 }
+
+func TestTextAreaLineNumbersOptional(t *testing.T) {
+	ta := NewTextArea("a\nb")
+	s := NewSim(Config{Root: areaBox{ta}}, 320, 200)
+	s.Frame()
+	with := ta.gtx - ta.gx
+	ta.NoLineNumbers = true
+	s.Frame()
+	if without := ta.gtx - ta.gx; without >= with {
+		t.Fatalf("gutter %d with numbers, %d without", with, without)
+	}
+}

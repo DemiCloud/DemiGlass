@@ -29,16 +29,17 @@ func (c *clickRun) hit(a *App) int {
 }
 
 type TextArea struct {
-	clicks   clickRun
-	grows    int32     // lines visible, as last drawn
-	scrolled time.Time // when a drag last scrolled the view
-	lines    []string
-	row, col int // the caret: a line, and a byte offset in it
-	top      int // the first line shown
-	left     int // the first column shown (runes)
-	changed  bool
-	ReadOnly bool // can be selected, copied and scrolled, not typed in
-	Disabled bool // greyed out: no focus, no input
+	clicks        clickRun
+	grows         int32     // lines visible, as last drawn
+	scrolled      time.Time // when a drag last scrolled the view
+	lines         []string
+	row, col      int // the caret: a line, and a byte offset in it
+	top           int // the first line shown
+	left          int // the first column shown (runes)
+	changed       bool
+	NoLineNumbers bool // hide the line-number gutter
+	ReadOnly      bool // can be selected, copied and scrolled, not typed in
+	Disabled      bool // greyed out: no focus, no input
 	selection
 	hist history // undo and redo
 
@@ -307,7 +308,11 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 	lh := a.lineHeight(12, false) + a.deco(3)
 	cw := a.monoWidth()
 	rows := max(1, int((h-2*pad)/lh))
-	cols := max(10, int((w-2*pad-a.either(36, 4*cellW))/cw))
+	gutter := a.either(36, 4*cellW) // line numbers
+	if t.NoLineNumbers {
+		gutter = 0
+	}
+	cols := max(10, int((w-2*pad-gutter)/cw))
 	t.grows = int32(rows)
 	if a.dragArea == t {
 		// A drag held above or below the box keeps scrolling and selecting.
@@ -350,14 +355,15 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 	}
 	t.gcols = cols
 	t.left = max(0, min(t.left, t.maxw-cols))
-	gutter := a.either(36, 4*cellW) // line numbers
 	tx := x + pad + gutter
 	t.gx, t.gy, t.glh, t.gcw, t.gtx = x, y+pad, lh, cw, tx
 	a.pushClip(x, y, w, h)
 	ly := y + pad
 	for i := t.top; i < len(t.lines) && i < t.top+rows; i++ {
-		n := itoa(i + 1)
-		a.monoText(n, tx-a.either(10, cellW)-cw*int32(len(n)), ly, a.theme.Faint)
+		if !t.NoLineNumbers {
+			n := itoa(i + 1)
+			a.monoText(n, tx-a.either(10, cellW)-cw*int32(len(n)), ly, a.theme.Faint)
+		}
 		r := []rune(t.lines[i])
 		if lo, hi := t.bounds(pos{t.row, t.col}); focused && lo != hi && i >= lo.row && i <= hi.row {
 			c0, c1 := 0, len(r)+1 // the line break is selected too
