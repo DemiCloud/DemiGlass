@@ -35,14 +35,14 @@ import (
 
 // x11Atoms are the atoms the driver uses, interned at open.
 type x11Atoms struct {
-	wmProtocols, wmDeleteWindow, wmChangeState, wmState                 xproto.Atom
-	netWMPing, netWMName, netWMIcon, netWMState, netWMPid               xproto.Atom
-	netWMStateMaxV, netWMStateMaxH, netWMMoveResize, netActiveWindow    xproto.Atom
-	motifHints, gtkThemeVariant, utf8, resourceManager                  xproto.Atom
-	clipboard, targets, timestamp, text, plainUTF8, plainText, incr     xproto.Atom
-	selProp, xdndAware, xdndEnter, xdndPosition, xdndStatus, xdndLeave  xproto.Atom
-	xdndDrop, xdndFinished, xdndSelection, xdndTypeList, xdndActionCopy xproto.Atom
-	uriList                                                             xproto.Atom
+	wmProtocols, wmDeleteWindow, wmChangeState, wmState                                 xproto.Atom
+	netWMPing, netWMName, netWMIcon, netWMState, netWMPid                               xproto.Atom
+	netWMStateMaxV, netWMStateMaxH, netWMMoveResize, netActiveWindow                    xproto.Atom
+	motifHints, gtkThemeVariant, utf8, resourceManager                                  xproto.Atom
+	clipboard, targets, timestamp, text, plainUTF8, plainText, incr                     xproto.Atom
+	selProp, xdndAware, xdndEnter, xdndPosition, xdndStatus, xdndLeave                  xproto.Atom
+	xdndDrop, xdndFinished, xdndSelection, xdndTypeList, xdndActionCopy, xdndActionMove xproto.Atom
+	uriList                                                                             xproto.Atom
 }
 
 // x11Backend is one top-level window.
@@ -98,6 +98,7 @@ type x11Backend struct {
 
 	dndSource  xproto.Window
 	dndOK      bool
+	dndEff     DropEffect  // what the application said a drop would do
 	dndAtom    xproto.Atom // the type asked of the source: file list, or else text
 	dndKind    DropKind
 	dndX, dndY int32 // where the drag is over the window
@@ -154,7 +155,7 @@ func (b *x11Backend) open(o windowOpts) (err error) {
 		"_DEMIGLASS_SEL": &a.selProp, "XdndAware": &a.xdndAware, "XdndEnter": &a.xdndEnter,
 		"XdndPosition": &a.xdndPosition, "XdndStatus": &a.xdndStatus, "XdndLeave": &a.xdndLeave,
 		"XdndDrop": &a.xdndDrop, "XdndFinished": &a.xdndFinished, "XdndSelection": &a.xdndSelection,
-		"XdndTypeList": &a.xdndTypeList, "XdndActionCopy": &a.xdndActionCopy, "text/uri-list": &a.uriList,
+		"XdndTypeList": &a.xdndTypeList, "XdndActionCopy": &a.xdndActionCopy, "XdndActionMove": &a.xdndActionMove, "text/uri-list": &a.uriList,
 	})
 	b.dpiScale = b.xftDPI() / 96
 	b.loadKeymap(setup)
@@ -929,11 +930,12 @@ func (b *x11Backend) clientMessage(ev xproto.ClientMessageEvent) {
 			}
 		}
 		b.dndOK = b.dndAtom != 0
+		b.dndEff = DropCopy
 	case b.a.xdndPosition:
 		accept := uint32(0)
 		act := uint32(0)
-		if b.dndOK {
-			accept, act = 1, uint32(b.a.xdndActionCopy)
+		if b.dndOK && b.dndEff != dropNone {
+			accept, act = 1, b.dndAction()
 		}
 		b.sendTo(xproto.Window(d[0]), b.a.xdndStatus, uint32(b.win), accept, 0, 0, act)
 		if b.dndOK { // d[2] is the pointer in root coordinates
@@ -994,7 +996,7 @@ func (b *x11Backend) dropData(ev xproto.SelectionNotifyEvent) {
 	}
 	act := uint32(0)
 	if ok != 0 {
-		act = uint32(b.a.xdndActionCopy)
+		act = b.dndAction()
 	}
 	b.sendTo(b.dndSource, b.a.xdndFinished, uint32(b.win), ok, act)
 	b.dndOK = false
@@ -1152,3 +1154,14 @@ func (b *x11Backend) hide() {
 	b.shown = false
 	xproto.UnmapWindow(b.c, b.win)
 }
+
+// dndAction is the XDND action for the effect the application asked for.
+func (b *x11Backend) dndAction() uint32 {
+	if b.dndEff == DropMove {
+		return uint32(b.a.xdndActionMove)
+	}
+	return uint32(b.a.xdndActionCopy)
+}
+
+// setDropEffect records what a drop over the window would do.
+func (b *x11Backend) setDropEffect(e DropEffect) { b.dndEff = e }

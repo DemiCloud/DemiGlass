@@ -109,6 +109,10 @@ type driver interface {
 	setCursor(c Cursor)
 }
 
+// dropEffector is an optional driver method: it tells the source of a drag
+// from another application what a drop at the pointer would do, for its cursor.
+type dropEffector interface{ setDropEffect(DropEffect) }
+
 // Cursor is the pointer's shape over the window.
 type Cursor uint8
 

@@ -49,10 +49,11 @@ var iidDropTarget = comGUID{0x00000122, 0, 0, [8]byte{0xC0, 0, 0, 0, 0, 0, 0, 0x
 
 // dropObj is the COM object: its first word is the vtable.
 type dropObj struct {
-	vt   uintptr
-	b    *win32Backend
-	hwnd uintptr
-	have DropKind // what the drag over the window carries
+	vt    uintptr
+	b     *win32Backend
+	hwnd  uintptr
+	have  DropKind // what the drag over the window carries
+	files []string // its paths, read as it entered
 }
 
 var (
@@ -158,6 +159,35 @@ func (o *dropObj) client(x, y int32) (int32, int32) {
 	return p.x, p.y
 }
 
+// peekFiles reads the paths a drag carries as it enters, so a zone's Accept
+// can judge them while the drag hovers.
+func peekFiles(data uintptr, k DropKind) []string {
+	if k&DropFiles == 0 {
+		return nil
+	}
+	m, ok := dataGet(data, cfHDrop)
+	if !ok {
+		return nil
+	}
+	files := hdropFiles(m.h)
+	call(pReleaseStgMedium, uintptr(unsafe.Pointer(&m)))
+	return files
+}
+
+// winEffect is the DROPEFFECT the application last asked for.
+func (b *win32Backend) winEffect() uintptr {
+	switch DropEffect(b.dropEff.Load()) {
+	case DropMove:
+		return 2
+	case dropNone:
+		return 0
+	}
+	return dropEffectCpy
+}
+
+// setDropEffect records what a drop over the window would do.
+func (b *win32Backend) setDropEffect(e DropEffect) { b.dropEff.Store(uint32(e)) }
+
 func setEffect(p, v uintptr) {
 	if p != 0 {
 		*(*uint32)(comPtr(p)) = uint32(v)
@@ -171,8 +201,8 @@ func (o *dropObj) hover(x, y int32, eff uintptr) uintptr {
 		setEffect(eff, 0)
 		return hrOK
 	}
-	o.b.push(Event{Kind: eventDragOver, drop: o.have, X: x, Y: y})
-	setEffect(eff, dropEffectCpy)
+	o.b.push(Event{Kind: eventDragOver, drop: o.have, X: x, Y: y, Files: o.files})
+	setEffect(eff, o.b.winEffect())
 	return hrOK
 }
 
@@ -185,7 +215,7 @@ func (o *dropObj) take(data uintptr, x, y int32, eff uintptr) uintptr {
 		call(pReleaseStgMedium, uintptr(unsafe.Pointer(&m)))
 		if len(files) > 0 {
 			o.b.push(Event{Kind: EventDropFile, X: x, Y: y, Files: files})
-			setEffect(eff, dropEffectCpy)
+			setEffect(eff, o.b.winEffect())
 			return hrOK
 		}
 	}
@@ -198,7 +228,7 @@ func (o *dropObj) take(data uintptr, x, y int32, eff uintptr) uintptr {
 		call(pReleaseStgMedium, uintptr(unsafe.Pointer(&m)))
 		if s != "" {
 			o.b.push(Event{Kind: EventDropText, X: x, Y: y, Text: s})
-			setEffect(eff, dropEffectCpy)
+			setEffect(eff, o.b.winEffect())
 		}
 	}
 	return hrOK
@@ -216,6 +246,8 @@ func initDrop() {
 				return hrOK
 			}
 			o.have = dataKinds(data)
+			o.files = peekFiles(data, o.have)
+			o.b.dropEff.Store(uint32(DropCopy))
 			x, y := xy(pt)
 			x, y = o.client(x, y)
 			return o.hover(x, y, eff)
@@ -245,6 +277,8 @@ func initDrop() {
 				return hrOK
 			}
 			o.have = dataKinds(data)
+			o.files = peekFiles(data, o.have)
+			o.b.dropEff.Store(uint32(DropCopy))
 			x, y := o.client(int32(px), int32(py))
 			return o.hover(x, y, eff)
 		})

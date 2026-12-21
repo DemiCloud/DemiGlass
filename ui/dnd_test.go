@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func dragFixture() (*dragState, *[]DragData) {
 	var got []DragData
@@ -82,7 +85,7 @@ func TestDragLayers(t *testing.T) {
 
 func TestDropExternal(t *testing.T) {
 	d, got := dragFixture()
-	d.enterExternal(220, 10, DropFiles)
+	d.enterExternal(220, 10, DropFiles, DragData{})
 	if d.target(0) == nil || d.ghost() != "" {
 		t.Fatal("external hover")
 	}
@@ -105,7 +108,7 @@ func TestDropExternalText(t *testing.T) {
 	if len(*got) != 0 {
 		t.Fatal("files target called")
 	}
-	d.enterExternal(120, 10, DropText)
+	d.enterExternal(120, 10, DropText, DragData{})
 	if d.target(0) == nil {
 		t.Fatal("text hover has no target")
 	}
@@ -158,7 +161,7 @@ func TestDropWindowTakesFilesAnywhere(t *testing.T) {
 	var got []string
 	s := NewSim(Config{Root: zoneView{&got, Rect{10, 10, 100, 24}}}, 400, 300)
 	s.Frame()
-	s.a.dragOver(350, 250, DropFiles)
+	s.a.dragOver(350, 250, DropFiles, DragData{})
 	s.Frame()
 	if zones, on := s.a.drag.zones(s.a.top()); len(zones) != 1 || on == nil || on.r.W != s.a.win.w {
 		t.Fatalf("zones %d, on %v", len(zones), on)
@@ -166,5 +169,63 @@ func TestDropWindowTakesFilesAnywhere(t *testing.T) {
 	s.a.dropData(350, 250, DragData{Files: []string{"a.iso"}})
 	if len(got) != 1 || got[0] != "a.iso" {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// picky accepts only .dosz files; Reject says why the rest are turned away.
+type picky struct {
+	got    *[]string
+	reject string
+	eff    DropEffect
+}
+
+func (v picky) Draw(c *Canvas, r Rect) {
+	c.DropWindow(DropZone{Kinds: DropFiles, Reject: v.reject, Effect: v.eff,
+		Accept: func(d DragData) bool {
+			for _, f := range d.Files {
+				if !strings.HasSuffix(f, ".dosz") {
+					return false
+				}
+			}
+			return true
+		},
+		Drop: func(d DragData) { *v.got = append(*v.got, d.Files...) }})
+}
+func (v picky) Event(Event) bool { return false }
+
+func TestDropAcceptRefusesOtherFiles(t *testing.T) {
+	var got []string
+	s := NewSim(Config{Root: picky{&got, "Only .dosz files", DropMove}}, 400, 300)
+	s.Frame()
+	s.a.dragOver(50, 50, DropFiles, DragData{Files: []string{"a.dosz"}})
+	s.Frame()
+	top := s.a.top()
+	if s.a.drag.refusing(top) != nil || s.a.drag.effect(top) != DropMove {
+		t.Fatalf("a.dosz refused or wrong effect %v", s.a.drag.effect(top))
+	}
+	s.a.dragOver(50, 50, DropFiles, DragData{Files: []string{"a.iso"}})
+	s.Frame()
+	if s.a.drag.refusing(top) == nil || s.a.drag.effect(top) != dropNone {
+		t.Fatal("a.iso should be refused with no-drop effect")
+	}
+	s.a.dropData(50, 50, DragData{Files: []string{"a.iso"}})
+	if len(got) != 0 {
+		t.Fatalf("refused drop delivered %v", got)
+	}
+	s.a.dropData(50, 50, DragData{Files: []string{"a.dosz"}})
+	if len(got) != 1 {
+		t.Fatalf("accepted drop lost: %v", got)
+	}
+}
+
+func TestDropRefusedPassesThroughWithoutReject(t *testing.T) {
+	var got []string
+	s := NewSim(Config{Root: picky{&got, "", DropCopy}}, 400, 300)
+	s.Frame()
+	s.a.dragOver(50, 50, DropFiles, DragData{Files: []string{"a.iso"}})
+	s.Frame()
+	top := s.a.top()
+	if s.a.drag.refusing(top) != nil || s.a.drag.target(top) != nil {
+		t.Fatal("no Reject text: the drag should pass through, not be refused")
 	}
 }

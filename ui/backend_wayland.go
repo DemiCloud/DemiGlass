@@ -167,7 +167,8 @@ type waylandBackend struct {
 	fracMgr, viewporter, viewport, fracObj uint32
 	frac                                   int32
 	ddmVer                                 uint32
-	drag                                   *wlOffer // the offer of a drag over the window
+	drag                                   *wlOffer   // the offer of a drag over the window
+	dragEff                                DropEffect // the action last offered for it
 	dragSer                                uint32
 	dragX, dragY                           int32 // where the drag is over the window
 	dead                                   rune  // the mark of a dead key waiting for the next key
@@ -1345,6 +1346,7 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 				b.dragAt(x, y)
 				b.conn.send(o.id, wlOfferAccept, serial, mime)
 				if b.ddmVer >= 3 {
+					b.dragEff = DropCopy
 					b.conn.send(o.id, wlOfferSetActions, uint32(1), uint32(1)) // copy
 				}
 			}
@@ -1533,4 +1535,21 @@ func (b *waylandBackend) setTray(t *Tray, post func(func())) bool { return sniSe
 // hide takes the window off the screen.
 func (b *waylandBackend) hide() {
 	b.minimize() // a Wayland client cannot unmap its window and map it again
+}
+
+// setDropEffect tells the compositor what a drop over the window would do: a
+// copy, a move, or (no action) a refusal.
+func (b *waylandBackend) setDropEffect(e DropEffect) {
+	if b.drag == nil || b.ddmVer < 3 || e == b.dragEff || dragMime(b.drag) == "" {
+		return
+	}
+	b.dragEff = e
+	act := uint32(1)
+	switch e {
+	case DropMove:
+		act = 2
+	case dropNone:
+		act = 0
+	}
+	b.conn.send(b.drag.id, wlOfferSetActions, act, act)
 }

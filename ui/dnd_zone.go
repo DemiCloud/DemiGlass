@@ -60,8 +60,8 @@ func (a *App) dropIcon(cx, y, icon, t int32, c RGBA) {
 	a.fill(cx-t/2, y, t, icon*5/8, c)                // shaft
 	head := icon / 4
 	tip := y + icon*5/8
-	for i := int32(0); i <= head; i++ { // head, a stepped V
-		a.fill(cx-i-t/2, tip-head+i, t, t, c)
-		a.fill(cx+i-t/2, tip-head+i, t, t, c)
+	for i := int32(0); i <= head; i++ { // head, a stepped V whose point meets the shaft's end
+		a.fill(cx-(head-i)-t/2, tip-head+i, t, t, c)
+		a.fill(cx+(head-i)-t/2, tip-head+i, t, t, c)
 	}
 }

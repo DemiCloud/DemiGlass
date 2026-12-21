@@ -53,9 +53,21 @@ type dropTgt struct {
 	kinds  DropKind
 	hint   string
 	style  DropStyle
+	reject string
+	effect DropEffect
 	accept func(DragData) bool
 	drop   func(DragData)
 }
+
+// DropEffect is what a zone does with a drop, told to the source (the file
+// manager shows a copy or move cursor).
+type DropEffect uint8
+
+const (
+	DropCopy DropEffect = iota // the drop takes a copy; the source keeps its own
+	DropMove                   // the drop takes it over; the source may remove it
+	dropNone                   // refused, for the source's no-drop cursor
+)
 
 // dragState is the drag in progress and the sources and targets drawn this
 // frame.
@@ -68,6 +80,7 @@ type dragState struct {
 	active bool
 	ext    bool     // the drag comes from another application
 	extK   DropKind // what an external drag carries, before it is dropped
+	known  bool     // data holds what an external drag carries, not only its kind
 	data   DragData
 	x, y   int32
 }
@@ -112,14 +125,32 @@ func (d *dragState) moveTo(x, y int32) bool {
 	return d.active
 }
 
-// target is the topmost target under the pointer that takes the drag.
-func (d *dragState) target(top int) *dropTgt {
-	if !d.active {
-		return nil
-	}
-	k := d.data.kinds()
+// kindNow is what the drag in progress carries.
+func (d *dragState) kindNow() DropKind {
 	if d.ext {
-		k = d.extK
+		return d.extK
+	}
+	return d.data.kinds()
+}
+
+// takes reports whether t takes the drag now: its kind matches and Accept, if
+// it has one, approves. Accept is asked only when the drag's contents are
+// known; an external drag whose files are not yet readable is taken on its kind
+// alone and judged again when it is dropped.
+func (d *dragState) takes(t *dropTgt) bool {
+	if t.kinds&d.kindNow() == 0 {
+		return false
+	}
+	return t.accept == nil || (d.ext && !d.known) || t.accept(d.data)
+}
+
+// resolve finds what is under the pointer: the topmost zone that takes the
+// drag, or the topmost one that has a Reject text and would take the drag but
+// for its Accept (refused). Zones that neither take it nor show a refusal are
+// passed through.
+func (d *dragState) resolve(top int) (t *dropTgt, refused bool) {
+	if !d.active {
+		return nil, false
 	}
 	for i := len(d.tgts) - 1; i >= 0; i-- {
 		t := &d.tgts[i]
@@ -129,12 +160,44 @@ func (d *dragState) target(top int) *dropTgt {
 		if !inRect(t.r, d.x, d.y) {
 			continue
 		}
-		if t.kinds&k == 0 || (!d.ext && t.accept != nil && !t.accept(d.data)) {
-			return nil // the topmost target under the pointer decides
+		if d.takes(t) {
+			return t, false
 		}
-		return t
+		if t.reject != "" && t.kinds&d.kindNow() != 0 {
+			return t, true
+		}
 	}
-	return nil
+	return nil, false
+}
+
+// target is the topmost target under the pointer that takes the drag.
+func (d *dragState) target(top int) *dropTgt {
+	t, refused := d.resolve(top)
+	if refused {
+		return nil
+	}
+	return t
+}
+
+// refusing is the zone under the pointer that shows a refusal of the drag.
+func (d *dragState) refusing(top int) *dropTgt {
+	t, refused := d.resolve(top)
+	if !refused {
+		return nil
+	}
+	return t
+}
+
+// effect is what to tell the source the drop would do at the pointer now.
+func (d *dragState) effect(top int) DropEffect {
+	t, refused := d.resolve(top)
+	switch {
+	case refused:
+		return dropNone
+	case t != nil:
+		return t.effect
+	}
+	return DropCopy
 }
 
 // zones are the targets that take the drag now, for the overlay that marks
@@ -143,13 +206,9 @@ func (d *dragState) zones(top int) (all []dropTgt, on *dropTgt) {
 	if !d.active {
 		return nil, nil
 	}
-	k := d.data.kinds()
-	if d.ext {
-		k = d.extK
-	}
 	for i := range d.tgts {
 		t := &d.tgts[i]
-		if t.layer >= top && t.kinds&k != 0 && (d.ext || t.accept == nil || t.accept(d.data)) {
+		if t.layer >= top && d.takes(t) {
 			all = append(all, *t)
 		}
 	}
@@ -181,26 +240,34 @@ func (d *dragState) release(top int) bool {
 
 // cancel ends a drag without dropping.
 func (d *dragState) cancel() {
-	d.press, d.active, d.ext, d.extK, d.data = nil, false, false, 0, DragData{}
+	d.press, d.active, d.ext, d.extK, d.known, d.data = nil, false, false, 0, false, DragData{}
 }
 
-// enterExternal notes a drag from another application hovering at x, y.
-func (d *dragState) enterExternal(x, y int32, k DropKind) {
+// enterExternal notes a drag from another application hovering at x, y,
+// carrying k. have is what the drag carries if the backend can read it before
+// the drop, else the zero DragData.
+func (d *dragState) enterExternal(x, y int32, k DropKind, have DragData) {
 	if !d.active || !d.ext {
 		d.cancel()
-		d.active, d.ext, d.extK = true, true, k
+		d.active, d.ext = true, true
 	}
+	d.extK = k
+	d.known = have.kinds() != 0
+	d.data = have
 	d.x, d.y = x, y
 }
 
-// dropExternal drops data from another application at x, y, and reports
-// whether a target took it.
-func (d *dragState) dropExternal(x, y int32, data DragData, top int) bool {
+// dropExternal drops data from another application at x, y. It reports
+// whether a zone took it or refused it, so the page is not told.
+func (d *dragState) dropExternal(x, y int32, data DragData, top int) (handled bool) {
 	d.cancel()
 	d.x, d.y = x, y
-	d.active, d.ext, d.extK = true, true, data.kinds()
-	t := d.target(top)
+	d.active, d.ext, d.extK, d.known, d.data = true, true, data.kinds(), true, data
+	t, refused := d.resolve(top)
 	d.cancel()
+	if refused {
+		return true
+	}
 	if t == nil {
 		return false
 	}

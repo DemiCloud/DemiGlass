@@ -276,6 +276,7 @@ var (
 // win32Backend is one top-level window. The scratch fields are the structs
 // passed to the OS: they live here, on the heap, so their addresses hold.
 type win32Backend struct {
+	dropEff  atomic.Uint32  // the DropEffect an external drag would get
 	hwnd     atomic.Uintptr // 0 before open and after close; wake reads it from any goroutine
 	opts     windowOpts
 	wr       [4]int32 // scratch for GetWindowRect

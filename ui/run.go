@@ -610,7 +610,7 @@ func (a *App) event(e Event) {
 	case EventDropText:
 		a.dropData(e.X, e.Y, DragData{Text: e.Text})
 	case eventDragOver:
-		a.dragOver(e.X, e.Y, e.drop)
+		a.dragOver(e.X, e.Y, e.drop, DragData{Files: e.Files})
 	case eventDragLeave:
 		a.drag.cancel()
 	case EventKeyUp:

@@ -30,10 +30,22 @@ type DropZone struct {
 	Kinds DropKind // what it takes: DropFiles, DropText or both
 	Hint  string   // shown in the overlay; empty for none
 	Style DropStyle
-	// Accept, if set, approves a drag from this window by its Value before the
-	// zone takes it: a list that takes only its own rows, say. It is not asked
-	// about drags from other applications.
+	// Accept, if set, decides whether the zone takes a drag by what it
+	// carries: only ".dosz" files, say, or only this window's own rows (Value).
+	// For a drag from another application it is asked while the drag hovers
+	// only where the backend can read the files that early (Win32); elsewhere
+	// the zone is offered on its Kinds alone and Accept judges at the drop.
 	Accept func(DragData) bool
+	// Reject, if set, is shown over the zone, muted, when a drag of its Kinds
+	// is over it but Accept refuses it, the source gets a no-drop cursor, and
+	// dropping does nothing. If empty a refused drag passes through to the
+	// zones beneath, and to the page's EventDropFile or EventDropText.
+	Reject string
+	// Effect is what taking a drop means to the source: DropCopy (the default)
+	// or DropMove, which lets the file manager remove what you took. It shapes
+	// the source's cursor; use DropMove only if the application really takes
+	// the files over.
+	Effect DropEffect
 	Drop   func(DragData)
 }
 
@@ -42,7 +54,7 @@ type DropZone struct {
 // register a page-wide zone first and the smaller ones inside it after.
 func (c *Canvas) DropZone(z DropZone) {
 	c.a.drag.addTarget(dropTgt{r: z.Rect, layer: c.a.layer, kinds: z.Kinds, hint: z.Hint,
-		style: z.Style, accept: z.Accept, drop: z.Drop})
+		style: z.Style, reject: z.Reject, effect: z.Effect, accept: z.Accept, drop: z.Drop})
 }
 
 // DropWindow registers z over the whole window, for an application that takes
@@ -75,6 +87,9 @@ func (a *App) drawDrag() {
 	if len(zones) == 0 && !a.drag.active {
 		return
 	}
+	if a.drag.ext {
+		a.win.dropEffect(a.drag.effect(top))
+	}
 	accent := a.theme.Accent
 	m := a.metrics()
 	rad, padX, padY := a.deco(m.Gap), a.ux(m.Pad), a.uy(m.PadSmall)
@@ -97,6 +112,20 @@ func (a *App) drawDrag() {
 			txt := a.ellipsize(z.hint, max(r.W-2*padX, 0), size, true)
 			tw, th := a.textWidth(txt, size, true), a.lineHeight(size, true)
 			a.text(txt, r.X+(r.W-tw)/2, r.Y+(r.H-th)/2, size, true, a.theme.Text)
+		}
+	}
+	if z := a.drag.refusing(top); z != nil {
+		ref := *z
+		ref.hint = ref.reject
+		muted := a.theme.Muted
+		wash := muted
+		wash.A = 60
+		if !a.dropPanel(ref, wash, muted, true) {
+			a.round(ref.r.X, ref.r.Y, ref.r.W, ref.r.H, rad, wash)
+			a.outline(ref.r.X, ref.r.Y, ref.r.W, ref.r.H, rad, max(a.ux(m.DropBorder), 1), muted, RGBA{})
+			size := 13.0
+			txt := a.ellipsize(ref.hint, max(ref.r.W-2*padX, 0), size, true)
+			a.text(txt, ref.r.X+(ref.r.W-a.textWidth(txt, size, true))/2, ref.r.Y+(ref.r.H-a.lineHeight(size, true))/2, size, true, muted)
 		}
 	}
 	if g := a.drag.ghost(); g != "" {
@@ -129,7 +158,7 @@ func (a *App) dropData(x, y int32, data DragData) {
 }
 
 // dragOver notes a drag carrying k from another application hovering at x, y.
-func (a *App) dragOver(x, y int32, k DropKind) {
+func (a *App) dragOver(x, y int32, k DropKind, have DragData) {
 	a.mx, a.my = int32(float64(x)*a.win.ratio), int32(float64(y)*a.win.ratio)
-	a.drag.enterExternal(a.mx, a.my, k)
+	a.drag.enterExternal(a.mx, a.my, k, have)
 }

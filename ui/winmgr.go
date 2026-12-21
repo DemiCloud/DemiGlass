@@ -120,3 +120,10 @@ func (m *windowManager) hide() {
 		}
 	})
 }
+
+// dropEffect tells a drag from another application what dropping would do.
+func (m *windowManager) dropEffect(e DropEffect) {
+	if d, ok := m.drv.(dropEffector); ok {
+		d.setDropEffect(e)
+	}
+}
