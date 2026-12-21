@@ -302,6 +302,21 @@ func (s *gallery) drawDoc(c *ui.Canvas, r ui.Rect) {
 	}
 	c.CodeBlock(s.doc, r)
 	c.DropZone(ui.DropZone{Rect: r, Kinds: ui.DropFiles, Hint: "Drop a text file", Reject: "Only text files",
+		Paint: func(c *ui.Canvas, p ui.DropPaint) { // the application draws the overlay: a red cross when the drag is turned away
+			if !p.Refused {
+				c.Fill(p.Rect, ui.RGBA{R: 40, G: 120, B: 200, A: 60})
+				c.Text(p.Text, p.Rect.X+c.Cols(12, 1), p.Rect.Y+c.Rows(8, 1), 14, true, ui.RGBA{R: 255, G: 255, B: 255, A: 255})
+				return
+			}
+			c.Fill(p.Rect, ui.RGBA{R: 200, G: 40, B: 40, A: 70})
+			n := min(p.Rect.W, p.Rect.H) / 2
+			cx, cy := p.Rect.X+p.Rect.W/2, p.Rect.Y+p.Rect.H/2
+			for i := -n / 2; i <= n/2; i++ {
+				t := c.Cols(3, 1)
+				c.Fill(ui.Rect{X: cx + i, Y: cy + i, W: t, H: t}, ui.RGBA{R: 220, G: 40, B: 40, A: 255})
+				c.Fill(ui.Rect{X: cx + i, Y: cy - i, W: t, H: t}, ui.RGBA{R: 220, G: 40, B: 40, A: 255})
+			}
+		},
 		Accept: func(d ui.DragData) bool {
 			for _, f := range d.Files {
 				if !textExts[strings.ToLower(filepath.Ext(f))] {
