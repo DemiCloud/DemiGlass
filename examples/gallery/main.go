@@ -29,6 +29,7 @@ type gallery struct {
 	menu   ui.MenuBar
 	name   ui.Field
 	log    ui.Field
+	doc    *ui.TextArea // a text file dropped on the form page
 	ticks  int
 	last   string
 	grid   bool
@@ -247,6 +248,7 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	c.DropZone(ui.DropZone{Rect: body, Kinds: ui.DropFiles, Hint: "Drop files here",
 		Drop: func(d ui.DragData) { s.last = strings.Join(d.Files, ", ") }})
 	in := ui.Rect{X: body.X + c.Cols(16, 2), Y: body.Y + c.Rows(16, 1), W: fw, H: body.H}
+	s.drawDoc(c, ui.Rect{X: in.X + fw + c.Cols(16, 2), Y: in.Y, W: body.X + body.W - (in.X + fw + c.Cols(16, 2)) - c.Cols(16, 2), H: body.H - c.Rows(16, 2)})
 	st := ui.NewStack(in, c.Rows(8, 1)) // heights follow the text size, so nothing is placed by a fixed offset
 	s.name.Placeholder = "Your name"
 	s.log.ReadOnly = true
@@ -282,6 +284,40 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	st.Put(func(x, y, w int32) int32 { s.combo.Draw(c, x, y, w); return c.RowHeight() })
 	st.Put(func(x, y, w int32) int32 { return s.hint.Draw(c, x, y, w) })
 	s.status = "ready"
+}
+
+// textExts are the file types the document box takes.
+var textExts = map[string]bool{".txt": true, ".md": true, ".toml": true, ".json": true, ".yaml": true, ".yml": true,
+	".ini": true, ".cfg": true, ".conf": true, ".log": true, ".csv": true, ".xml": true, ".go": true}
+
+// drawDoc draws a text box that takes known text files dropped on it and
+// loads them; any other file is turned away with a message.
+func (s *gallery) drawDoc(c *ui.Canvas, r ui.Rect) {
+	if r.W < c.Cols(120, 12) {
+		return // too narrow to be useful
+	}
+	if s.doc == nil {
+		s.doc = ui.NewTextArea("Drop a text file here (txt, md, toml, json, yaml, ini, csv, xml, go...).")
+	}
+	c.TextArea(s.doc, r, c.Focused(s.doc))
+	c.DropZone(ui.DropZone{Rect: r, Kinds: ui.DropFiles, Hint: "Drop a text file", Reject: "Only text files",
+		Accept: func(d ui.DragData) bool {
+			for _, f := range d.Files {
+				if !textExts[strings.ToLower(filepath.Ext(f))] {
+					return false
+				}
+			}
+			return len(d.Files) > 0
+		},
+		Drop: func(d ui.DragData) {
+			b, err := os.ReadFile(d.Files[0])
+			if err != nil {
+				c.Say("cannot read "+filepath.Base(d.Files[0]), true)
+				return
+			}
+			s.doc.Set(string(b))
+			s.last = d.Files[0]
+		}})
 }
 
 // drawTable draws a filter field over a sortable, resizable table of made-up

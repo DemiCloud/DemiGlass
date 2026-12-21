@@ -126,6 +126,17 @@ func (f *Field) grab(a *App)    { a.focus, a.focusArea = f, nil }
 // Focus gives the keyboard to t (a *Field or *TextArea); nil takes it away.
 func (c *Canvas) Focus(t Focusable) { c.a.Focus(t) }
 
+// Focused reports whether t has the keyboard focus.
+func (c *Canvas) Focused(t Focusable) bool {
+	switch v := t.(type) {
+	case *TextArea:
+		return c.a.focusArea == v
+	case *Field:
+		return c.a.focus == v
+	}
+	return false
+}
+
 // Focus gives the keyboard to t (a *Field or *TextArea); nil takes it away.
 // Call it on the UI goroutine: from an event handler or callback, or from
 // inside App.Post. The next frame shows the caret.
