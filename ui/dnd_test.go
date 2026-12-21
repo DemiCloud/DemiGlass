@@ -172,7 +172,7 @@ func TestDropWindowTakesFilesAnywhere(t *testing.T) {
 	}
 }
 
-// picky accepts only .dosz files; Reject says why the rest are turned away.
+// picky accepts only .png files; Reject says why the rest are turned away.
 type picky struct {
 	got    *[]string
 	reject string
@@ -184,7 +184,7 @@ func (v picky) Draw(c *Canvas, r Rect) {
 	c.DropWindow(DropZone{Kinds: DropFiles, Reject: v.reject, Effect: v.eff, Paint: v.paint,
 		Accept: func(d DragData) bool {
 			for _, f := range d.Files {
-				if !strings.HasSuffix(f, ".dosz") {
+				if !strings.HasSuffix(f, ".png") {
 					return false
 				}
 			}
@@ -196,13 +196,13 @@ func (v picky) Event(Event) bool { return false }
 
 func TestDropAcceptRefusesOtherFiles(t *testing.T) {
 	var got []string
-	s := NewSim(Config{Root: picky{&got, "Only .dosz files", DropMove, nil}}, 400, 300)
+	s := NewSim(Config{Root: picky{&got, "Wrong file type", DropMove, nil}}, 400, 300)
 	s.Frame()
-	s.a.dragOver(50, 50, DropFiles, DragData{Files: []string{"a.dosz"}})
+	s.a.dragOver(50, 50, DropFiles, DragData{Files: []string{"a.png"}})
 	s.Frame()
 	top := s.a.top()
 	if s.a.drag.refusing(top) != nil || s.a.drag.effect(top) != DropMove {
-		t.Fatalf("a.dosz refused or wrong effect %v", s.a.drag.effect(top))
+		t.Fatalf("a.png refused or wrong effect %v", s.a.drag.effect(top))
 	}
 	s.a.dragOver(50, 50, DropFiles, DragData{Files: []string{"a.iso"}})
 	s.Frame()
@@ -213,7 +213,7 @@ func TestDropAcceptRefusesOtherFiles(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("refused drop delivered %v", got)
 	}
-	s.a.dropData(50, 50, DragData{Files: []string{"a.dosz"}})
+	s.a.dropData(50, 50, DragData{Files: []string{"a.png"}})
 	if len(got) != 1 {
 		t.Fatalf("accepted drop lost: %v", got)
 	}
@@ -234,12 +234,12 @@ func TestDropRefusedPassesThroughWithoutReject(t *testing.T) {
 func TestDropPaintReplacesOverlay(t *testing.T) {
 	var got []DropPaint
 	var files []string
-	v := picky{&files, "DOSZ FILE ONLY", DropCopy, func(_ *Canvas, p DropPaint) { got = append(got, p) }}
+	v := picky{&files, "Wrong file type", DropCopy, func(_ *Canvas, p DropPaint) { got = append(got, p) }}
 	s := NewSim(Config{Root: v}, 400, 300)
 	s.Frame()
 	s.a.dragOver(50, 50, DropFiles, DragData{Files: []string{"a.txt"}})
 	s.Frame()
-	if len(got) == 0 || !got[len(got)-1].Refused || got[len(got)-1].Text != "DOSZ FILE ONLY" {
+	if len(got) == 0 || !got[len(got)-1].Refused || got[len(got)-1].Text != "Wrong file type" {
 		t.Fatalf("paint calls %+v", got)
 	}
 }

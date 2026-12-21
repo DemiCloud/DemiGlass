@@ -31,7 +31,7 @@ type DropZone struct {
 	Hint  string   // shown in the overlay; empty for none
 	Style DropStyle
 	// Accept, if set, decides whether the zone takes a drag by what it
-	// carries: only ".dosz" files, say, or only this window's own rows (Value).
+	// carries: only ".png" files, say, or only this window's own rows (Value).
 	// For a drag from another application it is asked while the drag hovers
 	// only where the backend can read the files that early (Win32); elsewhere
 	// the zone is offered on its Kinds alone and Accept judges at the drop.
@@ -47,7 +47,7 @@ type DropZone struct {
 	// the files over.
 	Effect DropEffect
 	// Paint, if set, draws the zone's overlay instead of the toolkit's: a red
-	// cross and "DOSZ FILE ONLY", say, or nothing at all. It is called each
+	// cross and a message of its own, say, or nothing at all. It is called each
 	// frame while a drag is over the window, for a zone that takes the drag
 	// and, if Reject is set, for one that refuses it (DropPaint.Refused).
 	Paint func(*Canvas, DropPaint)
