@@ -46,9 +46,9 @@ type TextArea struct {
 	gx, gy, glh, gcw, gtx int32
 
 	bar    barDrag
-	by, bh int32       // where the scrollbar was last drawn
-	seen   pos         // the caret when the view last followed it
-	hl     [][]synSpan // syntax colours per line, when the text has any
+	by, bh int32     // where the scrollbar was last drawn
+	seen   pos       // the caret when the view last followed it
+	hl     [][]Token // syntax colours per line, when the text has any
 }
 
 // NewTextArea returns a multi-line editor holding s.
