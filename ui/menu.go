@@ -93,6 +93,7 @@ type MenuItem struct {
 	Checked         bool
 	CheckedFn       func() bool // if set, asked on every draw instead of Checked: bind it to the app's own state
 	Radio           bool        // Checked shows a dot, not a tick: one of a group, the app keeps the choice
+	Dot             RGBA        // if A > 0, a dot in this colour in the check column (a status light); a check or radio dot takes its place. Its meaning is the app's: also say it in the Label for those who cannot see colour
 	KeepOpen        bool        // the menu stays open after the item is chosen (default: it closes); Esc or a click outside still closes it
 	Sub             []MenuItem  // a submenu
 	Do              func()
@@ -108,7 +109,7 @@ func (a *App) openItems(x, y int32, items []MenuItem, owner *MenuBar) {
 
 func (a *App) itemsPopup(items []MenuItem) *popup {
 	p := &popup{w: a.ux(a.metrics().PopupW), current: -1, childOf: -1, items: make([]string, len(items)),
-		off: map[int]bool{}, checked: map[int]bool{}, radio: map[int]bool{}, keep: map[int]bool{}, checkFn: map[int]func() bool{}, mn: true}
+		off: map[int]bool{}, checked: map[int]bool{}, radio: map[int]bool{}, keep: map[int]bool{}, checkFn: map[int]func() bool{}, dot: map[int]RGBA{}, mn: true}
 	subs := make([]*popup, len(items))
 	for i, it := range items {
 		switch {
@@ -120,6 +121,9 @@ func (a *App) itemsPopup(items []MenuItem) *popup {
 			p.items[i] = it.Label
 		}
 		p.off[i], p.checked[i], p.radio[i], p.checkFn[i] = it.Disabled, it.Checked, it.Radio, it.CheckedFn
+		if it.Dot.A > 0 {
+			p.dot[i] = it.Dot
+		}
 		p.keep[i] = it.KeepOpen
 	}
 	p.pick = func(i int) {

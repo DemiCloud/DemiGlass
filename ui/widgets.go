@@ -674,6 +674,7 @@ type popup struct {
 	checked map[int]bool        // items with a check mark
 	checkFn map[int]func() bool // live check state, over checked
 	radio   map[int]bool        // checked items that show a dot instead
+	dot     map[int]RGBA        // items with a coloured status dot
 	keep    map[int]bool        // items that leave the menu open when chosen
 	owner   *MenuBar            // the menu bar it belongs to, if any
 	tab     Rect                // a menu bar menu's label, drawn joined to the popup
@@ -945,9 +946,13 @@ func (a *App) drawPopupLevel(p *popup) {
 		if i == p.current {
 			a.text("•", x+a.either(10, 8), iy+(ih-lh)/2, 13, false, a.theme.Accent)
 		}
-		if p.isChecked(i) && p.radio[i] {
+		dotCol, hasDot := p.dot[i]
+		if p.isChecked(i) {
+			dotCol, hasDot = a.theme.Accent, p.radio[i]
+		}
+		if hasDot {
 			d := a.either(7, cellW) // a dot, a little larger than the bullet glyph
-			a.glyph(glyphDot, Rect{x + a.either(14, 12) - d/2, iy + (ih-d)/2, d, d}, a.theme.Accent)
+			a.glyph(glyphDot, Rect{x + a.either(14, 12) - d/2, iy + (ih-d)/2, d, d}, dotCol)
 		} else if p.isChecked(i) {
 			s := a.ux(mt.CheckSize)
 			a.glyph(glyphCheck, Rect{x + a.deco(4), iy + (ih-s)/2, s, s}, a.theme.Accent)

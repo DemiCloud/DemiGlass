@@ -233,3 +233,17 @@ func TestTreeLazyExpand(t *testing.T) {
 	}
 	_ = m
 }
+
+func TestMenuItemDot(t *testing.T) {
+	s, tr, _, _, _ := newTreeSim()
+	green := RGBA{R: 40, G: 170, B: 70, A: 255}
+	tr.OnMenu = func(n *TreeNode) []MenuItem {
+		return []MenuItem{{Label: "Online", Dot: green}, {Label: "Plain"}, {Label: "Ticked", Checked: true, Dot: green}}
+	}
+	_, y, _ := s.centre("C")
+	s.send(Event{Kind: EventMouseDown, X: 30, Y: y, Button: 3, Clicks: 1})
+	p := s.App().popup
+	if p == nil || p.dot[0] != green || len(p.dot) != 2 {
+		t.Fatalf("popup dots %v", p)
+	}
+}
