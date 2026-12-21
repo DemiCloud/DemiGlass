@@ -177,10 +177,11 @@ type picky struct {
 	got    *[]string
 	reject string
 	eff    DropEffect
+	paint  func(*Canvas, DropPaint)
 }
 
 func (v picky) Draw(c *Canvas, r Rect) {
-	c.DropWindow(DropZone{Kinds: DropFiles, Reject: v.reject, Effect: v.eff,
+	c.DropWindow(DropZone{Kinds: DropFiles, Reject: v.reject, Effect: v.eff, Paint: v.paint,
 		Accept: func(d DragData) bool {
 			for _, f := range d.Files {
 				if !strings.HasSuffix(f, ".dosz") {
@@ -195,7 +196,7 @@ func (v picky) Event(Event) bool { return false }
 
 func TestDropAcceptRefusesOtherFiles(t *testing.T) {
 	var got []string
-	s := NewSim(Config{Root: picky{&got, "Only .dosz files", DropMove}}, 400, 300)
+	s := NewSim(Config{Root: picky{&got, "Only .dosz files", DropMove, nil}}, 400, 300)
 	s.Frame()
 	s.a.dragOver(50, 50, DropFiles, DragData{Files: []string{"a.dosz"}})
 	s.Frame()
@@ -220,12 +221,25 @@ func TestDropAcceptRefusesOtherFiles(t *testing.T) {
 
 func TestDropRefusedPassesThroughWithoutReject(t *testing.T) {
 	var got []string
-	s := NewSim(Config{Root: picky{&got, "", DropCopy}}, 400, 300)
+	s := NewSim(Config{Root: picky{&got, "", DropCopy, nil}}, 400, 300)
 	s.Frame()
 	s.a.dragOver(50, 50, DropFiles, DragData{Files: []string{"a.iso"}})
 	s.Frame()
 	top := s.a.top()
 	if s.a.drag.refusing(top) != nil || s.a.drag.target(top) != nil {
 		t.Fatal("no Reject text: the drag should pass through, not be refused")
+	}
+}
+
+func TestDropPaintReplacesOverlay(t *testing.T) {
+	var got []DropPaint
+	var files []string
+	v := picky{&files, "DOSZ FILE ONLY", DropCopy, func(_ *Canvas, p DropPaint) { got = append(got, p) }}
+	s := NewSim(Config{Root: v}, 400, 300)
+	s.Frame()
+	s.a.dragOver(50, 50, DropFiles, DragData{Files: []string{"a.txt"}})
+	s.Frame()
+	if len(got) == 0 || !got[len(got)-1].Refused || got[len(got)-1].Text != "DOSZ FILE ONLY" {
+		t.Fatalf("paint calls %+v", got)
 	}
 }

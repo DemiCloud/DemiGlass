@@ -46,7 +46,21 @@ type DropZone struct {
 	// the source's cursor; use DropMove only if the application really takes
 	// the files over.
 	Effect DropEffect
-	Drop   func(DragData)
+	// Paint, if set, draws the zone's overlay instead of the toolkit's: a red
+	// cross and "DOSZ FILE ONLY", say, or nothing at all. It is called each
+	// frame while a drag is over the window, for a zone that takes the drag
+	// and, if Reject is set, for one that refuses it (DropPaint.Refused).
+	Paint func(*Canvas, DropPaint)
+	Drop  func(DragData)
+}
+
+// DropPaint is what a DropZone's Paint is told about the overlay to draw.
+type DropPaint struct {
+	Rect    Rect       // the zone
+	Text    string     // Hint, or Reject when Refused
+	Over    bool       // the pointer is over the zone
+	Refused bool       // the drag is one Accept turns away
+	Effect  DropEffect // what the source was told a drop does
 }
 
 // DropZone registers z for this frame; call it each frame, like DragSource.
@@ -54,7 +68,7 @@ type DropZone struct {
 // register a page-wide zone first and the smaller ones inside it after.
 func (c *Canvas) DropZone(z DropZone) {
 	c.a.drag.addTarget(dropTgt{r: z.Rect, layer: c.a.layer, kinds: z.Kinds, hint: z.Hint,
-		style: z.Style, reject: z.Reject, effect: z.Effect, accept: z.Accept, drop: z.Drop})
+		style: z.Style, reject: z.Reject, effect: z.Effect, accept: z.Accept, paint: z.Paint, drop: z.Drop})
 }
 
 // DropWindow registers z over the whole window, for an application that takes
@@ -102,6 +116,10 @@ func (a *App) drawDrag() {
 		if isOn {
 			fill = strong
 		}
+		if z.paint != nil {
+			z.paint(&Canvas{a}, DropPaint{Rect: r, Text: z.hint, Over: isOn, Effect: z.effect})
+			continue
+		}
 		if a.dropPanel(z, fill, accent, isOn) {
 			continue
 		}
@@ -120,7 +138,9 @@ func (a *App) drawDrag() {
 		muted := a.theme.Muted
 		wash := muted
 		wash.A = 60
-		if !a.dropPanel(ref, wash, muted, true) {
+		if z.paint != nil {
+			z.paint(&Canvas{a}, DropPaint{Rect: z.r, Text: z.reject, Over: true, Refused: true, Effect: z.effect})
+		} else if !a.dropPanel(ref, wash, muted, true) {
 			a.round(ref.r.X, ref.r.Y, ref.r.W, ref.r.H, rad, wash)
 			a.outline(ref.r.X, ref.r.Y, ref.r.W, ref.r.H, rad, max(a.ux(m.DropBorder), 1), muted, RGBA{})
 			size := 13.0

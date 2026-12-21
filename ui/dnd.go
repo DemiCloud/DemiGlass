@@ -57,6 +57,7 @@ type dropTgt struct {
 	effect DropEffect
 	accept func(DragData) bool
 	drop   func(DragData)
+	paint  func(*Canvas, DropPaint)
 }
 
 // DropEffect is what a zone does with a drop, told to the source (the file
