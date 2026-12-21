@@ -643,6 +643,10 @@ func (a *App) event(e Event) {
 			a.focusArea.key(sc, ctrl, 10)
 		}
 	case EventWheel:
+		if t := a.areaUnderMouse; t != nil && a.popup == nil && shiftHeld && t.maxw > t.gcols {
+			t.left = max(0, min(t.left-int(e.Wheel)*3, t.maxw-t.gcols))
+			break
+		}
 		if t := a.areaUnderMouse; t != nil && a.popup == nil && len(t.lines) > int(t.grows) {
 			t.top = max(0, min(t.top-int(e.Wheel)*3, len(t.lines)-int(t.grows)))
 			break
@@ -653,10 +657,17 @@ func (a *App) event(e Event) {
 		a.selDrag()
 		a.dragSel()
 		if t := a.dragBar; t != nil {
-			t.top = t.bar.at(a, t.by, t.bh, int(t.grows), len(t.lines), a.my)
+			if t.hbar.on {
+				t.left = t.hbar.at(a, t.hx, t.hw, t.gcols, t.maxw, a.mx)
+			} else {
+				t.top = t.bar.at(a, t.by, t.bh, int(t.grows), len(t.lines), a.my)
+			}
 		}
 		a.give(Event{Kind: EventMouseMove, X: a.mx, Y: a.my})
 	case EventMouseUp:
+		if t := a.dragBar; t != nil {
+			t.hbar.on, t.bar.on = false, false
+		}
 		a.drag.x, a.drag.y = a.mx, a.my
 		if a.drag.release(a.top()) {
 			a.tsel.drag = false

@@ -72,3 +72,31 @@ func TestTextAreaScrollbarAndWheel(t *testing.T) {
 		t.Fatalf("snapped back to the caret: %d", ta.top)
 	}
 }
+
+func TestTextAreaScrollsSideways(t *testing.T) {
+	ta := NewTextArea(strings.Repeat("x", 300) + "\nshort")
+	ta.ReadOnly = true
+	s := NewSim(Config{Root: areaBox{ta}}, 320, 200)
+	s.Move(50, 50)
+	s.Frame()
+	if ta.maxw != 300 || ta.left != 0 {
+		t.Fatalf("maxw %d left %d", ta.maxw, ta.left)
+	}
+	s.send(Event{Kind: EventWheel, Wheel: -1}) // no Shift: vertical, nothing to scroll
+	if ta.left != 0 {
+		t.Fatalf("plain wheel moved sideways: %d", ta.left)
+	}
+	shiftHeld = true
+	s.send(Event{Kind: EventWheel, Wheel: -1})
+	shiftHeld = false
+	if ta.left != 3 {
+		t.Fatalf("shift wheel: left %d", ta.left)
+	}
+	s.Frame()
+	y := ta.hbarY + 1
+	s.send(Event{Kind: EventMouseDown, Button: 1, X: ta.hx + ta.hw - 2, Y: y, Clicks: 1})
+	s.send(Event{Kind: EventMouseUp, Button: 1, X: ta.hx + ta.hw - 2, Y: y})
+	if want := ta.maxw - ta.gcols; ta.left != want {
+		t.Fatalf("bar end: left %d, want %d", ta.left, want)
+	}
+}

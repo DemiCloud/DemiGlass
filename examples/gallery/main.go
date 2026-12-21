@@ -43,6 +43,7 @@ type gallery struct {
 	list   ui.List
 	vlist  ui.VirtualList
 	split  ui.Splitter
+	form   ui.Splitter // the form page's divider: the controls and the code block
 	tree   ui.Tree
 	spin   ui.Spin
 	sw     ui.Switch
@@ -242,13 +243,13 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 		s.status = (fmt.Sprintf("%d of %d rows, %d selected", s.tbl.Shown(), len(s.rows), len(s.tbl.Selected())))
 		return
 	}
-	fw := min(c.Cols(300, 38), body.W-2*c.Cols(16, 2)) // narrower when the window is
-	// The whole page takes files, shown as a panel over it; the field below
-	// still takes text and files itself.
-	c.DropZone(ui.DropZone{Rect: body, Kinds: ui.DropFiles, Hint: "Drop files here",
-		Drop: func(d ui.DragData) { s.last = strings.Join(d.Files, ", ") }})
-	in := ui.Rect{X: body.X + c.Cols(16, 2), Y: body.Y + c.Rows(16, 1), W: fw, H: body.H}
-	s.drawDoc(c, ui.Rect{X: in.X + fw + c.Cols(16, 2), Y: in.Y, W: body.X + body.W - (in.X + fw + c.Cols(16, 2)) - c.Cols(16, 2), H: body.H - c.Rows(16, 2)})
+	m := c.Cols(16, 2)
+	if s.form.MinA == 0 { // the consumer's choice: the divider is optional, and the window size does not set it
+		s.form = ui.Splitter{Vertical: true, MinA: 180, MinB: 120, Pos: float64(c.Cols(300, 38)+m) / float64(max(body.W, 1))}
+	}
+	pa, pb := s.form.Draw(c, ui.Rect{X: body.X + m, Y: body.Y + c.Rows(16, 1), W: body.W - 2*m, H: body.H - c.Rows(16, 2)})
+	in := ui.Rect{X: pa.X, Y: pa.Y, W: pa.W - m, H: body.H}
+	s.drawDoc(c, pb)
 	st := ui.NewStack(in, c.Rows(8, 1)) // heights follow the text size, so nothing is placed by a fixed offset
 	s.name.Placeholder = "Your name"
 	s.log.ReadOnly = true
@@ -408,7 +409,7 @@ func (s *gallery) Event(e ui.Event) bool {
 	if s.page == 2 && s.tabs.Selected == 1 && s.tbl.Event(e) {
 		return true
 	}
-	if s.page == 0 && s.combo.Event(e) {
+	if s.page == 0 && (s.form.Event(e) || s.combo.Event(e)) {
 		return true
 	}
 	if s.page == 1 && s.tbl.Event(e) {

@@ -46,7 +46,12 @@ type TextArea struct {
 	gx, gy, glh, gcw, gtx int32
 
 	bar    barDrag
-	by, bh int32     // where the scrollbar was last drawn
+	by, bh int32   // where the scrollbar was last drawn
+	hbar   barDrag // the horizontal bar's drag
+	hx, hw int32   // where the horizontal bar was last drawn
+	hbarY  int32
+	gcols  int       // columns visible, as last drawn
+	maxw   int       // the longest line, in runes, as last drawn
 	seen   pos       // the caret when the view last followed it
 	hl     [][]Token // syntax colours per line, when the text has any
 }
@@ -339,6 +344,12 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 		}
 	}
 	t.top = max(0, min(t.top, len(t.lines)-1))
+	t.maxw = 0
+	for _, l := range t.lines {
+		t.maxw = max(t.maxw, utf8.RuneCountInString(l))
+	}
+	t.gcols = cols
+	t.left = max(0, min(t.left, t.maxw-cols))
 	gutter := a.either(36, 4*cellW) // line numbers
 	tx := x + pad + gutter
 	t.gx, t.gy, t.glh, t.gcw, t.gtx = x, y+pad, lh, cw, tx
@@ -389,6 +400,15 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 	a.popClip()
 	t.by, t.bh = y+a.deco(4), h-a.deco(8)
 	a.scrollbar(x+w-a.either(8, cellW), t.by, t.bh, t.top, rows, len(t.lines))
+	t.hx, t.hw = tx, w-pad-gutter-a.scrollW()
+	if t.maxw > cols && t.hw > 0 {
+		sw := a.scrollW()
+		th := max(a.thumbMinV(), t.hw*int32(cols)/int32(t.maxw))
+		thx := t.hx + (t.hw-th)*int32(t.left)/int32(max(1, t.maxw-cols))
+		by := y + h - sw - pad/5
+		t.hbarY = by
+		a.scrollbarTrack(Rect{t.hx, by, t.hw, sw}, false, Rect{thx, by, th, sw})
+	}
 	if t.Disabled {
 		return
 	}
@@ -416,6 +436,14 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 		a.clipHit(x+w-a.barStrip(), y, a.barStrip(), h, func(bool) {
 			a.focusArea, a.focus = t, nil
 			t.top = t.bar.press(a, t.by, t.bh, t.top, rows, len(t.lines), a.my)
+			t.hbar.on = false
+			a.dragBar = t
+		})
+	}
+	if t.maxw > cols && t.hw > 0 { // the strip along the bottom edge is the horizontal bar's
+		a.clipHit(t.hx, y+h-a.barStrip(), t.hw, a.barStrip(), func(bool) {
+			a.focusArea, a.focus = t, nil
+			t.left = t.hbar.press(a, t.hx, t.hw, t.left, cols, t.maxw, a.mx)
 			a.dragBar = t
 		})
 	}
