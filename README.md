@@ -41,6 +41,8 @@ Lists, trees and closed combo boxes choose by typing the start of an item.
 
 Ready-made dialogs: `App.Alert` (long text scrolls and can be copied), `Confirm` and `ConfirmDanger` (with your own button label) and `About`.
 
+`ui.QR{Text: s}` draws a QR code (black on white with a quiet zone, whatever the theme; half blocks in a terminal). `Size(c)` gives the room it needs and `Draw(c, r)` draws it centred in `r`, or nothing and `false` if it does not fit. `Err()` reports text too long to encode (`ErrQRTooLong`). `QR` never logs or formats its text.
+
 The same example runs in a window with `go run ./examples/gallery` and in a terminal with `go build -tags tui ./examples/gallery && DEMIGLASS_BACKEND=tui ./gallery`.
 
 `gallery -save-geometry` keeps the window's size, position and maximized state in `gallery.state` beside the executable, as a `ui.WindowState` set in `Config.State` (an app decides for itself where to keep it).
