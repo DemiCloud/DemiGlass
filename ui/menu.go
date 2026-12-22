@@ -292,6 +292,15 @@ func (b *MenuBar) Draw(c *Canvas, r Rect) {
 	}
 }
 
+// EndX is the x where the bar's last label ends, as of the last Draw (the
+// bar's own start before any).
+func (b *MenuBar) EndX() int32 {
+	if n := len(b.rects); n > 0 {
+		return b.rects[n-1].X + b.rects[n-1].W
+	}
+	return b.r.X
+}
+
 // show opens menu i, under its label.
 func (b *MenuBar) show(i int) {
 	if b.a == nil || i < 0 || i >= len(b.rects) {

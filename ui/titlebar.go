@@ -1,0 +1,75 @@
+package ui
+
+import "image"
+
+// TitleBar is the title row of a borderless window (Config.Borderless): an
+// optional Icon, the Menu bar and the minimize, maximize and close buttons on
+// one line, with the empty space between them dragging the window. Draw it
+// where the title bar goes and set Config.HitTest to its HitTest; the toolkit
+// adds the resize edges itself.
+//
+// The menu bar's events are still the app's to route: pass them to
+// Menu.Event as usual. In a terminal the row is just the menu bar, since the
+// terminal has its own title bar and controls.
+type TitleBar struct {
+	Icon image.Image // drawn before the menus; nil for none
+	Menu *MenuBar    // nil for a bar of icon and buttons only
+
+	bar     Rect // where it was drawn, in pixels
+	menuX0  int32
+	menuX1  int32
+	capX    int32
+	icon    *texture
+	iconSrc image.Image
+}
+
+// Draw draws the title bar in r, a row about ControlH high.
+func (t *TitleBar) Draw(c *Canvas, r Rect) {
+	t.bar = r
+	c.Fill(r, c.Theme().MenuBar)
+	x, end := r.X, r.X+r.W
+	if !c.Cells() {
+		end = c.CaptionButtons(r)
+		if t.Icon != nil {
+			size := r.H / 2
+			x += size / 2
+			if t.iconSrc != t.Icon || t.icon == nil {
+				t.iconSrc = t.Icon
+				t.icon = c.a.upload(toNRGBA(t.Icon), true)
+			}
+			c.a.image(t.icon, x, r.Y+(r.H-size)/2, size)
+			x += size + size/2
+		}
+	}
+	t.capX, t.menuX0, t.menuX1 = end, x, x
+	if t.Menu != nil {
+		t.Menu.Draw(c, Rect{x, r.Y, max(end-x, 0), r.H})
+		t.menuX1 = max(t.Menu.EndX(), x)
+	}
+}
+
+// HitTest is Config.HitTest for a window whose title row is this bar: the
+// bar's empty space (and its icon) moves the window; menus and buttons do
+// not.
+func (t *TitleBar) HitTest(x, y int32) int {
+	b := t.bar
+	if b.W == 0 || y < b.Y || y >= b.Y+b.H || x < b.X || x >= t.capX {
+		return HitNormal
+	}
+	if x >= t.menuX0 && x < t.menuX1 {
+		return HitNormal
+	}
+	return HitDrag
+}
+
+// toNRGBA converts img to non-premultiplied RGBA pixels.
+func toNRGBA(img image.Image) *image.NRGBA {
+	b := img.Bounds()
+	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	for y := 0; y < b.Dy(); y++ {
+		for x := 0; x < b.Dx(); x++ {
+			out.Set(x, y, img.At(b.Min.X+x, b.Min.Y+y))
+		}
+	}
+	return out
+}
