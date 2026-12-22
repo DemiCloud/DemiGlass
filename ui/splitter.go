@@ -93,7 +93,7 @@ func (s *Splitter) Draw(c *Canvas, r Rect) (Rect, Rect) {
 	}
 	s.kbOn = on
 
-	a.note(Node{Role: RoleSplitter, Name: "Splitter", Value: strconv.Itoa(int(s.pos()*100+.5)) + "%", R: s.div, Focused: s.kbOn})
+	a.note(Node{Role: RoleSplitter, Name: lang.Splitter, Value: strconv.Itoa(int(s.pos()*100+.5)) + "%", R: s.div, Focused: s.kbOn})
 	hover := !s.drag && c.Hovered(s.div) && a.popup == nil
 	if s.drag || hover {
 		a.win.cursor = s.cursor()

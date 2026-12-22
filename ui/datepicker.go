@@ -352,7 +352,7 @@ func (dp *DatePicker) Draw(c *Canvas, x, y, w int32) int32 {
 				v += r.Text
 			}
 		}
-		a.note(Node{Role: RoleEdit, Name: "Date", Value: v, R: dp.rect, Focused: dp.kbOn && !dp.Disabled, Disabled: dp.Disabled, Invoke: dp.open})
+		a.note(Node{Role: RoleEdit, Name: lang.Date, Value: v, R: dp.rect, Focused: dp.kbOn && !dp.Disabled, Disabled: dp.Disabled, Invoke: dp.open})
 	}
 	_, masked := maskTokens(dp.layout())
 	mono := masked // numeric layouts: fixed-width, so a digit replaces its ghost in place
@@ -708,7 +708,7 @@ func (cal *calendar) draw(a *App) {
 		if a.hovered(btn.X, btn.Y, btn.W, btn.H) {
 			a.round(btn.X, btn.Y, btn.W, btn.H, hr, th.Highlight)
 		}
-		name := [2]string{"Previous", "Next"}[i]
+		name := [2]string{lang.Previous, lang.Next}[i]
 		a.note(Node{Role: RoleButton, Name: name, R: btn, Invoke: func() {
 			switch cal.mode {
 			case calDays:

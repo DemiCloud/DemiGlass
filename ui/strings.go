@@ -12,6 +12,9 @@ type Strings struct {
 	CopyAll                                         string // the read-only text menu's second item
 	OpenFile, SaveFile                              string // file dialog titles when the app gives none
 
+	// Names the screen reader speaks for parts the app cannot label.
+	Date, Splitter, Previous, Next string
+
 	Calendar Calendar
 }
 
@@ -41,6 +44,7 @@ func EnglishStrings() Strings {
 		Undo: "Undo", Redo: "Redo", Cut: "Cut", Copy: "Copy", Paste: "Paste",
 		Delete: "Delete", SelectAll: "Select All", CopyAll: "Copy all",
 		OpenFile: "Open File", SaveFile: "Save File",
+		Date: "Date", Splitter: "Splitter", Previous: "Previous", Next: "Next",
 		Calendar: c,
 	}
 }
@@ -66,6 +70,10 @@ func (s Strings) withDefaults() Strings {
 	fill(&s.CopyAll, e.CopyAll)
 	fill(&s.OpenFile, e.OpenFile)
 	fill(&s.SaveFile, e.SaveFile)
+	fill(&s.Date, e.Date)
+	fill(&s.Splitter, e.Splitter)
+	fill(&s.Previous, e.Previous)
+	fill(&s.Next, e.Next)
 	fill(&s.Calendar.Title, e.Calendar.Title)
 	fill(&s.Calendar.Long, e.Calendar.Long)
 	for i := range s.Calendar.Months {
