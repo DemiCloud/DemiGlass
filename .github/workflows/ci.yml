@@ -55,6 +55,9 @@ jobs:
           done
   macos:
     runs-on: macos-latest
+    # GitHub's macOS runners are often unavailable; that must not fail the run (the cross job still builds darwin).
+    continue-on-error: true
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
