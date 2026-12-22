@@ -58,17 +58,19 @@ type CellStyle struct{ Fg, Bg, Dot RGBA }
 // whenever the data changes (a change of Len is noticed by itself).
 type Table struct {
 	Columns     []Column
-	Len         func() int                   // number of rows
-	Cell        func(row, col int) string    // the text of a cell
-	Less        func(col, a, b int) bool     // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
-	OnSelect    func()                       // the selection changed
-	OnOpen      func(row int)                // double click, or Enter on the cursor row
-	OnOpenCell  func(row, col int)           // the same, with the column (an index into Columns): the one double clicked, or for Enter the last one clicked (the first shown if none)
-	OnMenu      func(row int) []MenuItem     // right click on a row (-1 for empty space): the items to show
-	NoStripes   bool                         // plain rows
-	Placeholder string                       // shown when no rows are
-	Style       func(row, col int) CellStyle // optional: colours of a cell; the zero value is the theme's
-	Key         func(row int) string         // optional: a row's identity, so the selection and cursor follow a row when the data changes
+	Len         func() int                      // number of rows
+	Cell        func(row, col int) string       // the text of a cell
+	Less        func(col, a, b int) bool        // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
+	OnSelect    func()                          // the selection changed
+	OnOpen      func(row int)                   // double click, or Enter on the cursor row
+	OnOpenCell  func(row, col int)              // the same, with the column (an index into Columns): the one double clicked, or for Enter the last one clicked (the first shown if none)
+	OnMenu      func(row int) []MenuItem        // right click on a row (-1 for empty space): the items to show
+	NoStripes   bool                            // plain rows
+	Placeholder string                          // shown when no rows are
+	Style       func(row, col int) CellStyle    // optional: colours of a cell; the zero value is the theme's
+	Key         func(row int) string            // optional: a row's identity, so the selection and cursor follow a row when the data changes
+	Editable    func(row, col int) bool         // optional: which cells the user can edit in place (F2, Enter or a double click on one); col is an index into Columns
+	OnEdit      func(row, col int, text string) // the user committed an edited cell whose text changed; the table shows Cell until the app's data changes
 
 	fixed    map[int]bool // columns the user sized: the last one then no longer stretches
 	filter   string
@@ -106,6 +108,7 @@ type Table struct {
 	grab       int32 // where in the scrollbar thumb a drag took hold
 	moved      bool
 	dropAt     int // place in cols the dragged header would take
+	ed         *cellEdit
 }
 
 func (t *Table) init() {
@@ -151,6 +154,7 @@ func (t *Table) Refresh() {
 	if t.anc >= n {
 		t.anc = -1
 	}
+	t.resolveEdit(n)
 	t.snap()
 	t.clamp()
 }
@@ -888,6 +892,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 			}
 		}
 	}
+	t.drawEdit(c, r, body)
 	c.Scrollbar(r.X+r.W-a.scrollOff(), body.Y, body.H, t.top, t.pageRows(), len(t.order))
 	if t.total > r.W {
 		w := a.uy(a.metrics().ScrollW)
@@ -1012,6 +1017,12 @@ func (t *Table) down(e Event) bool {
 	if a.popup != nil {
 		return false
 	}
+	if t.ed != nil {
+		if e.X >= t.ed.r.X && e.X < t.ed.r.X+t.ed.r.W && e.Y >= t.ed.r.Y && e.Y < t.ed.r.Y+t.ed.r.H {
+			return true // the editor took it
+		}
+		t.commitEdit()
+	}
 	if !t.inRect(e.X, e.Y) {
 		t.focused = false
 		return false
@@ -1084,6 +1095,9 @@ func (t *Table) down(e Event) bool {
 		t.curCol = t.cols[k].idx
 	}
 	if e.Clicks >= 2 {
+		if t.curCol >= 0 && t.Edit(t.order[di], t.curCol) {
+			return true
+		}
 		t.open(t.order[di])
 	}
 	return true
@@ -1306,6 +1320,12 @@ func (t *Table) open(row int) {
 	if t.OnOpenCell == nil {
 		return
 	}
+	t.OnOpenCell(row, t.keyCol())
+}
+
+// keyCol is the column a key acts on: the last one clicked, else the first
+// shown (-1 if none is).
+func (t *Table) keyCol() int {
 	col := t.curCol
 	if col < 0 || col >= len(t.Columns) || t.Columns[col].Hidden {
 		col = -1
@@ -1316,7 +1336,7 @@ func (t *Table) open(row int) {
 			}
 		}
 	}
-	t.OnOpenCell(row, col)
+	return col
 }
 
 // ColumnItems is the header's right-click menu: one checked item per column
@@ -1347,7 +1367,7 @@ func (t *Table) columnMenu(x, y int32) {
 }
 
 func (t *Table) key(e Event) bool {
-	if t.app.popup != nil {
+	if t.app.popup != nil || t.ed != nil {
 		return false
 	}
 	to := -2 // the place to move the cursor to
@@ -1379,7 +1399,14 @@ func (t *Table) key(e Event) bool {
 			t.app.SetClipboard(t.text(t.Rows(true), false, "\t", false))
 			return true
 		}
+	case KeyF2:
+		if t.cur >= 0 && t.Edit(t.cur, t.keyCol()) {
+			return true
+		}
 	case scReturn, scKPEnter:
+		if t.cur >= 0 && t.Edit(t.cur, t.keyCol()) {
+			return true
+		}
 		if t.cur >= 0 && (t.OnOpen != nil || t.OnOpenCell != nil) {
 			t.open(t.cur)
 			return true

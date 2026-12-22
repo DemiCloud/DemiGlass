@@ -654,6 +654,7 @@ func (a *App) event(e Event) {
 			a.quit = true
 		case ctrl && sc == scC && a.tsel.active:
 			a.copyText(a.selected_())
+		case a.cellEditKey(sc, ctrl, e.Alt):
 		case a.kbKey(sc, ctrl, e.Alt):
 		case a.give(ev):
 		case sc == scEscape && len(a.modals) > 0:

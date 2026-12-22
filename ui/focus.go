@@ -12,6 +12,7 @@ type focusState struct {
 	focusKey  any       // key of the keyboard-focused stop, nil none
 	flashEnd  time.Time // until when the focused button shows pressed after Enter or Space
 	focusSeen bool      // the focused Field or TextArea was drawn this frame
+	cellEd    *Table    // the table with a cell being edited, whose editor has the focus
 
 	stops []tabStop   // the controls Tab visits, in draw order
 	stopN map[any]int // how often each stop key was used this frame

@@ -525,10 +525,14 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 
 // drawField draws f in a box and makes a click focus it.
 func (a *App) drawField(f *Field, x, y, w int32) {
+	a.drawFieldIn(f, x, y, w, a.uy(a.metrics().ControlH), true)
+}
+
+// drawFieldIn is drawField in a box h high; stop says whether Tab visits it.
+func (a *App) drawFieldIn(f *Field, x, y, w, h int32, stop bool) {
 	if a.focus == f {
 		a.focusSeen = true
 	}
-	h := a.uy(a.metrics().ControlH)
 	focused := a.focus == f && !f.Disabled
 	border, tcol := a.controlLine(), a.theme.Text
 	if focused {
@@ -590,7 +594,9 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 	if f.Disabled {
 		return
 	}
-	a.stop(f, Rect{X: x, Y: y, W: w, H: h}, nil, f)
+	if stop {
+		a.stop(f, Rect{X: x, Y: y, W: w, H: h}, nil, f)
+	}
 	a.clipHit(x, y, w, h, func(double bool) {
 		if a.rightClicking {
 			f.rightClickAt(a)
