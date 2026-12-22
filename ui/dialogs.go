@@ -1,5 +1,7 @@
 package ui
 
+import "strings"
+
 // bodyW is the logical width of the text in the ready-made dialogs.
 const bodyW = 360
 
@@ -13,32 +15,51 @@ type AboutInfo struct {
 	URL         string // shown as a link that opens in the browser
 }
 
-// Alert shows title and text in a modal with one OK button. Call it from the
+// maxBodyLines is how many lines of text a dialog shows before the text
+// scrolls: an Alert longer than this gets a read-only, copyable view.
+const maxBodyLines = 12
+
+// Alert shows title and text in a modal with one OK button. Text longer than
+// a dozen lines scrolls and can be selected and copied. Call it from the
 // loop (an event, a click or a Post func).
 func (a *App) Alert(title, text string) {
-	b := &textBody{a: a, lines: a.bodyLines(text)}
-	d := &Dialog{Title: title, Body: b, BodySize: b.size()}
+	var b View
+	var sz Size
+	if lines := a.bodyLines(text); len(lines) > maxBodyLines {
+		sb := a.newScrollBody(lines)
+		b, sz = sb, sb.size()
+	} else {
+		tb := &textBody{a: a, lines: lines}
+		b, sz = tb, tb.size()
+	}
+	d := &Dialog{Title: title, Body: b, BodySize: sz}
 	d.Right = []DialogButton{{Label: lang.OK, Default: true, Cancel: true}}
 	d.Open(a)
 }
 
-// Confirm shows title and text in a modal with OK and Cancel buttons. ok runs
-// when the user chooses OK; Cancel and Esc just close it. Enter presses OK.
-func (a *App) Confirm(title, text string, ok func()) {
-	a.confirm(title, text, false, ok)
+// Confirm shows title and text in a modal with a confirm button and Cancel.
+// okLabel names the confirm button ("" is Strings.OK, so "Delete" or "Save"
+// can say what it does). ok runs when the user chooses it; Cancel and Esc
+// just close the dialog. Enter presses the confirm button.
+func (a *App) Confirm(title, text, okLabel string, ok func()) {
+	a.confirm(title, text, okLabel, false, ok)
 }
 
-// ConfirmDanger is Confirm for a destructive action: OK is drawn in the
-// danger colour and Enter presses Cancel, so a stray key cannot confirm.
-func (a *App) ConfirmDanger(title, text string, ok func()) {
-	a.confirm(title, text, true, ok)
+// ConfirmDanger is Confirm for a destructive action: the confirm button is
+// drawn in the danger colour and Enter presses Cancel, so a stray key cannot
+// confirm.
+func (a *App) ConfirmDanger(title, text, okLabel string, ok func()) {
+	a.confirm(title, text, okLabel, true, ok)
 }
 
-func (a *App) confirm(title, text string, danger bool, ok func()) {
+func (a *App) confirm(title, text, okLabel string, danger bool, ok func()) {
+	if okLabel == "" {
+		okLabel = lang.OK
+	}
 	b := &textBody{a: a, lines: a.bodyLines(text)}
 	d := &Dialog{Title: title, Body: b, BodySize: b.size()}
 	d.Right = []DialogButton{
-		{Label: lang.OK, Do: ok, Default: !danger, Danger: danger},
+		{Label: okLabel, Do: ok, Default: !danger, Danger: danger},
 		{Label: lang.Cancel, Cancel: true, Default: danger},
 	}
 	d.Open(a)
@@ -106,6 +127,32 @@ func (b *textBody) Draw(c *Canvas, r Rect) {
 }
 
 func (b *textBody) Event(Event) bool { return false }
+
+// scrollBody is long dialog text in a read-only TextArea: it scrolls and its
+// text can be selected and copied.
+type scrollBody struct {
+	a *App
+	t *TextArea
+}
+
+func (a *App) newScrollBody(lines []string) *scrollBody {
+	t := NewTextArea(strings.Join(lines, "\n"))
+	t.ReadOnly, t.NoLineNumbers = true, true
+	return &scrollBody{a: a, t: t}
+}
+
+func (b *scrollBody) size() Size {
+	return Size{W: bodyW, H: b.a.logical(int32(maxBodyLines) * b.a.pitch())}
+}
+
+func (b *scrollBody) Draw(c *Canvas, r Rect) {
+	if c.a.focusArea == nil && c.a.focus == nil {
+		c.Focus(b.t)
+	}
+	c.TextArea(b.t, r, c.Focused(b.t))
+}
+
+func (b *scrollBody) Event(Event) bool { return false }
 
 // aboutBody is the version, the description and a link.
 type aboutBody struct {

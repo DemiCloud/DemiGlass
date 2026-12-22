@@ -39,6 +39,8 @@ Buttons, fields and text areas (undo, selection, edit menu), combo boxes (option
 
 Lists, trees and closed combo boxes choose by typing the start of an item.
 
+Ready-made dialogs: `App.Alert` (long text scrolls and can be copied), `Confirm` and `ConfirmDanger` (with your own button label) and `About`.
+
 The same example runs in a window with `go run ./examples/gallery` and in a terminal with `go build -tags tui ./examples/gallery && DEMIGLASS_BACKEND=tui ./gallery`.
 
 `gallery -save-geometry` keeps the window's size, position and maximized state in `gallery.state` beside the executable, as a `ui.WindowState` set in `Config.State` (an app decides for itself where to keep it).
@@ -52,3 +54,7 @@ The same example runs in a window with `go run ./examples/gallery` and in a term
 | ![Table](docs/table-dark.png) | ![Table](docs/table-light.png) |
 
 The images come from `SHOTS_DIR=docs go test ./examples/gallery`.
+
+## Tools
+
+`go run ./cmd/mkico -o app.ico icon.png` builds a Windows `.ico` from PNGs, or from one PNG scaled to the standard sizes.

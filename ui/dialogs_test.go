@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
 
 func TestAlertConfirmAbout(t *testing.T) {
 	s := NewSim(Config{}, 640, 400)
@@ -16,26 +20,26 @@ func TestAlertConfirmAbout(t *testing.T) {
 	}
 
 	n := 0
-	a.Confirm("Delete?", "This cannot be undone.", func() { n++ })
+	a.Confirm("Delete?", "This cannot be undone.", "", func() { n++ })
 	s.Frame()
 	if err := s.ClickText("Cancel"); err != nil || n != 0 || s.Has("Delete?") {
 		t.Fatalf("cancel: err %v n %d", err, n)
 	}
-	a.Confirm("Delete?", "This cannot be undone.", func() { n++ })
+	a.Confirm("Delete?", "This cannot be undone.", "", func() { n++ })
 	s.Frame()
 	s.Key(scReturn)
 	if n != 1 || s.Has("Delete?") {
 		t.Fatalf("Enter on Confirm: n %d", n)
 	}
-	a.ConfirmDanger("Delete?", "Really.", func() { n++ })
+	a.ConfirmDanger("Delete?", "Really.", "Delete", func() { n++ })
 	s.Frame()
 	s.Key(scReturn)
 	if n != 1 || s.Has("Delete?") {
 		t.Fatalf("Enter on ConfirmDanger confirmed or stayed open: n %d", n)
 	}
-	a.ConfirmDanger("Delete?", "Really.", func() { n++ })
+	a.ConfirmDanger("Delete?", "Really.", "Delete", func() { n++ })
 	s.Frame()
-	if err := s.ClickText("OK"); err != nil || n != 2 {
+	if err := s.ClickText("Delete"); err != nil || n != 2 {
 		t.Fatalf("danger OK: err %v n %d", err, n)
 	}
 
@@ -49,5 +53,23 @@ func TestAlertConfirmAbout(t *testing.T) {
 	s.Key(scEscape)
 	if s.Has("About Demo") {
 		t.Fatal("Esc did not close About")
+	}
+}
+
+func TestAlertLongTextScrolls(t *testing.T) {
+	s := NewSim(Config{}, 640, 400)
+	a := s.App()
+	var long []string
+	for i := 1; i <= 40; i++ {
+		long = append(long, fmt.Sprintf("line %d", i))
+	}
+	a.Alert("Log", strings.Join(long, "\n"))
+	s.Frame()
+	if !s.Has("line 1") || s.Has("line 40") || !s.Has("OK") {
+		t.Fatalf("long alert should show the top only:\n%s", s.Dump())
+	}
+	s.Key(scReturn)
+	if s.Has("Log") {
+		t.Fatal("Enter did not close the long alert")
 	}
 }
