@@ -197,7 +197,7 @@ func (c *Canvas) CaptionButtons(r Rect) int32 {
 		b := Rect{x0 + int32(i)*bw, r.Y, bw, r.H}
 		if c.Hovered(b) {
 			if i == 2 {
-				c.Fill(b, RGBA{196, 43, 28, 255})
+				c.Fill(b, t.ButtonDanger)
 			} else {
 				c.Fill(b, t.SurfaceHover)
 			}
@@ -225,9 +225,13 @@ func (c *Canvas) CaptionButtons(r Rect) int32 {
 				c.OnClick(b, func(bool) { a.Maximize() })
 			}
 		case 2:
+			xc := t.Text
+			if c.Hovered(b) {
+				xc = a.onAccent()
+			}
 			for k := int32(0); k < g; k++ { // an X, one step a pixel
-				c.Fill(Rect{gx + k, gy + k, s, s}, t.Text)
-				c.Fill(Rect{gx + g - 1 - k, gy + k, s, s}, t.Text)
+				c.Fill(Rect{gx + k, gy + k, s, s}, xc)
+				c.Fill(Rect{gx + g - 1 - k, gy + k, s, s}, xc)
 			}
 			c.OnClick(b, func(bool) { a.Quit() })
 		}

@@ -45,7 +45,12 @@ func themeColors(t *Theme) map[string]*RGBA {
 		"disabled":      &t.Disabled,
 		"shadow":        &t.Shadow,
 		"backdrop":      &t.Backdrop,
+		"on_accent":     &t.OnAccent,
 		"stripe":        &t.Stripe,
+		"syn_keyword":   &t.SynKeyword,
+		"syn_type":      &t.SynType,
+		"syn_string":    &t.SynString,
+		"syn_number":    &t.SynNumber,
 		"scroll_track":  &t.ScrollTrack,
 		"scroll_thumb":  &t.ScrollThumb,
 	}

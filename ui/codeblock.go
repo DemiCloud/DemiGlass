@@ -356,15 +356,21 @@ func (a *App) syntaxColor(k TokenKind, text RGBA) RGBA {
 		}
 		return l
 	}
+	set := func(c, d, l RGBA) RGBA {
+		if c.A != 0 {
+			return c
+		}
+		return pick(d, l)
+	}
 	switch k {
 	case TokenKeyword:
-		return pick(RGBA{197, 134, 192, 255}, RGBA{150, 40, 160, 255})
+		return set(th.SynKeyword, RGBA{197, 134, 192, 255}, RGBA{150, 40, 160, 255})
 	case TokenType:
-		return pick(RGBA{86, 182, 194, 255}, RGBA{0, 120, 130, 255})
+		return set(th.SynType, RGBA{86, 182, 194, 255}, RGBA{0, 120, 130, 255})
 	case TokenString:
-		return pick(RGBA{143, 200, 120, 255}, RGBA{30, 130, 50, 255})
+		return set(th.SynString, RGBA{143, 200, 120, 255}, RGBA{30, 130, 50, 255})
 	case TokenNumber:
-		return pick(RGBA{209, 154, 102, 255}, RGBA{180, 90, 0, 255})
+		return set(th.SynNumber, RGBA{209, 154, 102, 255}, RGBA{180, 90, 0, 255})
 	case TokenComment:
 		return th.Faint
 	case TokenKey:

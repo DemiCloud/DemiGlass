@@ -23,6 +23,8 @@ type Theme struct {
 	Shadow                   RGBA // one layer of a popup's soft shadow (three are stacked); zero alpha is black at 8%
 	OnAccent                 RGBA // text and glyphs on the accent or danger fill; zero alpha is white
 	Backdrop                 RGBA // dims what a modal covers; zero alpha is black at 55%
+	SynKeyword, SynType      RGBA // code block colours; zero alpha derives one from the background's lightness
+	SynString, SynNumber     RGBA
 	ScrollTrack, ScrollThumb RGBA
 	Metrics                  Metrics // sizes; zero fields take the backend defaults
 	HighContrast             bool    // set by HighContrastTheme
