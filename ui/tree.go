@@ -179,7 +179,7 @@ func (t *Tree) Draw(c *Canvas, r Rect) {
 		}
 		t.kbOn = on
 	}
-	border := th.Line
+	border := a.controlLine()
 	if t.focused {
 		border = th.Accent
 	}

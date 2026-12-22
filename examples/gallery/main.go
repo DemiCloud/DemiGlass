@@ -170,7 +170,7 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 			Len:      func() int { return 100000 },
 			RowH:     func(i int) int32 { return 28 + int32(i%3)*10 },
 			Row: func(c *ui.Canvas, i int, r ui.Rect) {
-				c.Text(fmt.Sprintf("Row %d of 100000", i+1), r.X+6, r.Y+4, 13, i%3 == 0, c.Theme().Text)
+				c.Text(fmt.Sprintf("Row %d of 100000", i+1), r.X+6, r.Y+(r.H-c.LineHeight(13, i%3 == 0))/2, 13, i%3 == 0, c.Theme().Text)
 			},
 		}
 	}

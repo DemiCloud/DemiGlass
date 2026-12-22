@@ -312,7 +312,7 @@ func (dp *DatePicker) Draw(c *Canvas, x, y, w int32) int32 {
 	} else if !dp.focused && dp.editing {
 		dp.commit()
 	}
-	border, tcol := th.Line, th.Text
+	border, tcol := a.controlLine(), th.Text
 	switch {
 	case dp.Disabled:
 		border, tcol = th.Disabled, th.Faint
@@ -363,7 +363,7 @@ func (dp *DatePicker) Draw(c *Canvas, x, y, w int32) int32 {
 	for _, r := range rs {
 		col, txt := tcol, r.Text
 		if r.Ghost {
-			col = th.Faint
+			col = a.placeholder()
 		}
 		var tw int32
 		if mono {

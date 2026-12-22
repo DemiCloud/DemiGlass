@@ -41,6 +41,8 @@ func themeColors(t *Theme) map[string]*RGBA {
 		"muted":         &t.Muted,
 		"faint":         &t.Faint,
 		"line":          &t.Line,
+		"control_line":  &t.ControlLine,
+		"placeholder":   &t.Placeholder,
 		"error":         &t.Error,
 		"disabled":      &t.Disabled,
 		"shadow":        &t.Shadow,

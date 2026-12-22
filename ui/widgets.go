@@ -521,7 +521,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 	}
 	h := a.uy(a.metrics().ControlH)
 	focused := a.focus == f && !f.Disabled
-	border, tcol := a.theme.Line, a.theme.Text
+	border, tcol := a.controlLine(), a.theme.Text
 	if focused {
 		border = a.theme.Accent
 	}
@@ -539,7 +539,7 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 	f.tx = x + fp
 	pre := focused && !f.ReadOnly && a.composing()
 	if f.Text == "" && !pre {
-		a.text(a.ellipsize(f.Placeholder, inner, 13, false), x+fp, ty, 13, false, a.theme.Faint)
+		a.text(a.ellipsize(f.Placeholder, inner, 13, false), x+fp, ty, 13, false, a.placeholder())
 		if focused {
 			r := Rect{x + fp, ty, a.hair(), lh}
 			a.caret(r, a.theme.Accent)
@@ -1251,7 +1251,7 @@ func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 		w += gap + a.textWidth(label, 13, false)
 	}
 	hover := fn != nil && a.hovered(x, y, w, a.uy(a.metrics().ControlH))
-	border, fill := a.theme.Line, a.theme.Field
+	border, fill := a.controlLine(), a.theme.Field
 	switch {
 	case fn == nil:
 		border = a.theme.Disabled

@@ -57,7 +57,7 @@ func (r *Radio) Draw(c *Canvas, x, y, w int32) int32 {
 		by := ry + (r.rowH-s)/2
 		row := Rect{x, ry, w, r.rowH}
 		on := i == r.Selected
-		border, inside, tcol := th.Line, th.Field, th.Text
+		border, inside, tcol := a.controlLine(), th.Field, th.Text
 		switch {
 		case r.Disabled:
 			border, tcol = th.Disabled, th.Faint

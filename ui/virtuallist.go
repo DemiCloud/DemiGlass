@@ -183,7 +183,7 @@ func (l *VirtualList) Draw(c *Canvas, r Rect) {
 		}
 		l.kbOn = on
 	}
-	border := th.Line
+	border := a.controlLine()
 	if l.focused {
 		border = th.Accent
 	}

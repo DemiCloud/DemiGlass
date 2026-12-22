@@ -116,7 +116,7 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	}
 	open := a.popup != nil && a.popup.owner == nil && cb.isOpen()
 	a.note(Node{Role: RoleEdit, Name: cb.Placeholder, Value: cb.Text(), R: cb.rect, Focused: cb.kbOn && !cb.Disabled, Disabled: cb.Disabled})
-	border, tcol := th.Line, th.Text
+	border, tcol := a.controlLine(), th.Text
 	switch {
 	case cb.Disabled:
 		border, tcol = th.Disabled, th.Faint
@@ -129,7 +129,7 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	a.border(x, y, w, h, rad, a.hair(), border, th.Field, !cb.Disabled && (open || cb.focused))
 	label, lcol := cb.Text(), tcol
 	if label == "" && !cb.editing {
-		label, lcol = cb.Placeholder, th.Faint
+		label, lcol = cb.Placeholder, a.placeholder()
 	}
 	padL, padR := a.either(12, cellW), a.either(28, 2*cellW)
 	room := w - padL - padR

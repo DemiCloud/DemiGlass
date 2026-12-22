@@ -21,6 +21,8 @@ type Theme struct {
 	Error                    RGBA
 	Disabled                 RGBA // a disabled control's border
 	Shadow                   RGBA // one layer of a popup's soft shadow (three are stacked); zero alpha is black at 8%
+	ControlLine              RGBA // the outline of a field, box or list; zero alpha is Line. Aim for 3:1 against what it borders
+	Placeholder              RGBA // hint text in an empty field; zero alpha is Muted
 	OnAccent                 RGBA // text and glyphs on the accent or danger fill; zero alpha is white
 	Backdrop                 RGBA // dims what a modal covers; zero alpha is black at 55%
 	SynKeyword, SynType      RGBA // code block colours; zero alpha derives one from the background's lightness
@@ -55,6 +57,7 @@ func DarkTheme() Theme {
 		Muted:        RGBA{160, 160, 168, 255},
 		Faint:        RGBA{110, 110, 118, 255},
 		Line:         RGBA{70, 70, 76, 255},
+		ControlLine:  RGBA{114, 114, 122, 255},
 		Error:        RGBA{240, 110, 100, 255},
 		Disabled:     RGBA{55, 55, 60, 255},
 		ScrollTrack:  RGBA{255, 255, 255, 18},
@@ -108,6 +111,7 @@ func LightTheme() Theme {
 		Muted:        RGBA{90, 90, 100, 255},
 		Faint:        RGBA{125, 125, 136, 255},
 		Line:         RGBA{192, 192, 202, 255},
+		ControlLine:  RGBA{136, 136, 148, 255},
 		Error:        RGBA{200, 50, 45, 255},
 		Disabled:     RGBA{220, 220, 226, 255},
 		ScrollTrack:  RGBA{0, 0, 0, 14},
@@ -124,6 +128,23 @@ type themeState struct {
 	textScale         float64 // the OS text size factor while following; 0 is 1
 	watching          bool    // the OS appearance watch is registered
 	sysDark, sysLight Theme
+}
+
+// controlLine is the outline colour of an input control: Theme.ControlLine,
+// or Line when unset.
+func (a *App) controlLine() RGBA {
+	if a.theme.ControlLine.A == 0 {
+		return a.theme.Line
+	}
+	return a.theme.ControlLine
+}
+
+// placeholder is the colour of hint text: Theme.Placeholder, or Muted.
+func (a *App) placeholder() RGBA {
+	if a.theme.Placeholder.A == 0 {
+		return a.theme.Muted
+	}
+	return a.theme.Placeholder
 }
 
 // onAccent is the colour for text and glyphs drawn on the accent or danger
