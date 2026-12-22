@@ -225,15 +225,16 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 	if style == btnDanger && fn != nil {
 		tc = a.onAccent()
 	}
+	rad := a.deco(6) // the same corner as a field's
 	foc := fn != nil && a.stop(btnKey(label), Rect{X: x, Y: y, W: w, H: h}, fn, nil)
 	a.note(Node{Role: RoleButton, Name: label, R: Rect{X: x, Y: y, W: w, H: h}, Focused: foc, Disabled: fn == nil, Selected: style == btnOn, Invoke: fn})
 	if foc {
 		g := a.px(2)
-		a.round(x-g, y-g, w+2*g, h+2*g, a.px(6)+g, a.theme.Accent)
-		a.round(x, y, w, h, a.px(6), a.theme.Background)
+		a.round(x-g, y-g, w+2*g, h+2*g, rad+g, a.theme.Accent)
+		a.round(x, y, w, h, rad, a.theme.Background)
 	}
 	if col.A != 0 {
-		a.round(x, y, w, h, a.px(6), col)
+		a.round(x, y, w, h, rad, col)
 	}
 	lh := a.lineHeight(13, false)
 	// A button wider than its label (ButtonMinW) centres label and arrow.
