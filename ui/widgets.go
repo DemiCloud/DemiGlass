@@ -1225,7 +1225,7 @@ func (a *App) selMenu(h *selHit) {
 	// Taken as the menu opens: the click choosing Copy mustn't be able
 	// to change what it copies.
 	sel, all := a.selected_(), a.regionText(h.region)
-	a.openMenu(a.mx, a.my, []string{"Copy\tCtrl+C", "Copy all"}, func(i int) {
+	a.openMenu(a.mx, a.my, []string{lang.Copy + "\tCtrl+C", lang.CopyAll}, func(i int) {
 		if i == 0 {
 			a.copyText(sel)
 		} else {

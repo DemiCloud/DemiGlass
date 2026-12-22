@@ -20,15 +20,15 @@ func editItems(have, empty, canUndo, canRedo, ro bool, do func(act int)) []MenuI
 		return MenuItem{Label: label, Shortcut: key, Disabled: off, Do: func() { do(act) }}
 	}
 	return []MenuItem{
-		it("Undo", "Ctrl+Z", ro || !canUndo, menuUndo),
-		it("Redo", "Ctrl+Y", ro || !canRedo, menuRedo),
+		it(lang.Undo, "Ctrl+Z", ro || !canUndo, menuUndo),
+		it(lang.Redo, "Ctrl+Y", ro || !canRedo, menuRedo),
 		{Separator: true},
-		it("Cut", "Ctrl+X", ro || !have, menuCut),
-		it("Copy", "Ctrl+C", !have, menuCopy),
-		it("Paste", "Ctrl+V", noPaste, menuPaste),
-		it("Delete", "Del", ro || !have, menuDelete),
+		it(lang.Cut, "Ctrl+X", ro || !have, menuCut),
+		it(lang.Copy, "Ctrl+C", !have, menuCopy),
+		it(lang.Paste, "Ctrl+V", noPaste, menuPaste),
+		it(lang.Delete, "Del", ro || !have, menuDelete),
 		{Separator: true},
-		it("Select All", "Ctrl+A", empty, menuAll),
+		it(lang.SelectAll, "Ctrl+A", empty, menuAll),
 	}
 }
 

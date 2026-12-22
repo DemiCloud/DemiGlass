@@ -90,7 +90,7 @@ func portalFileDialog(connect func() (*dbus.Conn, error), d FileDialog, save boo
 		method = "SaveFile"
 	}
 	if title == "" {
-		title = map[bool]string{false: "Open File", true: "Save File"}[save]
+		title = map[bool]string{false: lang.OpenFile, true: lang.SaveFile}[save]
 	}
 	if err := conn.AddMatchSignal(dbus.WithMatchInterface(requestIface), dbus.WithMatchMember("Response")); err != nil {
 		return "", false, nil

@@ -667,8 +667,6 @@ func (cal *calendar) key(a *App, sc int32) {
 	}
 }
 
-var weekdayNames = [7]string{"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"}
-
 // draw draws the calendar under (or, short of room, over) its box.
 func (cal *calendar) draw(a *App) {
 	th := a.theme
@@ -737,7 +735,7 @@ func (cal *calendar) draw(a *App) {
 	var title string
 	switch cal.mode {
 	case calDays:
-		title = cal.cur.Format("January 2006")
+		title = lang.Calendar.format(cal.cur, lang.Calendar.Title)
 	case calMonths:
 		title = itoa(cal.cur.Year())
 	default:
@@ -761,7 +759,7 @@ func (cal *calendar) draw(a *App) {
 			first := time.Date(cal.cur.Year(), time.Month(i+1), 1, 0, 0, 0, 0, time.Local)
 			sel := !dp.Value.IsZero() && dp.Value.Year() == first.Year() && dp.Value.Month() == first.Month()
 			ok := dp.anyIn(first, first.AddDate(0, 1, 0))
-			return first.Format("Jan"), sel, ok, func() { cal.move(a, addMonths(cal.cur, i+1-int(cal.cur.Month()))); cal.mode = calDays }
+			return lang.Calendar.MonthsAbb[i], sel, ok, func() { cal.move(a, addMonths(cal.cur, i+1-int(cal.cur.Month()))); cal.mode = calDays }
 		}, func(i int) bool { return i+1 == int(cal.cur.Month()) })
 		return
 	case calYears:
@@ -778,7 +776,7 @@ func (cal *calendar) draw(a *App) {
 
 	// Weekday names.
 	dy := y + pad + headH
-	for i, n := range weekdayNames {
+	for i, n := range lang.Calendar.WeekAbb {
 		nw := a.textWidth(n, 11, false)
 		a.text(n, x+padX+int32(i)*cw+(cw-nw)/2, dy+(daysH-a.lineHeight(11, false))/2, 11, false, th.Muted)
 	}
@@ -831,7 +829,7 @@ func (cal *calendar) draw(a *App) {
 			if ok {
 				inv = func() { cal.pick(a, d) }
 			}
-			a.note(Node{Role: RoleListItem, Name: d.Format("Monday 2 January 2006"), R: cell, Focused: sameDay(d, cal.cur), Selected: !sel.IsZero() && sameDay(d, sel), Disabled: !ok, Invoke: inv})
+			a.note(Node{Role: RoleListItem, Name: lang.Calendar.format(d, lang.Calendar.Long), R: cell, Focused: sameDay(d, cal.cur), Selected: !sel.IsZero() && sameDay(d, sel), Disabled: !ok, Invoke: inv})
 		}
 		a.text(s, cell.X+(cell.W-a.textWidth(s, 13, false))/2, cell.Y+(cell.H-a.lineHeight(13, false))/2, 13, false, tcol)
 		if ok {

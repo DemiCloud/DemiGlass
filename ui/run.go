@@ -25,6 +25,10 @@ type Config struct {
 	// logged and skipped.
 	Settings *Settings
 
+	// Strings translates the text the toolkit shows itself (edit menu, date
+	// picker names, file dialog titles); nil or empty fields stay English.
+	Strings *Strings
+
 	// Root is one View owning the whole window: no pages, toolbar or
 	// status bar (Say and Status then show nothing). AddPage is not needed.
 	Root       View
@@ -129,6 +133,10 @@ func New(cfg Config) *App {
 	}
 	if cfg.Log == nil {
 		cfg.Log = envLog()
+	}
+	lang = EnglishStrings()
+	if cfg.Strings != nil {
+		lang = cfg.Strings.withDefaults()
 	}
 	var warn []error
 	if s := cfg.Settings; s != nil {
