@@ -29,6 +29,11 @@ type Config struct {
 	// picker names, file dialog titles); nil or empty fields stay English.
 	Strings *Strings
 
+	// State, if set, is applied by New (it overrides Size, Maximized, Pos and
+	// SessionID) and kept current: size and position while not maximized,
+	// maximized, and the Wayland session id. The app saves it where it likes.
+	State *WindowState
+
 	// Root is one View owning the whole window: no pages, toolbar or
 	// status bar (Say and Status then show nothing). AddPage is not needed.
 	Root       View
@@ -134,6 +139,7 @@ func New(cfg Config) *App {
 	if cfg.Log == nil {
 		cfg.Log = envLog()
 	}
+	cfg.applyState()
 	lang = EnglishStrings()
 	if cfg.Strings != nil {
 		lang = cfg.Strings.withDefaults()
@@ -461,6 +467,7 @@ func (a *App) serve(ready chan<- error) (err error) {
 			g.shutdown()
 		}
 		a.with(func() {
+			a.syncState()
 			a.closed.Store(true)
 			if f := a.cfg.OnClose; f != nil {
 				f()
@@ -589,6 +596,7 @@ func (a *App) event(e Event) {
 	}
 	switch e.Kind {
 	case eventQuit:
+		a.syncState()
 		a.quit = true
 	case eventSettings:
 		if a.follow {
@@ -596,6 +604,7 @@ func (a *App) event(e Event) {
 		}
 	case eventResize:
 		a.measure()
+		a.syncState()
 		if f := a.cfg.OnResize; f != nil {
 			f(a.Size())
 		}
