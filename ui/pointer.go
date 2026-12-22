@@ -5,7 +5,10 @@ package ui
 type pointerState struct {
 	mx, my        int32
 	rightClicking bool
-	held          bool // the left button is down
+	held          bool   // the left button is down
+	press         Rect   // the button the left button went down on, if pressOn
+	pressFn       func() // what releasing over press does
+	pressOn       bool
 	hits          []hit
 }
 

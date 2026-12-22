@@ -555,6 +555,7 @@ func (a *App) kbKey(sc int32, ctrl, alt bool) bool {
 		a.refocus()
 	}
 	if fn != nil {
+		a.flash()
 		fn()
 	}
 	return moved || fn != nil
@@ -675,6 +676,13 @@ func (a *App) event(e Event) {
 	case EventMouseUp:
 		if e.Button == 1 {
 			a.held = false
+			if a.pressOn {
+				a.pressOn = false
+				mx, my := int32(float64(e.X)*a.win.ratio), int32(float64(e.Y)*a.win.ratio)
+				if r := a.press; mx >= r.X && mx < r.X+r.W && my >= r.Y && my < r.Y+r.H {
+					a.pressFn()
+				}
+			}
 		}
 		if t := a.dragBar; t != nil {
 			t.hbar.on, t.bar.on = false, false
@@ -713,6 +721,7 @@ func (a *App) event(e Event) {
 			a.rightClick()
 		}
 		if popped { // a press that used or dismissed a menu is not the page's
+			a.pressOn = false
 			break
 		}
 		v.Event(Event{Kind: EventMouseDown, X: a.mx, Y: a.my, Button: e.Button, Clicks: e.Clicks})

@@ -1,5 +1,7 @@
 package ui
 
+import "time"
+
 // focusState is where keyboard input goes: at most one of a text Field or a
 // TextArea holds the caret, and focusKey names the tab stop (button, check,
 // list...) that Space and Enter act on. App embeds it, so a.focus and friends
@@ -7,8 +9,9 @@ package ui
 type focusState struct {
 	focus     *Field
 	focusArea *TextArea
-	focusKey  any  // key of the keyboard-focused stop, nil none
-	focusSeen bool // the focused Field or TextArea was drawn this frame
+	focusKey  any       // key of the keyboard-focused stop, nil none
+	flashEnd  time.Time // until when the focused button shows pressed after Enter or Space
+	focusSeen bool      // the focused Field or TextArea was drawn this frame
 
 	stops []tabStop   // the controls Tab visits, in draw order
 	stopN map[any]int // how often each stop key was used this frame
@@ -113,3 +116,9 @@ func (f *focusState) tabMove(d int) bool {
 	f.focus, f.focusArea = f.stops[i].fld, nil
 	return true
 }
+
+// flashFor is how long a button shows pressed after Enter or Space.
+const flashFor = 120 * time.Millisecond
+
+// flashLive reports whether the pressed look from flash is still on.
+func (f *focusState) flashLive() bool { return time.Now().Before(f.flashEnd) }

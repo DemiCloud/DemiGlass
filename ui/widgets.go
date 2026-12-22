@@ -82,6 +82,7 @@ func (a *App) stop(key any, r Rect, fn func(), f *Field) bool {
 
 func (a *App) click(double bool) {
 	a.focusKey = nil
+	a.pressOn = false
 	top := a.top()
 	for i := len(a.hits) - 1; i >= 0; i-- {
 		h := a.hits[i]
@@ -218,7 +219,7 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 		case btnDanger:
 			col = lighten(a.theme.ButtonDanger, 0.18)
 		}
-		if a.held { // pressed: a shade down from hovered
+		if a.pressOn && a.press == (Rect{X: x, Y: y, W: w, H: h}) { // pressed here, and still over it: a shade down from hovered
 			col = darken(col, 0.15)
 		}
 	}
@@ -227,6 +228,12 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 	}
 	rad := a.deco(6) // the same corner as a field's
 	foc := fn != nil && a.stop(btnKey(label), Rect{X: x, Y: y, W: w, H: h}, fn, nil)
+	if foc && a.flashLive() { // Enter or Space just pressed it: show the press for a moment
+		if col.A == 0 {
+			col = a.theme.Highlight
+		}
+		col = darken(col, 0.15)
+	}
 	a.note(Node{Role: RoleButton, Name: label, R: Rect{X: x, Y: y, W: w, H: h}, Focused: foc, Disabled: fn == nil, Selected: style == btnOn, Invoke: fn})
 	if foc {
 		g := a.px(2)
@@ -245,7 +252,9 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 		a.text("▼", x+pad+a.px(18)+tw, y+(h-al)/2, 8, false, a.theme.Muted)
 	}
 	if fn != nil {
-		a.clipHit(x, y, w, h, func(bool) { fn() })
+		// A button acts when the mouse is released over it, so a press shows
+		// and can be taken back by moving away.
+		a.clipHit(x, y, w, h, func(bool) { a.press, a.pressFn, a.pressOn = Rect{X: x, Y: y, W: w, H: h}, fn, true })
 	}
 	return w
 }

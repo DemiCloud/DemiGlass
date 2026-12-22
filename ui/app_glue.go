@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"time"
 
 	"golang.org/x/image/font"
 )
@@ -148,4 +149,11 @@ func (a *App) a11yEnable() {
 	if a.ax.enable() {
 		a.dirty = true
 	}
+}
+
+// flash starts the pressed look of the keyboard-focused button and draws a
+// frame when it is over.
+func (a *App) flash() {
+	a.flashEnd = time.Now().Add(flashFor)
+	time.AfterFunc(flashFor+10*time.Millisecond, a.Invalidate)
 }
