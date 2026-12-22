@@ -71,10 +71,11 @@ type Table struct {
 
 	fixed    map[int]bool // columns the user sized: the last one then no longer stretches
 	filter   string
-	order    []int // shown rows: indexes into the app's data
-	pos      []int // row to its place in order; -1 if filtered out
-	n        int   // Len at the last Refresh
-	sortCol  int   // -1 is the data's own order
+	cells    []string // scratch for match
+	order    []int    // shown rows: indexes into the app's data
+	pos      []int    // row to its place in order; -1 if filtered out
+	n        int      // Len at the last Refresh
+	sortCol  int      // -1 is the data's own order
 	sortDesc bool
 	inited   bool
 	colOrder []int
@@ -128,10 +129,10 @@ func (t *Table) Refresh() {
 	}
 	t.remapSel(n)
 	t.n = n
-	f := strings.ToLower(strings.TrimSpace(t.filter))
+	f := ParseFilter(t.filter)
 	t.order = t.order[:0]
 	for r := 0; r < n; r++ {
-		if f == "" || t.match(r, f) {
+		if t.match(r, f) {
 			t.order = append(t.order, r)
 		}
 	}
@@ -165,12 +166,12 @@ func (t *Table) Appended() {
 		t.Refresh()
 		return
 	}
-	f := strings.ToLower(strings.TrimSpace(t.filter))
+	f := ParseFilter(t.filter)
 	col, desc := t.sortCol, t.sortDesc
 	sorted := col >= 0 && col < len(t.Columns)
 	for r := t.n; r < n; r++ {
 		t.pos = append(t.pos, -1)
-		if f != "" && !t.match(r, f) {
+		if !t.match(r, f) {
 			continue
 		}
 		at := len(t.order)
@@ -207,13 +208,17 @@ func (t *Table) Appended() {
 	t.clamp()
 }
 
-func (t *Table) match(row int, f string) bool {
+func (t *Table) match(row int, f Filter) bool {
+	if f.Empty() {
+		return true
+	}
+	t.cells = t.cells[:0]
 	for i, c := range t.Columns {
-		if !c.Hidden && strings.Contains(strings.ToLower(t.Cell(row, i)), f) {
-			return true
+		if !c.Hidden {
+			t.cells = append(t.cells, t.Cell(row, i))
 		}
 	}
-	return false
+	return f.Match(t.cells)
 }
 
 func (t *Table) resort() {
@@ -299,8 +304,9 @@ func cellNum(s string) (float64, bool) {
 	return f, err == nil
 }
 
-// SetFilter shows only the rows with s (any case) in a visible column; empty
-// shows all.
+// SetFilter shows only the rows whose visible cells match the query s; empty
+// shows all. The syntax (contains, res-*, *-admin, several terms, -not,
+// "quoted phrase") is that of ParseFilter.
 func (t *Table) SetFilter(s string) {
 	t.init()
 	if s != t.filter {

@@ -516,3 +516,33 @@ func TestTableLayoutSurvivesNewColumn(t *testing.T) {
 		t.Fatalf("order %v", got)
 	}
 }
+
+func TestFilterSyntax(t *testing.T) {
+	cells := []string{"res-web", "Web Admin", "ops"}
+	for _, c := range []struct {
+		q    string
+		want bool
+	}{
+		{"", true}, {"ADMIN", true}, {"res-*", true}, {"web*", true}, {"adm*", false}, {"*admin", true},
+		{"*-web", true}, {"w*n", true}, {"res-* admin", true}, {"res-* nope", false},
+		{"-ops", false}, {"-nope", true}, {"-", true}, {"*", true}, {"res-", true},
+		{`"web admin"`, true}, {`"admin web"`, false}, {`-"web admin"`, false},
+		{"web -", true}, {`"unclosed`, false},
+	} {
+		if got := ParseFilter(c.q).Match(cells); got != c.want {
+			t.Errorf("%q: got %v want %v", c.q, got, c.want)
+		}
+	}
+}
+
+func TestTableFilterWildcard(t *testing.T) {
+	_, tb := newTblSim(t)
+	tb.SetFilter("*e")
+	if got := tb.order; !reflect.DeepEqual(got, []int{1, 3}) { // alice, dave
+		t.Fatalf("*e %v", got)
+	}
+	tb.SetFilter("-a")
+	if got := tb.order; !reflect.DeepEqual(got, []int{2}) { // Bob only
+		t.Fatalf("-a %v", got)
+	}
+}
