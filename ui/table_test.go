@@ -546,3 +546,19 @@ func TestTableFilterWildcard(t *testing.T) {
 		t.Fatalf("-a %v", got)
 	}
 }
+
+// TestTableBandSelect: a drag that starts in the empty space below the
+// rows selects the rows it sweeps over.
+func TestTableBandSelect(t *testing.T) {
+	s, tb := newTblSim(t)
+	r := tb.rect
+	x := r.X + 20
+	below := r.Y + tb.hdrH + int32(len(tblData))*tb.rowH + 40
+	up := r.Y + tb.hdrH + tb.rowH + 2
+	s.send(Event{Kind: EventMouseDown, Button: 1, X: x, Y: below})
+	s.send(Event{Kind: EventMouseMove, X: x, Y: up})
+	s.send(Event{Kind: EventMouseUp, Button: 1, X: x, Y: up})
+	if len(tb.sel) != 3 || tb.sel[0] {
+		t.Fatalf("band selected %v", tb.sel)
+	}
+}

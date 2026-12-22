@@ -36,6 +36,7 @@ const (
 	tblRows
 	tblVBar // dragging the vertical scrollbar
 	tblHBar // dragging the horizontal scrollbar
+	tblBand // dragging a selection band from the empty space below the rows
 )
 
 type colPos struct {
@@ -84,8 +85,10 @@ type Table struct {
 	snapCur  string
 	snapAnc  string
 	snapped  bool
-	cur, anc int // cursor and range anchor rows; -1 for none
-	top      int // first shown row (place in order)
+	cur, anc int          // cursor and range anchor rows; -1 for none
+	top      int          // first shown row (place in order)
+	bandY    int32        // where a band drag began, in pixels from the first row's top
+	bandBase map[int]bool // the selection a band drag adds to (Ctrl), else empty
 	scrollX  int32
 
 	app        *App
@@ -1062,10 +1065,16 @@ func (t *Table) down(e Event) bool {
 	}
 	di := t.rowAt(e.Y)
 	if di < 0 {
-		if !ctrlHeld && len(t.sel) > 0 {
+		t.bandBase = map[int]bool{}
+		if ctrlHeld {
+			for r := range t.sel {
+				t.bandBase[r] = true
+			}
+		} else if len(t.sel) > 0 {
 			t.sel = map[int]bool{}
 			t.changed()
 		}
+		t.mode, t.bandY = tblBand, t.contentY(e.Y)
 		return true
 	}
 	t.mode = tblRows
@@ -1142,6 +1151,9 @@ func (t *Table) move(e Event) bool {
 			}
 		}
 		return true
+	case tblBand:
+		t.band(e.Y)
+		return true
 	case tblRows:
 		if e.Y < t.rect.Y+t.hdrH {
 			t.top--
@@ -1165,6 +1177,50 @@ func (t *Table) move(e Event) bool {
 		return true
 	}
 	return false
+}
+
+// contentY is y in pixels from the top of the first row, scrolling included.
+func (t *Table) contentY(y int32) int32 {
+	return int32(t.top)*t.rowH + y - (t.rect.Y + t.hdrH)
+}
+
+// band selects the rows between where a band drag began and y.
+func (t *Table) band(y int32) {
+	lo, hi := t.bandY, t.contentY(y)
+	if lo > hi {
+		lo, hi = hi, lo
+	}
+	sel := map[int]bool{}
+	for r := range t.bandBase {
+		sel[r] = true
+	}
+	first, last := int(max(lo, 0)/t.rowH), int(max(hi, 0)/t.rowH)
+	if hi < 0 {
+		last = -1
+	}
+	last = min(last, len(t.order)-1)
+	for i := first; i <= last; i++ {
+		sel[t.order[i]] = true
+	}
+	if last >= first {
+		t.anc, t.cur = t.order[first], t.order[last]
+		if t.contentY(y) < t.bandY {
+			t.anc, t.cur = t.cur, t.anc
+		}
+	}
+	if len(sel) != len(t.sel) || !sameSel(sel, t.sel) {
+		t.sel = sel
+		t.changed()
+	}
+}
+
+func sameSel(a, b map[int]bool) bool {
+	for k := range a {
+		if !b[k] {
+			return false
+		}
+	}
+	return true
 }
 
 func (t *Table) up(e Event) bool {
