@@ -396,7 +396,7 @@ func (a *App) open() (backend, error) {
 	}
 	opts := windowOpts{
 		title: a.cfg.Title, size: size, minSize: ms,
-		borderless: a.cfg.Borderless, maximized: a.cfg.Maximized, pos: a.cfg.Pos, icon: a.cfg.Icon,
+		borderless: a.cfg.Borderless, capH: a.csdLogicalH(), maximized: a.cfg.Maximized, pos: a.cfg.Pos, icon: a.cfg.Icon,
 		dark: luminance(a.theme.Background) < 0.5,
 		a11y: a.newBridge(), session: a.cfg.SessionID, onSession: a.cfg.OnSession,
 		frame: func() { // from the window procedure, inside wait, where the lock is not held
@@ -423,8 +423,16 @@ func (a *App) open() (backend, error) {
 			return f(x, y)
 		}
 	}
+	if _, ok := b.(clientDecorator); ok && !a.cfg.Borderless { // only a driver that may need the bar; others keep their native frame
+		opts.hitTest = func(x, y int32) int {
+			return a.chromeHit(int32(float64(x)*a.win.ratio), int32(float64(y)*a.win.ratio))
+		}
+	}
 	if err := b.open(opts); err != nil {
 		return nil, err
+	}
+	if cd, ok := b.(clientDecorator); ok && !a.cfg.Borderless && cd.clientDeco() {
+		a.csd.on = true
 	}
 	a.win.drv, a.rd.pnt = b, b
 	if _, ok := b.(textPainter); ok {
@@ -763,11 +771,13 @@ func (a *App) render() {
 	a.layer = layerPage
 	a.rd.pnt.clear(color.NRGBA(a.theme.Background))
 
+	a.csd.h = a.csdHeight()
+	oy := a.drawChrome()
 	if a.cfg.Root != nil {
-		a.cfg.Root.Draw(&Canvas{a}, Rect{0, 0, a.win.w, a.win.h})
+		a.cfg.Root.Draw(&Canvas{a}, Rect{0, oy, a.win.w, a.win.h - oy})
 	} else {
 		// Toolbar: the pages as tabs.
-		a.fill(0, 0, a.win.w, a.toolbarH(), a.theme.Bar)
+		a.fill(0, oy, a.win.w, a.toolbarH(), a.theme.Bar)
 		x := a.padX() + a.ux(a.metrics().PadSmall)
 		for i, pg := range a.pages {
 			style := btnNormal
@@ -775,10 +785,10 @@ func (a *App) render() {
 				style = btnOn
 			}
 			i := page(i)
-			x += a.button(pg.name, x, a.uy(2*a.metrics().PadSmall), style, func() { a.page = i }) + a.ux(a.metrics().Gap)
+			x += a.button(pg.name, x, oy+a.uy(2*a.metrics().PadSmall), style, func() { a.page = i }) + a.ux(a.metrics().Gap)
 		}
 
-		top := a.toolbarH()
+		top := oy + a.toolbarH()
 		h := a.win.h - top - a.statusH()
 		a.pushClip(0, top, a.win.w, h)
 		a.pages[a.page].view.Draw(&Canvas{a}, Rect{0, top, a.win.w, h})

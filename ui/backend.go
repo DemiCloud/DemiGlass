@@ -49,6 +49,7 @@ type windowOpts struct {
 	size       Size // logical pixels; the driver applies the display's DPI
 	minSize    Size // logical pixels
 	borderless bool
+	capH       int32 // logical pixels the app draws a title bar in, if the window has none of its own
 	maximized  bool
 	pos        *Point               // screen pixels of the window's top-left; nil lets the OS place it
 	icon       image.Image          // nil for none

@@ -204,7 +204,7 @@ func (f *fakeCompositor) display(op uint16, d *wlDecoder) {
 			name string
 			ver  uint32
 		}{{"wl_compositor", 4}, {"wl_shm", 1}, {"xdg_wm_base", 2}, {"wl_seat", 5}, {"wl_output", 3},
-			{"wl_data_device_manager", 3}, {"wp_viewporter", 1}, {"wp_fractional_scale_manager_v1", 1}, {"xdg_session_manager_v1", 1}} {
+			{"wl_data_device_manager", 3}, {"wp_viewporter", 1}, {"wp_fractional_scale_manager_v1", 1}, {"xdg_session_manager_v1", 1}, {"zxdg_decoration_manager_v1", 1}} {
 			if i >= 5 && !slices.Contains(f.extra, g.name) {
 				continue
 			}
@@ -237,6 +237,12 @@ func (f *fakeCompositor) registry(op uint16, d *wlDecoder) {
 					f.dest = [2]int32{d.i32(), d.i32()}
 					f.mu.Unlock()
 				}
+			}
+		}
+	case "zxdg_decoration_manager_v1":
+		f.c.objs[id] = func(op uint16, d *wlDecoder) {
+			if op == 1 { // get_toplevel_decoration
+				f.c.objs[d.newObject()] = func(uint16, *wlDecoder) {}
 			}
 		}
 	case "wp_fractional_scale_manager_v1":
@@ -706,6 +712,39 @@ func TestWaylandSession(t *testing.T) {
 		}
 		if !strings.Contains(reqs, want) || got != wantID {
 			t.Errorf("saved %q: reqs %q, saved id %q; want %q, %q", saved, reqs, got, want, wantID)
+		}
+		b.close()
+		<-f.done
+	}
+}
+
+func TestWaylandClientDeco(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		o        windowOpts
+		extra    []string
+		wantDeco bool
+	}{
+		{"none offered", windowOpts{capH: 30}, nil, true},
+		{"borderless", windowOpts{capH: 30, borderless: true}, nil, false},
+		{"no bar asked", windowOpts{}, nil, false},
+		{"server decorations", windowOpts{capH: 30}, []string{"zxdg_decoration_manager_v1"}, false},
+	} {
+		sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := startFakeCompositor(t, sv[1], 0, 0, tc.extra...)
+		b := &waylandBackend{dial: func() (*wlConn, error) { return newWlConn(sv[0]), nil }}
+		tc.o.title, tc.o.size, tc.o.minSize = "x", Size{200, 100}, Size{50, 50}
+		if err := b.open(tc.o); err != nil {
+			t.Fatal(tc.name, err)
+		}
+		if got := b.clientDeco(); got != tc.wantDeco {
+			t.Errorf("%s: clientDeco = %v", tc.name, got)
+		}
+		if tc.wantDeco && b.lh != 130 {
+			t.Errorf("%s: height = %d, want the bar added", tc.name, b.lh)
 		}
 		b.close()
 		<-f.done

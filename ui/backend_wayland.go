@@ -19,7 +19,8 @@ package ui
 // only the five basic dead accents compose, from a built-in table), no
 // horizontal wheel, no raise (Wayland offers a client no way to take focus),
 // and no minimized-state query. Without the xdg-decoration protocol (GNOME's
-// compositor has none) a framed window gets no title bar. The clipboard is
+// and WSLg's compositors have none) the app draws a framed window's title bar
+// itself (see csd.go). The clipboard is
 // text only, and is lost when the window closes.
 
 import (
@@ -150,6 +151,7 @@ type waylandBackend struct {
 	// dial connects to the compositor; nil is wlDial. Tests set it.
 	dial func() (*wlConn, error)
 	opts windowOpts
+	csd  bool // the app draws the title bar: the compositor offers no decorations
 
 	mu   sync.Mutex // guards efd and live against wake from another goroutine
 	efd  int        // eventfd: wake writes it
@@ -273,6 +275,12 @@ func (b *waylandBackend) open(o windowOpts) (err error) {
 	}
 	if b.compositor == 0 || b.shm == 0 || b.wm == 0 {
 		return errors.New("ui: the Wayland compositor lacks wl_compositor, wl_shm or xdg_wm_base")
+	}
+
+	if b.decoMgr == 0 && !o.borderless && o.capH > 0 { // no frame from the compositor: the app draws a title bar
+		b.csd = true
+		b.lh += o.capH
+		o.minSize.H += o.capH
 	}
 
 	b.surface = c.newID(b.surfaceEvent)
@@ -746,6 +754,9 @@ func (b *waylandBackend) button(btn uint8, down bool) {
 	}
 	b.out = append(b.out, Event{Kind: EventMouseDown, X: b.px, Y: b.py, Button: btn, Clicks: clicks})
 }
+
+// clientDeco reports whether the app must draw this framed window's title bar.
+func (b *waylandBackend) clientDeco() bool { return b.csd }
 
 // edgeAt is the resize edge at a point: a thin band inside the window, for
 // compositors whose frame gives none (GNOME draws no frame at all, and WSLg's

@@ -28,6 +28,7 @@ type App struct {
 
 	windowState
 	win windowManager
+	csd csdState // the toolkit-drawn title bar of a framed window
 
 	rd renderer
 
