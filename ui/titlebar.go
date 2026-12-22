@@ -13,6 +13,7 @@ import "image"
 // terminal has its own title bar and controls.
 type TitleBar struct {
 	Icon image.Image // drawn before the menus; nil for none
+	Tip  string      // shown over the icon after a pause; empty for none
 	Menu *MenuBar    // nil for a bar of icon and buttons only
 
 	bar     Rect // where it was drawn, in pixels
@@ -38,6 +39,7 @@ func (t *TitleBar) Draw(c *Canvas, r Rect) {
 				t.icon = c.a.upload(toNRGBA(t.Icon), true)
 			}
 			c.a.image(t.icon, x, r.Y+(r.H-size)/2, size)
+			c.Tooltip(Rect{x, r.Y, size, r.H}, t.Tip)
 			x += size + size/2
 		}
 	}

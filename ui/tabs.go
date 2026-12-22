@@ -123,7 +123,7 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 			col = th.Text
 		}
 		s = c.Ellipsize(s, tr.W-2*pad, 13, false)
-		c.Text(s, tr.X+pad, tr.Y+(h-c.LineHeight(13, false))/2+a.deco(1), 13, false, col)
+		c.Text(s, tr.X+(tr.W-c.TextWidth(s, 13, false))/2, tr.Y+(h-c.LineHeight(13, false))/2+a.deco(1), 13, false, col)
 	}
 	body := Rect{r.X, r.Y + h, r.W, r.H - h}
 	if p := t.page(); p != nil {

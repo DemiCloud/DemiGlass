@@ -474,3 +474,45 @@ func TestTableCellModifierClicks(t *testing.T) {
 		t.Fatal("plain:", got)
 	}
 }
+
+func TestTableOpenCellAndColumnItems(t *testing.T) {
+	s, tb := newTblSim(t)
+	row, col := -1, -2
+	tb.OnOpenCell = func(r, c int) { row, col = r, c }
+	s.Click(250, rowY(1)) // the Tag cell
+	s.Key(scReturn)
+	if row != 1 || col != 2 {
+		t.Fatalf("enter: row %d col %d", row, col)
+	}
+	tb.Columns[0].Hidden = true
+	tb.curCol = 0
+	s.Key(scReturn) // the column last clicked is hidden: the first shown
+	if col != 1 {
+		t.Fatalf("hidden: col %d", col)
+	}
+	tb.Columns[0].Hidden = false
+	items := tb.ColumnItems()
+	if len(items) != 3 || items[1].Label != "Size" || !items[1].Checked {
+		t.Fatalf("items %+v", items)
+	}
+	items[1].Do()
+	if !tb.Columns[1].Hidden {
+		t.Fatal("item did not hide the column")
+	}
+}
+
+func TestTableLayoutSurvivesNewColumn(t *testing.T) {
+	_, tb := newTblSim(t)
+	tb.Columns[2].Width, tb.Columns[1].Hidden = 222, true
+	tb.SetColumnOrder([]int{2, 0, 1})
+	l := tb.Layout()
+	tb.Columns = []Column{{Title: "Name", Width: 100}, {Title: "New", Width: 77}, {Title: "Size", Width: 100}, {Title: "Tag", Width: 100}}
+	tb.colOrder = nil
+	tb.SetLayout(l)
+	if tb.Columns[3].Width != 222 || !tb.Columns[2].Hidden || tb.Columns[1].Width != 77 {
+		t.Fatalf("columns %+v", tb.Columns)
+	}
+	if got := tb.ColumnOrder(); !reflect.DeepEqual(got, []int{3, 0, 2, 1}) {
+		t.Fatalf("order %v", got)
+	}
+}

@@ -62,6 +62,7 @@ type Table struct {
 	Less        func(col, a, b int) bool     // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
 	OnSelect    func()                       // the selection changed
 	OnOpen      func(row int)                // double click, or Enter on the cursor row
+	OnOpenCell  func(row, col int)           // the same, with the column (an index into Columns): the one double clicked, or for Enter the last one clicked (the first shown if none)
 	OnMenu      func(row int) []MenuItem     // right click on a row (-1 for empty space): the items to show
 	NoStripes   bool                         // plain rows
 	Placeholder string                       // shown when no rows are
@@ -95,6 +96,7 @@ type Table struct {
 	kbOn       bool // had the Tab focus last frame
 	mode       int
 	dragCol    int // place in cols
+	curCol     int // the column last clicked in a row, an index into Columns; -1 for none
 	dragX      int32
 	dragW      int32
 	grab       int32 // where in the scrollbar thumb a drag took hold
@@ -106,7 +108,7 @@ func (t *Table) init() {
 	if t.inited {
 		return
 	}
-	t.inited, t.sortCol, t.cur, t.anc = true, -1, -1, -1
+	t.inited, t.sortCol, t.cur, t.anc, t.curCol = true, -1, -1, -1, -1
 	t.sel = map[int]bool{}
 }
 
@@ -347,11 +349,12 @@ func (t *Table) ColumnOrder() []int {
 }
 
 type tableLayout struct {
-	Order  []int  `json:"order"`
-	Widths []int  `json:"widths"`
-	Hidden []bool `json:"hidden"`
-	Sort   int    `json:"sort"`
-	Desc   bool   `json:"desc"`
+	Titles []string `json:"titles"`
+	Order  []int    `json:"order"`
+	Widths []int    `json:"widths"`
+	Hidden []bool   `json:"hidden"`
+	Sort   int      `json:"sort"`
+	Desc   bool     `json:"desc"`
 }
 
 // Layout is the column order, widths, visibility and sort as a string to
@@ -360,6 +363,7 @@ func (t *Table) Layout() string {
 	t.init()
 	l := tableLayout{Order: t.ColumnOrder(), Sort: t.sortCol, Desc: t.sortDesc}
 	for _, c := range t.Columns {
+		l.Titles = append(l.Titles, c.Title)
 		l.Widths = append(l.Widths, colWidth(c))
 		l.Hidden = append(l.Hidden, c.Hidden)
 	}
@@ -367,20 +371,53 @@ func (t *Table) Layout() string {
 	return string(b)
 }
 
-// SetLayout restores a Layout; one that does not fit the columns is ignored.
+// SetLayout restores a Layout, matching columns by Title, so one saved by
+// another version of the app still applies: columns it does not know keep
+// their settings and go last, and ones it names but are gone are dropped. A
+// string that is not a Layout is ignored.
 func (t *Table) SetLayout(s string) {
 	t.init()
 	var l tableLayout
-	if json.Unmarshal([]byte(s), &l) != nil || len(l.Widths) != len(t.Columns) || len(l.Hidden) != len(t.Columns) {
+	if json.Unmarshal([]byte(s), &l) != nil {
 		return
 	}
+	n := len(l.Titles)
+	if n == 0 || len(l.Widths) != n || len(l.Hidden) != n || len(l.Order) != n {
+		return
+	}
+	at := make([]int, n) // saved column -> current column, -1 if gone
+	used := make([]bool, len(t.Columns))
+	for si, title := range l.Titles {
+		at[si] = -1
+		for i, c := range t.Columns {
+			if !used[i] && c.Title == title {
+				at[si], used[i] = i, true
+				break
+			}
+		}
+	}
+	var order []int
+	for _, si := range l.Order {
+		if si >= 0 && si < n && at[si] >= 0 {
+			order = append(order, at[si])
+		}
+	}
 	for i := range t.Columns {
-		t.Columns[i].Width, t.Columns[i].Hidden = max(l.Widths[i], 24), l.Hidden[i]
+		if !used[i] {
+			order = append(order, i)
+		}
 	}
-	t.SetColumnOrder(l.Order)
-	if l.Sort < len(t.Columns) {
-		t.SortBy(l.Sort, l.Desc)
+	for si, i := range at {
+		if i >= 0 {
+			t.Columns[i].Width, t.Columns[i].Hidden = max(l.Widths[si], 24), l.Hidden[si]
+		}
 	}
+	t.SetColumnOrder(order)
+	sc := -1
+	if l.Sort >= 0 && l.Sort < n {
+		sc = at[l.Sort]
+	}
+	t.SortBy(sc, l.Desc)
 }
 
 // SetColumnOrder restores an order from ColumnOrder; one that does not name
@@ -1027,8 +1064,12 @@ func (t *Table) down(e Event) bool {
 	}
 	t.mode = tblRows
 	t.click(di)
-	if e.Clicks >= 2 && t.OnOpen != nil {
-		t.OnOpen(t.order[di])
+	t.curCol = -1
+	if k, _ := t.colAt(e.X); k >= 0 {
+		t.curCol = t.cols[k].idx
+	}
+	if e.Clicks >= 2 {
+		t.open(t.order[di])
 	}
 	return true
 }
@@ -1195,7 +1236,31 @@ func (t *Table) moveColumn(idx, at int) {
 	t.layout()
 }
 
-func (t *Table) columnMenu(x, y int32) {
+// open reports a row (and the column last clicked) to OnOpen and OnOpenCell.
+func (t *Table) open(row int) {
+	if t.OnOpen != nil {
+		t.OnOpen(row)
+	}
+	if t.OnOpenCell == nil {
+		return
+	}
+	col := t.curCol
+	if col < 0 || col >= len(t.Columns) || t.Columns[col].Hidden {
+		col = -1
+		for i, c := range t.Columns {
+			if !c.Hidden {
+				col = i
+				break
+			}
+		}
+	}
+	t.OnOpenCell(row, col)
+}
+
+// ColumnItems is the header's right-click menu: one checked item per column
+// to show or hide it. Put it in an app menu (View > Columns).
+func (t *Table) ColumnItems() []MenuItem {
+	t.init()
 	var items []MenuItem
 	for i := range t.Columns {
 		i := i
@@ -1212,7 +1277,11 @@ func (t *Table) columnMenu(x, y int32) {
 			}
 		}})
 	}
-	t.app.openItems(x, y, items, nil)
+	return items
+}
+
+func (t *Table) columnMenu(x, y int32) {
+	t.app.openItems(x, y, t.ColumnItems(), nil)
 }
 
 func (t *Table) key(e Event) bool {
@@ -1249,8 +1318,8 @@ func (t *Table) key(e Event) bool {
 			return true
 		}
 	case scReturn, scKPEnter:
-		if t.cur >= 0 && t.OnOpen != nil {
-			t.OnOpen(t.cur)
+		if t.cur >= 0 && (t.OnOpen != nil || t.OnOpenCell != nil) {
+			t.open(t.cur)
 			return true
 		}
 	case scEscape:
