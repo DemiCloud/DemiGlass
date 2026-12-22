@@ -27,6 +27,18 @@ func osOpen(target string) error {
 	return windows.ShellExecute(0, verb, p, nil, nil, windows.SW_SHOWNORMAL)
 }
 
+func osCanOpen() bool { return true }
+
+func osShowInFolder(path string) error {
+	cmd := exec.Command("explorer.exe")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe /select,` + syscall.EscapeArg(path)}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}
+
 func osRunInTerminal(name string, args []string) error {
 	parts := []string{syscall.EscapeArg(name)}
 	for _, a := range args {

@@ -20,6 +20,17 @@ func osOpen(target string) error {
 	return nil
 }
 
+func osCanOpen() bool { return true }
+
+func osShowInFolder(path string) error {
+	cmd := exec.Command("open", "-R", path)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}
+
 func osRunInTerminal(name string, args []string) error {
 	cmd := exec.Command("osascript", "-e", terminalScript(name, args))
 	if err := cmd.Start(); err != nil {

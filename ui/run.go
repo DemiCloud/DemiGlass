@@ -79,6 +79,7 @@ type Event struct {
 	Text        string   // EventText
 	Files       []string // EventDropFile: the paths dropped; X, Y is where
 	Wheel       int32    // EventWheel
+	DX, DY      int32    // EventMouseMove while the mouse is captured: movement since the last event; X, Y is then the window centre
 	Cursor      int32    // EventPreedit: the IME cursor's byte offset in Text
 	drop        DropKind // eventDragOver: what the drag from another application carries
 }
@@ -94,9 +95,10 @@ const (
 	EventMouseUp
 	EventMouseMove
 	EventKeyUp
-	EventDropFile // files dropped on the window, none of its drop targets took: Files, at X, Y
-	EventDropText // text dropped on the window, none of its drop targets took: Text, at X, Y
-	EventPreedit  // an input method is composing Text, its cursor at byte offset Cursor; empty Text ends it
+	EventDropFile  // files dropped on the window, none of its drop targets took: Files, at X, Y
+	EventDropText  // text dropped on the window, none of its drop targets took: Text, at X, Y
+	EventPreedit   // an input method is composing Text, its cursor at byte offset Cursor; empty Text ends it
+	EventFocusLost // the window lost the keyboard focus: release held keys and mouse buttons
 )
 
 // Scancodes for Event.Key.
@@ -352,6 +354,61 @@ func (a *App) Restore() {
 // Minimize minimizes the window.
 func (a *App) Minimize() {
 	a.win.command(driver.minimize)
+}
+
+// SetFullscreen makes the window cover its whole screen, without a frame, or
+// puts it back. A terminal is always full screen; Wayland and macOS animate
+// the change, so Fullscreen may report the old state for a moment.
+func (a *App) SetFullscreen(on bool) {
+	a.win.command(func(d driver) {
+		if e, ok := d.(windowExtras); ok {
+			e.setFullscreen(on)
+		}
+	})
+}
+
+// Fullscreen reports whether the window is full screen. Call it on the UI
+// goroutine.
+func (a *App) Fullscreen() bool {
+	if e, ok := a.win.drv.(windowExtras); ok {
+		return e.fullscreen()
+	}
+	return false
+}
+
+// Center puts the window in the middle of the screen it is on. It does
+// nothing on Wayland (the compositor places windows), in a terminal, or while
+// the window is maximized or full screen.
+func (a *App) Center() {
+	a.win.command(func(d driver) {
+		if e, ok := d.(windowExtras); ok {
+			e.center()
+		}
+	})
+}
+
+// CaptureMouse hides the pointer and keeps it in the window while on: mouse
+// moves then arrive with DX, DY, the movement since the last one. Turn it off
+// to get the pointer back; also on EventFocusLost. It does nothing in a
+// terminal, on Wayland and on macOS for now.
+func (a *App) CaptureMouse(on bool) {
+	a.win.command(func(d driver) {
+		if c, ok := d.(interface{ captureMouse(bool) }); ok {
+			c.captureMouse(on)
+		}
+	})
+}
+
+// SetIcon replaces the window's icon (the Dock's on macOS). It does nothing
+// on Wayland, which takes the icon from the app's desktop file, or in a
+// terminal.
+func (a *App) SetIcon(img image.Image) {
+	a.cfg.Icon = img
+	a.win.command(func(d driver) {
+		if e, ok := d.(windowExtras); ok && img != nil {
+			e.setIcon(img)
+		}
+	})
 }
 
 // WindowHandle is the window's native handle (its HWND on Windows), or 0.
@@ -619,6 +676,9 @@ func (a *App) event(e Event) {
 		if f := a.cfg.OnResize; f != nil {
 			f(a.Size())
 		}
+	case EventFocusLost:
+		shiftHeld, ctrlHeld, a.held = false, false, false
+		a.give(Event{Kind: EventFocusLost})
 	case EventPreedit:
 		a.setPreedit(e.Text, int(e.Cursor))
 	case EventText:
@@ -693,7 +753,7 @@ func (a *App) event(e Event) {
 				t.top = t.bar.at(a, t.by, t.bh, int(t.grows), len(t.lines), a.my)
 			}
 		}
-		a.give(Event{Kind: EventMouseMove, X: a.mx, Y: a.my})
+		a.give(Event{Kind: EventMouseMove, X: a.mx, Y: a.my, DX: int32(float64(e.DX) * a.win.ratio), DY: int32(float64(e.DY) * a.win.ratio)})
 	case EventMouseUp:
 		if e.Button == 1 {
 			a.held = false

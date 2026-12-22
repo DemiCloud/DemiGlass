@@ -4,6 +4,7 @@ package ui
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +24,29 @@ func start(cmd *exec.Cmd) error {
 
 func osOpen(target string) error {
 	return start(exec.Command("xdg-open", target))
+}
+
+func osCanOpen() bool {
+	_, err := exec.LookPath("xdg-open")
+	return err == nil
+}
+
+// osShowInFolder asks the desktop's file manager over D-Bus to select path,
+// and falls back to opening the folder that holds it.
+func osShowInFolder(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	if conn, err := dbus.ConnectSessionBus(); err == nil {
+		defer conn.Close()
+		obj := conn.Object("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1")
+		uri := (&url.URL{Scheme: "file", Path: abs}).String()
+		if obj.Call("org.freedesktop.FileManager1.ShowItems", 0, []string{uri}, "").Err == nil {
+			return nil
+		}
+	}
+	return osOpen(filepath.Dir(abs))
 }
 
 // terminals are tried in order; run is the flag before the command.

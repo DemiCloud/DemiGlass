@@ -26,6 +26,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"image"
 	"math"
 	"net/url"
 	"os"
@@ -79,6 +80,8 @@ const (
 	xdgSurfaceAck         = 4
 	xdgTopSetTitle        = 2
 	xdgTopSetAppID        = 3
+	xdgTopSetFullscreen   = 11
+	xdgTopUnsetFullscreen = 12
 	xdgTopMove            = 5
 	xdgTopResize          = 6
 	xdgTopSetMinSize      = 8
@@ -97,8 +100,9 @@ const (
 	shapeManagerGet        = 1
 	shapeSet               = 1
 
-	xdgStateMaximized = 1
-	wlBtnLeft         = 0x110
+	xdgStateMaximized  = 1
+	xdgStateFullscreen = 2
+	wlBtnLeft          = 0x110
 )
 
 // Names of the cursor-shape protocol's shapes the toolkit's cursors map to.
@@ -175,18 +179,19 @@ type waylandBackend struct {
 	dragX, dragY                           int32 // where the drag is over the window
 	dead                                   rune  // the mark of a dead key waiting for the next key
 
-	lw, lh       int32 // the window's logical size
-	scale        int32 // applied buffer scale
-	setScale     int32 // the scale the surface was last given
-	normW, normH int32 // the size before maximizing
-	edge         int   // HitResize* under the pointer, else 0
-	pendW        int32 // from xdg_toplevel.configure, applied by xdg_surface.configure
-	pendH        int32
-	pendMax      bool
-	max          bool
-	configured   bool
-	shown        bool
-	resized      bool
+	lw, lh         int32 // the window's logical size
+	scale          int32 // applied buffer scale
+	setScale       int32 // the scale the surface was last given
+	normW, normH   int32 // the size before maximizing
+	edge           int   // HitResize* under the pointer, else 0
+	pendW          int32 // from xdg_toplevel.configure, applied by xdg_surface.configure
+	pendH          int32
+	pendMax        bool
+	pendFull, full bool
+	max            bool
+	configured     bool
+	shown          bool
+	resized        bool
 
 	bufs []*wlBuffer
 
@@ -464,14 +469,30 @@ func (b *waylandBackend) maximize() { b.toplevelRequest(xdgTopSetMaximized) }
 func (b *waylandBackend) restore()  { b.toplevelRequest(xdgTopUnsetMaximized) }
 func (b *waylandBackend) minimize() { b.toplevelRequest(xdgTopSetMinimized) }
 
-func (b *waylandBackend) toplevelRequest(op uint16) {
+func (b *waylandBackend) toplevelRequest(op uint16, args ...any) {
 	if b.conn != nil && b.top != 0 {
-		b.conn.send(b.top, op)
+		b.conn.send(b.top, op, args...)
 		b.conn.flush()
 	}
 }
 
 func (b *waylandBackend) maximized() bool { return b.max }
+
+func (b *waylandBackend) setFullscreen(on bool) {
+	if on {
+		b.toplevelRequest(xdgTopSetFullscreen, uint32(0)) // no output: the compositor picks
+	} else {
+		b.toplevelRequest(xdgTopUnsetFullscreen)
+	}
+}
+func (b *waylandBackend) fullscreen() bool { return b.full }
+
+// center does nothing: the compositor places windows.
+func (b *waylandBackend) center() {}
+
+// setIcon does nothing: xdg-toplevel-icon is not bound, and the compositor
+// takes the icon from the app id's desktop file.
+func (b *waylandBackend) setIcon(image.Image) {}
 
 // position: Wayland has no request to place a window or read where it is.
 func (b *waylandBackend) position() (Point, bool) { return Point{}, false }
@@ -602,21 +623,21 @@ func (b *waylandBackend) xdgSurfaceEvent(op uint16, d *wlDecoder) {
 		return
 	}
 	b.conn.send(b.xsurf, xdgSurfaceAck, d.u32())
-	if b.pendMax && !b.max { // going maximized: remember the size to come back to
+	if (b.pendMax || b.pendFull) && !b.max && !b.full { // going maximized: remember the size to come back to
 		b.normW, b.normH = b.lw, b.lh
 	}
 	w, h := b.pendW, b.pendH
-	if (w <= 0 || h <= 0) && !b.pendMax && b.normW > 0 { // 0x0 leaves the size to us: the one before maximizing
+	if (w <= 0 || h <= 0) && !b.pendMax && !b.pendFull && b.normW > 0 { // 0x0 leaves the size to us: the one before maximizing
 		w, h = b.normW, b.normH
 	}
 	if w > 0 && h > 0 && (w != b.lw || h != b.lh) {
 		b.lw, b.lh = w, h
 		b.resized = true
 	}
-	if !b.pendMax {
+	if !b.pendMax && !b.pendFull {
 		b.normW, b.normH = 0, 0
 	}
-	b.max = b.pendMax
+	b.max, b.full = b.pendMax, b.pendFull
 	b.conn.send(b.xsurf, xdgSurfaceGeometry, int32(0), int32(0), b.lw, b.lh) // takes effect at the next commit
 	b.configured = true
 	b.out = append(b.out, Event{Kind: eventOther})
@@ -626,11 +647,14 @@ func (b *waylandBackend) toplevelEvent(op uint16, d *wlDecoder) {
 	switch op {
 	case 0: // configure
 		b.pendW, b.pendH = d.i32(), d.i32()
-		b.pendMax = false
+		b.pendMax, b.pendFull = false, false
 		states := d.array()
 		for i := 0; i+4 <= len(states); i += 4 {
-			if uint32(states[i])|uint32(states[i+1])<<8|uint32(states[i+2])<<16|uint32(states[i+3])<<24 == xdgStateMaximized {
+			switch uint32(states[i]) | uint32(states[i+1])<<8 | uint32(states[i+2])<<16 | uint32(states[i+3])<<24 {
+			case xdgStateMaximized:
 				b.pendMax = true
+			case xdgStateFullscreen:
+				b.pendFull = true
 			}
 		}
 	case 1: // close
@@ -833,6 +857,7 @@ func (b *waylandBackend) keyboardEvent(op uint16, d *wlDecoder) {
 	case 2: // leave
 		b.serial = d.u32()
 		b.repKey, b.mods, b.group, b.dead = 0, 0, 0, 0
+		b.out = append(b.out, Event{Kind: EventFocusLost})
 	case 3: // key
 		serial, _, code, state := d.u32(), d.u32(), d.u32(), d.u32()
 		b.serial = serial

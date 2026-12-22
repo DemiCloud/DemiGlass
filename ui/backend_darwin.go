@@ -11,7 +11,10 @@ package ui
 // The physical Control key is not reported.
 
 import (
+	"bytes"
 	"errors"
+	"image"
+	"image/png"
 	"runtime"
 	"time"
 	"unsafe"
@@ -507,6 +510,40 @@ func (d *cocoa) minimize() {
 
 func (d *cocoa) maximized() bool {
 	return d.win != 0 && objc.Send[bool](d.win, d.sel("isZoomed"))
+}
+
+// setFullscreen enters or leaves AppKit's full-screen mode (it animates, so
+// fullscreen() may lag the call by a moment).
+func (d *cocoa) setFullscreen(on bool) {
+	if d.win != 0 && on != d.fullscreen() {
+		d.send(d.win, "toggleFullScreen:", objc.ID(0))
+	}
+}
+
+func (d *cocoa) fullscreen() bool {
+	const fullScreenMask = 1 << 14 // NSWindowStyleMaskFullScreen
+	return d.win != 0 && objc.Send[uint](d.win, d.sel("styleMask"))&fullScreenMask != 0
+}
+
+// center puts the window in the middle of its screen.
+func (d *cocoa) center() {
+	if d.win != 0 {
+		d.send(d.win, "center")
+	}
+}
+
+// setIcon makes img the application's Dock icon.
+func (d *cocoa) setIcon(img image.Image) {
+	var buf bytes.Buffer
+	if img == nil || png.Encode(&buf, img) != nil || buf.Len() == 0 {
+		return
+	}
+	b := buf.Bytes()
+	data := objc.ID(objc.GetClass("NSData")).Send(d.sel("dataWithBytes:length:"), unsafe.Pointer(&b[0]), uint(len(b)))
+	nsimg := objc.ID(objc.GetClass("NSImage")).Send(d.sel("alloc")).Send(d.sel("initWithData:"), data)
+	if nsimg != 0 {
+		d.send(d.app, "setApplicationIconImage:", nsimg)
+	}
 }
 
 // screenRects lists the screens in top-down points from the primary's top-left.

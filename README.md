@@ -44,6 +44,8 @@ Ready-made dialogs: `App.Alert` (long text scrolls and can be copied), `Confirm`
 
 `ui.QR{Text: s}` draws a QR code (black on white with a quiet zone, whatever the theme; half blocks in a terminal). `Size(c)` gives the room it needs and `Draw(c, r)` draws it centred in `r`, or nothing and `false` if it does not fit. `Err()` reports text too long to encode (`ErrQRTooLong`). `QR` never logs or formats its text.
 
+`ui.NewFrame(w, h)` is a picture you rewrite often (video, an emulated screen): `Update(pix, stride, FrameRGBA|FrameXRGB)` copies from any goroutine, `Canvas.Frame(f, r, FrameOpts{Nearest})` draws it fitted and centred in `r`; a terminal draws nothing. `App.SetFullscreen`, `Fullscreen`, `Center` and `SetIcon` cover the window; `App.CaptureMouse(on)` hides and confines the pointer and delivers `DX`, `DY` on `EventMouseMove` (Windows and X11; not Wayland or macOS yet); `EventFocusLost` says to release held keys; `ui.CanOpen()` and `ui.ShowInFolder(path)` sit beside `ui.Open`.
+
 The same example runs in a window with `go run ./examples/gallery` and in a terminal with `go build -tags tui ./examples/gallery && DEMIGLASS_BACKEND=tui ./gallery`.
 
 `gallery -save-geometry` keeps the window's size, position and maximized state in `gallery.state` beside the executable, as a `ui.WindowState` set in `Config.State` (an app decides for itself where to keep it).

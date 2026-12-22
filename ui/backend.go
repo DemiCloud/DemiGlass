@@ -110,6 +110,16 @@ type driver interface {
 	setCursor(c Cursor)
 }
 
+// windowExtras are optional driver methods; a backend without them (a
+// terminal) leaves the window alone.
+type windowExtras interface {
+	setFullscreen(on bool)
+	fullscreen() bool
+	// center puts the window in the middle of the screen it is on.
+	center()
+	setIcon(img image.Image)
+}
+
 // dropEffector is an optional driver method: it tells the source of a drag
 // from another application what a drop at the pointer would do, for its cursor.
 type dropEffector interface{ setDropEffect(DropEffect) }

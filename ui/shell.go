@@ -25,6 +25,14 @@ type FileDialog struct {
 // browser for a URL, the associated program for a file. It does not wait.
 func Open(target string) error { return osOpen(target) }
 
+// CanOpen reports whether Open has a handler to call: always on Windows and
+// macOS, on Linux when xdg-open is installed.
+func CanOpen() bool { return osCanOpen() }
+
+// ShowInFolder shows the file or folder at path selected in the system's file
+// manager (Explorer, Finder, or the desktop's file manager). It does not wait.
+func ShowInFolder(path string) error { return osShowInFolder(path) }
+
 // RunInTerminal runs the program name with args in a new terminal window that
 // stays open until the user closes it (Windows: cmd; Linux: $TERMINAL or the
 // first terminal emulator found). It does not wait.

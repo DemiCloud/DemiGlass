@@ -37,7 +37,7 @@ import (
 type x11Atoms struct {
 	wmProtocols, wmDeleteWindow, wmChangeState, wmState                                 xproto.Atom
 	netWMPing, netWMName, netWMIcon, netWMState, netWMPid                               xproto.Atom
-	netWMStateMaxV, netWMStateMaxH, netWMMoveResize, netActiveWindow                    xproto.Atom
+	netWMStateMaxV, netWMStateMaxH, netWMStateFull, netWMMoveResize, netActiveWindow    xproto.Atom
 	motifHints, gtkThemeVariant, utf8, resourceManager                                  xproto.Atom
 	clipboard, targets, timestamp, text, plainUTF8, plainText, incr                     xproto.Atom
 	selProp, xdndAware, xdndEnter, xdndPosition, xdndStatus, xdndLeave                  xproto.Atom
@@ -57,6 +57,8 @@ type x11Backend struct {
 	maxReq int // the largest request, in bytes
 
 	cursors map[uint16]xproto.Cursor // by cursor-font glyph
+	blank   xproto.Cursor            // an invisible cursor, for a captured mouse
+	capt    bool                     // the pointer is grabbed and reported as movement
 
 	// Pixel format of the window's depth: shifts of the colour channels in a
 	// pixel, and the server's byte order.
@@ -147,7 +149,7 @@ func (b *x11Backend) open(o windowOpts) (err error) {
 		"WM_PROTOCOLS": &a.wmProtocols, "WM_DELETE_WINDOW": &a.wmDeleteWindow, "WM_CHANGE_STATE": &a.wmChangeState,
 		"_NET_WM_PING": &a.netWMPing, "_NET_WM_NAME": &a.netWMName, "_NET_WM_ICON": &a.netWMIcon,
 		"_NET_WM_STATE": &a.netWMState, "_NET_WM_PID": &a.netWMPid, "_NET_WM_STATE_MAXIMIZED_VERT": &a.netWMStateMaxV,
-		"_NET_WM_STATE_MAXIMIZED_HORZ": &a.netWMStateMaxH, "_NET_WM_MOVERESIZE": &a.netWMMoveResize,
+		"_NET_WM_STATE_MAXIMIZED_HORZ": &a.netWMStateMaxH, "_NET_WM_STATE_FULLSCREEN": &a.netWMStateFull, "_NET_WM_MOVERESIZE": &a.netWMMoveResize,
 		"_NET_ACTIVE_WINDOW": &a.netActiveWindow, "_MOTIF_WM_HINTS": &a.motifHints,
 		"_GTK_THEME_VARIANT": &a.gtkThemeVariant, "UTF8_STRING": &a.utf8, "RESOURCE_MANAGER": &a.resourceManager,
 		"CLIPBOARD": &a.clipboard, "TARGETS": &a.targets, "TIMESTAMP": &a.timestamp, "TEXT": &a.text,
@@ -175,7 +177,7 @@ func (b *x11Backend) open(o windowOpts) (err error) {
 	}
 	const events = xproto.EventMaskExposure | xproto.EventMaskStructureNotify | xproto.EventMaskKeyPress |
 		xproto.EventMaskKeyRelease | xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease |
-		xproto.EventMaskPointerMotion | xproto.EventMaskPropertyChange
+		xproto.EventMaskPointerMotion | xproto.EventMaskPropertyChange | xproto.EventMaskFocusChange
 	if err := xproto.CreateWindowChecked(c, b.depth, wid, b.root, int16(x), int16(y), uint16(cw), uint16(ch), 0,
 		xproto.WindowClassInputOutput, scr.RootVisual, xproto.CwEventMask, []uint32{events}).Check(); err != nil {
 		return err
@@ -476,6 +478,37 @@ func (b *x11Backend) setCursor(c Cursor) {
 	xproto.ChangeWindowAttributes(b.c, b.win, xproto.CwCursor, []uint32{uint32(cur)})
 }
 
+// captureMouse grabs the pointer, hides it and reports movement as DX, DY
+// from the window centre, to which the pointer is warped back.
+func (b *x11Backend) captureMouse(on bool) {
+	if !b.shown || on == b.capt {
+		return
+	}
+	if !on {
+		b.capt = false
+		xproto.UngrabPointer(b.c, xproto.TimeCurrentTime)
+		return
+	}
+	if b.blank == 0 {
+		pm, err1 := xproto.NewPixmapId(b.c)
+		cur, err2 := xproto.NewCursorId(b.c)
+		if err1 != nil || err2 != nil {
+			return
+		}
+		xproto.CreatePixmap(b.c, 1, pm, xproto.Drawable(b.win), 1, 1)
+		xproto.CreateCursor(b.c, cur, pm, pm, 0, 0, 0, 0, 0, 0, 0, 0)
+		xproto.FreePixmap(b.c, pm)
+		b.blank = cur
+	}
+	const mask = xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion
+	r, err := xproto.GrabPointer(b.c, true, b.win, mask, xproto.GrabModeAsync, xproto.GrabModeAsync, b.win, b.blank, xproto.TimeCurrentTime).Reply()
+	if err != nil || r.Status != xproto.GrabStatusSuccess {
+		return
+	}
+	b.capt = true
+	xproto.WarpPointer(b.c, 0, b.win, 0, 0, 0, 0, int16(b.cw/2), int16(b.ch/2))
+}
+
 func (b *x11Backend) show() {
 	b.shown = true
 	b.startMax = false // the property set at open is what the window manager reads
@@ -539,6 +572,46 @@ func (b *x11Backend) restore() {
 	if b.iconic {
 		xproto.MapWindow(b.c, b.win)
 	}
+}
+
+func (b *x11Backend) setFullscreen(on bool) {
+	action := uint32(netWMStateRemove)
+	if on {
+		action = netWMStateAdd
+	}
+	if !b.shown {
+		var d []byte
+		if on {
+			d = u32s(uint32(b.a.netWMStateFull))
+		}
+		b.setProp(b.a.netWMState, xproto.AtomAtom, 32, d)
+		return
+	}
+	b.sendRoot(b.a.netWMState, action, uint32(b.a.netWMStateFull), 0, 1)
+}
+
+func (b *x11Backend) fullscreen() bool {
+	r, err := xproto.GetProperty(b.c, false, b.win, b.a.netWMState, xproto.AtomAtom, 0, 32).Reply()
+	if err != nil {
+		return false
+	}
+	for i := 0; i+4 <= len(r.Value); i += 4 {
+		if xproto.Atom(uint32(r.Value[i])|uint32(r.Value[i+1])<<8|uint32(r.Value[i+2])<<16|uint32(r.Value[i+3])<<24) == b.a.netWMStateFull {
+			return true
+		}
+	}
+	return false
+}
+
+// center moves the window to the middle of the root window (the whole X
+// screen; a multi-monitor setup centers across all of it).
+func (b *x11Backend) center() {
+	g, err := xproto.GetGeometry(b.c, xproto.Drawable(b.root)).Reply()
+	if err != nil || b.win == 0 {
+		return
+	}
+	x, y := (int32(g.Width)-b.cw)/2, (int32(g.Height)-b.ch)/2
+	xproto.ConfigureWindow(b.c, b.win, xproto.ConfigWindowX|xproto.ConfigWindowY, []uint32{uint32(max(x, 0)), uint32(max(y, 0))})
 }
 
 func (b *x11Backend) minimize() {
@@ -691,6 +764,14 @@ func (b *x11Backend) wait(timeout time.Duration, handle func(Event)) {
 				}
 			}
 			b.lastTime = ev.Time
+			if b.capt {
+				cx, cy := b.cw/2, b.ch/2
+				if dx, dy := int32(ev.EventX)-cx, int32(ev.EventY)-cy; dx != 0 || dy != 0 {
+					xproto.WarpPointer(b.c, 0, b.win, 0, 0, 0, 0, int16(cx), int16(cy))
+					b.out = append(b.out, Event{Kind: EventMouseMove, X: cx, Y: cy, DX: dx, DY: dy})
+				}
+				continue
+			}
 			b.out = append(b.out, Event{Kind: EventMouseMove, X: int32(ev.EventX), Y: int32(ev.EventY)})
 		case xproto.ConfigureNotifyEvent:
 			if ev.Window == b.win && (int32(ev.Width) != b.cw || int32(ev.Height) != b.ch) {
@@ -721,6 +802,10 @@ func (b *x11Backend) wait(timeout time.Duration, handle func(Event)) {
 
 func (b *x11Backend) process(ev xgb.Event) {
 	switch ev := ev.(type) {
+	case xproto.FocusOutEvent:
+		if ev.Event == b.win && ev.Mode != 1 { // 1: NotifyGrab
+			b.out = append(b.out, Event{Kind: EventFocusLost})
+		}
 	case xproto.ExposeEvent:
 		if ev.Window == b.win {
 			b.blit(int(ev.Y), int(ev.Y)+int(ev.Height))

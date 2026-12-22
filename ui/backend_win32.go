@@ -52,6 +52,13 @@ var (
 	pEnumDisplayMonitors = user32.NewProc("EnumDisplayMonitors")
 	pGetClientRect       = user32.NewProc("GetClientRect")
 	pSetWindowPos        = user32.NewProc("SetWindowPos")
+	pGetWindowLongPtr    = user32.NewProc("GetWindowLongPtrW")
+	pSetWindowLongPtr    = user32.NewProc("SetWindowLongPtrW")
+	pMonitorFromWindow   = user32.NewProc("MonitorFromWindow")
+	pSetCursorPos        = user32.NewProc("SetCursorPos")
+	pClipCursor          = user32.NewProc("ClipCursor")
+	pShowCursor          = user32.NewProc("ShowCursor")
+	pGetMonitorInfo      = user32.NewProc("GetMonitorInfoW")
 	pSetWindowText       = user32.NewProc("SetWindowTextW")
 	pIsZoomed            = user32.NewProc("IsZoomed")
 	pIsIconic            = user32.NewProc("IsIconic")
@@ -109,6 +116,7 @@ const (
 	wmNCHitTest     = 0x0084
 	wmSetCursor     = 0x0020
 	wmNCActivate    = 0x0086
+	wmKillFocus     = 0x0008
 	wmKeyDown       = 0x0100
 	wmKeyUp         = 0x0101
 	wmChar          = 0x0102
@@ -282,6 +290,10 @@ type win32Backend struct {
 	wr       [4]int32 // scratch for GetWindowRect
 	cw, ch   int32    // client size, kept through minimize
 	startMax bool     // maximize at the first show
+	fs       bool     // fullscreen; fsStyle, fsRect and fsMax are what to go back to
+	fsStyle  uintptr
+	fsRect   [4]int32
+	fsMax    bool
 	hicon    uintptr
 	drop     *dropObj        // the OLE drop target; nil if OLE did not start
 	tray     *Tray           // the notification-area icon, or nil
@@ -306,11 +318,12 @@ type win32Backend struct {
 	bgra   []byte       // the last frame in BGRA, for WM_PAINT
 	fw, fh int
 
-	m   msg
-	rc  [4]int32
-	pt  point
-	ps  paintStruct
-	bih bitmapInfoHeader
+	m    msg
+	rc   [4]int32
+	pt   point
+	capt bool // the mouse is captured: hidden, confined, reported as movement
+	ps   paintStruct
+	bih  bitmapInfoHeader
 }
 
 // osBackend is the Win32 backend.
@@ -591,6 +604,109 @@ func (b *win32Backend) restore() {
 	}
 }
 
+// monitorInfo is MONITORINFO.
+type monitorInfo struct {
+	size          uint32
+	monitor, work [4]int32
+	flags         uint32
+}
+
+// monitor is the info of the monitor the window is mostly on.
+func (b *win32Backend) monitor() (mi monitorInfo, ok bool) {
+	h := b.hwnd.Load()
+	mon := call(pMonitorFromWindow, h, 2) // MONITOR_DEFAULTTONEAREST
+	mi.size = uint32(unsafe.Sizeof(mi))
+	return mi, mon != 0 && call(pGetMonitorInfo, mon, uintptr(unsafe.Pointer(&mi))) != 0
+}
+
+const (
+	gwlStyle        = ^uintptr(15) // -16
+	swpFrameChanged = 0x0020
+	swpNoSize       = 0x0001
+)
+
+// setFullscreen covers the whole monitor with the window and, if it has a
+// frame, takes the frame off; false puts the style, place and maximized state
+// back.
+func (b *win32Backend) setFullscreen(on bool) {
+	h := b.hwnd.Load()
+	if h == 0 || on == b.fs || !b.visible() {
+		return
+	}
+	if on {
+		mi, ok := b.monitor()
+		if !ok {
+			return
+		}
+		b.fsMax = call(pIsZoomed, h) != 0
+		if b.fsMax {
+			call(pShowWindow, h, swRestore)
+		}
+		call(pGetWindowRect, h, uintptr(unsafe.Pointer(&b.fsRect)))
+		b.fsStyle = call(pGetWindowLongPtr, h, gwlStyle)
+		if !b.opts.borderless {
+			call(pSetWindowLongPtr, h, gwlStyle, b.fsStyle&^wsOverlapped)
+		}
+		r := mi.monitor
+		call(pSetWindowPos, h, 0, uintptr(r[0]), uintptr(r[1]), uintptr(r[2]-r[0]), uintptr(r[3]-r[1]), swpNoZOrder|swpFrameChanged)
+		b.fs = true
+		return
+	}
+	b.fs = false
+	call(pSetWindowLongPtr, h, gwlStyle, b.fsStyle)
+	r := b.fsRect
+	call(pSetWindowPos, h, 0, uintptr(r[0]), uintptr(r[1]), uintptr(r[2]-r[0]), uintptr(r[3]-r[1]), swpNoZOrder|swpFrameChanged)
+	if b.fsMax {
+		call(pShowWindow, h, swMaximize)
+	}
+}
+
+func (b *win32Backend) fullscreen() bool { return b.fs }
+
+// center puts the window in the middle of its monitor's work area.
+func (b *win32Backend) center() {
+	h := b.hwnd.Load()
+	mi, ok := b.monitor()
+	if h == 0 || !ok || b.fs || call(pIsZoomed, h) != 0 || call(pIsIconic, h) != 0 {
+		return
+	}
+	call(pGetWindowRect, h, uintptr(unsafe.Pointer(&b.wr)))
+	w, ht := b.wr[2]-b.wr[0], b.wr[3]-b.wr[1]
+	x, y := mi.work[0]+(mi.work[2]-mi.work[0]-w)/2, mi.work[1]+(mi.work[3]-mi.work[1]-ht)/2
+	call(pSetWindowPos, h, 0, uintptr(x), uintptr(y), 0, 0, swpNoSize|swpNoZOrder|swpNoActivate)
+}
+
+// recenter puts the pointer at the middle of the client area.
+func (b *win32Backend) recenter() {
+	p := point{b.cw / 2, b.ch / 2}
+	call(pClientToScreen, b.hwnd.Load(), uintptr(unsafe.Pointer(&p)))
+	call(pSetCursorPos, uintptr(p.x), uintptr(p.y))
+}
+
+// captureMouse hides the pointer and keeps it in the window; movement is
+// reported as DX, DY from the centre.
+func (b *win32Backend) captureMouse(on bool) {
+	h := b.hwnd.Load()
+	if h == 0 || on == b.capt {
+		return
+	}
+	b.capt = on
+	if !on {
+		call(pClipCursor, 0)
+		call(pShowCursor, 1)
+		return
+	}
+	var r [4]int32
+	call(pGetClientRect, h, uintptr(unsafe.Pointer(&r)))
+	tl, br := point{r[0], r[1]}, point{r[2], r[3]}
+	call(pClientToScreen, h, uintptr(unsafe.Pointer(&tl)))
+	call(pClientToScreen, h, uintptr(unsafe.Pointer(&br)))
+	clip := [4]int32{tl.x, tl.y, br.x, br.y}
+	call(pClipCursor, uintptr(unsafe.Pointer(&clip)))
+	call(pShowCursor, 0)
+	b.recenter()
+}
+
 func (b *win32Backend) minimize() { call(pShowWindow, b.hwnd.Load(), swMinimize) }
 
 func (b *win32Backend) maximized() bool {
@@ -831,6 +947,8 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 			r[0], r[1], r[2], r[3] = r[0]+fx, r[1]+fy, r[2]-fx, r[3]-fy
 		}
 		return 0
+	case wmKillFocus:
+		b.push(Event{Kind: EventFocusLost})
 	case wmNCActivate:
 		if b.opts.borderless { // -1: do not paint the hidden frame (the white border)
 			return def(hwnd, m, wp, ^uintptr(0))
@@ -843,7 +961,16 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 	case wmNCHitTest:
 		return b.hitTest(hwnd, m, wp, lp)
 	case wmMouseMove:
-		b.push(Event{Kind: EventMouseMove, X: int32(int16(lp)), Y: int32(int16(lp >> 16))})
+		x, y := int32(int16(lp)), int32(int16(lp>>16))
+		if b.capt {
+			cx, cy := b.cw/2, b.ch/2
+			if x != cx || y != cy {
+				b.recenter()
+				b.push(Event{Kind: EventMouseMove, X: cx, Y: cy, DX: x - cx, DY: y - cy})
+			}
+			return 0
+		}
+		b.push(Event{Kind: EventMouseMove, X: x, Y: y})
 		return 0
 	case wmLButtonDown, wmMButtonDown, wmRButtonDown, wmXButtonDown:
 		btn := b.button(m, wp)
