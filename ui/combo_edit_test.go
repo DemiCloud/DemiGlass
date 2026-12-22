@@ -12,7 +12,7 @@ func newEditComboSim() (*Sim, *Combo, *[]int) {
 
 func TestComboEditFilterAndCommitItem(t *testing.T) {
 	s, cb, got := newEditComboSim()
-	s.Click(40, 20)
+	s.Click(cb.arrow.X+2, 20)
 	if !s.Has("Alpha") || !s.Has("Delta") {
 		t.Fatal("click should list every item")
 	}

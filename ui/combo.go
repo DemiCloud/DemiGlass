@@ -37,6 +37,7 @@ type Combo struct {
 
 	app     *App
 	rect    Rect
+	arrow   Rect // the arrow's own region, set by Draw
 	focused bool
 	kbOn    bool // had the Tab focus last frame
 
@@ -124,13 +125,15 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	case c.Hovered(cb.rect):
 		border = th.Muted
 	}
-	a.border(x, y, w, h, a.deco(6), a.hair(), border, th.Field, !cb.Disabled && (open || cb.focused))
+	rad := a.deco(6)
+	a.border(x, y, w, h, rad, a.hair(), border, th.Field, !cb.Disabled && (open || cb.focused))
 	label, lcol := cb.Text(), tcol
 	if label == "" && !cb.editing {
 		label, lcol = cb.Placeholder, th.Faint
 	}
 	padL, padR := a.either(12, cellW), a.either(28, 2*cellW)
 	room := w - padL - padR
+	cb.arrow = Rect{x + w - padR, y, padR, h}
 	lh := c.LineHeight(13, false)
 	ty := y + (h-lh)/2
 	pre := ""
@@ -163,6 +166,9 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	ac := th.Muted
 	if cb.Disabled {
 		ac = th.Faint
+	}
+	if ar := cb.arrow; !cb.Disabled && c.Hovered(ar) {
+		a.round(ar.X, ar.Y+1, ar.W-1, ar.H-2, rad, th.Highlight)
 	}
 	if cb.Editable { // a split between the text and the arrow says the text is a field
 		a.separator(Rect{x + w - padR, y + a.deco(5), a.hair(), h - 2*a.deco(5)}, true, th.Line)
@@ -341,6 +347,9 @@ func (cb *Combo) Event(e Event) bool {
 		cb.focused = in
 		if !in {
 			cb.commit()
+		}
+		if in && cb.Editable && e.Button == 1 && e.X < cb.arrow.X {
+			return true // the text is a field: a click focuses it, only the arrow opens the list
 		}
 		if in && e.Button == 1 && (len(cb.Items) > 0) {
 			cb.open()
