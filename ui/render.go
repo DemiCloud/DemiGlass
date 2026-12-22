@@ -29,6 +29,7 @@ type renderer struct {
 	texts    map[textKey]*texture
 	icons    map[string]*texture
 	checkTex *texture
+	images   map[imageKey]*texture // app icons by source image, see Canvas.Image
 	circle   *texture
 	small    map[int32]*texture // exact-size circles by radius
 }

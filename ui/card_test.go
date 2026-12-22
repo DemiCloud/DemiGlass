@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"image"
+	"image/color"
+	"testing"
+)
 
 type cardView struct {
 	card  Card
@@ -41,5 +45,18 @@ func TestCardAndStatTile(t *testing.T) {
 	s.Click(v.tileR.X+v.tileR.W/2, v.tileR.Y+v.tileR.H/2)
 	if clicks != 1 {
 		t.Errorf("tile clicked %d times, want 1", clicks)
+	}
+}
+
+func TestCardImageIcon(t *testing.T) {
+	art := image.NewNRGBA(image.Rect(0, 0, 8, 8))
+	for i := range 8 {
+		art.Set(i, i, color.NRGBA{0, 0, 0, 255})
+	}
+	v := &cardView{card: Card{Image: art, Title: "Users"}, tile: StatTile{Image: art, Label: "Accounts", Value: "1"}}
+	s := NewSim(Config{Root: v}, 320, 240)
+	s.Frame()
+	if !s.Has("Users") || !s.Has("Accounts") {
+		t.Error("titles not drawn beside an image icon")
 	}
 }
