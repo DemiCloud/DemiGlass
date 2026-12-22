@@ -41,7 +41,7 @@ Lists, trees and closed combo boxes choose by typing the start of an item.
 
 The same example runs in a window with `go run ./examples/gallery` and in a terminal with `go build -tags tui ./examples/gallery && DEMIGLASS_BACKEND=tui ./gallery`.
 
-`gallery -save-geometry` keeps the window's size, position and maximized state in `gallery.geometry` beside the executable (for testing; an app decides for itself where to keep them).
+`gallery -save-geometry` keeps the window's size, position and maximized state in `gallery.state` beside the executable, as a `ui.WindowState` set in `Config.State` (an app decides for itself where to keep it).
 
 | Dark | Light |
 | --- | --- |

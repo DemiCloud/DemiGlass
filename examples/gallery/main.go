@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -446,52 +447,18 @@ func (s *gallery) Event(e ui.Event) bool {
 	return false
 }
 
-// geometry is the window state -save-geometry keeps between runs.
-type geometry struct {
-	size ui.Size
-	max  bool
-	pos  *ui.Point
-}
-
-// geometryFile is gallery.geometry beside the executable.
-func geometryFile() string {
+// stateFile is gallery.state beside the executable.
+func stateFile() string {
 	exe, err := os.Executable()
 	if err != nil {
-		return "gallery.geometry"
+		return "gallery.state"
 	}
-	return filepath.Join(filepath.Dir(exe), "gallery.geometry")
-}
-
-func (g geometry) String() string {
-	s := fmt.Sprintf("size %d %d\nmax %t\n", g.size.W, g.size.H, g.max)
-	if g.pos != nil {
-		s += fmt.Sprintf("pos %d %d\n", g.pos.X, g.pos.Y)
-	}
-	return s
-}
-
-func loadGeometry(path string) (g geometry) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return g
-	}
-	for _, l := range strings.Split(string(b), "\n") {
-		var a, c int32
-		var m bool
-		if n, _ := fmt.Sscanf(l, "size %d %d", &a, &c); n == 2 {
-			g.size = ui.Size{W: a, H: c}
-		} else if n, _ := fmt.Sscanf(l, "max %t", &m); n == 1 {
-			g.max = m
-		} else if n, _ := fmt.Sscanf(l, "pos %d %d", &a, &c); n == 2 {
-			g.pos = &ui.Point{X: a, Y: c}
-		}
-	}
-	return g
+	return filepath.Join(filepath.Dir(exe), "gallery.state")
 }
 
 func main() {
 	logPath := flag.String("log", "", "append diagnostics to `file`")
-	save := flag.Bool("save-geometry", false, "keep window size, position and maximized state in gallery.geometry")
+	save := flag.Bool("save-geometry", false, "keep window size, position and maximized state in gallery.state")
 	lang := flag.String("lang", "", "translate the toolkit's own text: fr")
 	flag.Parse()
 	var lw io.Writer
@@ -519,32 +486,25 @@ func main() {
 	if *lang == "fr" {
 		cfg.Strings = frenchStrings()
 	}
-	var saved geometry
-	path := geometryFile()
+	var state ui.WindowState
+	path := stateFile()
 	if *save {
-		saved = loadGeometry(path)
-		if saved.size.W > 0 && saved.size.H > 0 {
-			cfg.Size = saved.size
+		if b, err := os.ReadFile(path); err == nil {
+			json.Unmarshal(b, &state)
 		}
-		cfg.Maximized, cfg.Pos = saved.max, saved.pos
+		cfg.State = &state
 	}
 	s.app = ui.New(cfg)
+	var last string
 	stop := s.app.Every(time.Second, func() {
 		s.ticks++
 		if !*save {
 			return
 		}
-		// While maximized the size and position are not the restored ones: keep the last.
-		g := saved
-		if g.max = s.app.Maximized(); !g.max {
-			g.size = s.app.Size()
-			if p, ok := s.app.Position(); ok {
-				g.pos = &p
-			}
-		}
-		if g.String() != saved.String() {
-			saved = g
-			os.WriteFile(path, []byte(g.String()), 0o644)
+		// The toolkit keeps state current; write it out when it changes.
+		if b, err := json.Marshal(state); err == nil && string(b) != last {
+			last = string(b)
+			os.WriteFile(path, b, 0o644)
 		}
 	})
 	defer stop()

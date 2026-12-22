@@ -1,4 +1,4 @@
 *.test
 .scratch/
 .wiki/
-gallery.geometry
+gallery.state
