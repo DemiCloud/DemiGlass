@@ -5,6 +5,7 @@ package ui
 type pointerState struct {
 	mx, my        int32
 	rightClicking bool
+	held          bool // the left button is down
 	hits          []hit
 }
 

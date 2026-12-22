@@ -32,3 +32,25 @@ func TestButtonLabelCentred(t *testing.T) {
 		}
 	}
 }
+
+// A held left button over a button darkens it; letting go restores it.
+func TestButtonPressedShade(t *testing.T) {
+	s := NewSim(Config{Root: btnView{}}, 500, 200)
+	n, _ := s.FindNode(RoleButton, "Scan")
+	x, y := n.R.X+n.R.W/2, n.R.Y+2
+	px := func() [3]uint8 {
+		i := (int(y)*s.p.w + int(x)) * 4
+		return [3]uint8{s.p.buf[i], s.p.buf[i+1], s.p.buf[i+2]}
+	}
+	s.Move(x, y)
+	hover := px()
+	s.send(Event{Kind: EventMouseDown, X: x, Y: y, Button: 1, Clicks: 1})
+	down := px()
+	s.send(Event{Kind: EventMouseUp, X: x, Y: y, Button: 1})
+	if down[0] >= hover[0] && down[1] >= hover[1] && down[2] >= hover[2] {
+		t.Fatalf("pressed %v not darker than hovered %v", down, hover)
+	}
+	if px() != hover {
+		t.Fatalf("after release %v, want hovered %v", px(), hover)
+	}
+}

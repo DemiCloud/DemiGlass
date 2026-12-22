@@ -673,6 +673,9 @@ func (a *App) event(e Event) {
 		}
 		a.give(Event{Kind: EventMouseMove, X: a.mx, Y: a.my})
 	case EventMouseUp:
+		if e.Button == 1 {
+			a.held = false
+		}
 		if t := a.dragBar; t != nil {
 			t.hbar.on, t.bar.on = false, false
 		}
@@ -688,6 +691,9 @@ func (a *App) event(e Event) {
 	case EventMouseDown:
 		a.mx, a.my = int32(float64(e.X)*a.win.ratio), int32(float64(e.Y)*a.win.ratio)
 		v := a.view() // a click may close a modal: it still gets the press
+		if e.Button == 1 {
+			a.held = true
+		}
 		popped := a.popup != nil
 		switch e.Button {
 		case 1:

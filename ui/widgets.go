@@ -152,6 +152,12 @@ const (
 	btnDanger // a destructive action
 )
 
+// darken mixes c toward black by f.
+func darken(c RGBA, f float64) RGBA {
+	m := func(v uint8) uint8 { return uint8(float64(v) * (1 - f)) }
+	return RGBA{m(c.R), m(c.G), m(c.B), c.A}
+}
+
 // lighten mixes c toward white by f.
 func lighten(c RGBA, f float64) RGBA {
 	m := func(v uint8) uint8 { return uint8(float64(v) + (255-float64(v))*f) }
@@ -211,6 +217,9 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 			col = a.theme.Accent
 		case btnDanger:
 			col = lighten(a.theme.ButtonDanger, 0.18)
+		}
+		if a.held { // pressed: a shade down from hovered
+			col = darken(col, 0.15)
 		}
 	}
 	if style == btnDanger && fn != nil {
