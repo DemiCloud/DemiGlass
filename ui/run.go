@@ -539,6 +539,9 @@ func (a *App) drain() {
 }
 
 func (a *App) measure() {
+	if a.win.drv == nil { // a Sim: the size was set directly
+		return
+	}
 	a.win.measure()
 }
 

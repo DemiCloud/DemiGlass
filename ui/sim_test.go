@@ -53,3 +53,18 @@ func TestSimAdvance(t *testing.T) {
 		t.Fatalf("now moved %v, want about 1h", d)
 	}
 }
+
+func TestSimResizeCloseState(t *testing.T) {
+	st := &WindowState{}
+	closed := 0
+	s := NewSim(Config{State: st, OnClose: func() { closed++ }}, 300, 200)
+	s.Resize(400, 250)
+	if b := s.Image().Bounds(); b.Dx() != 400 || b.Dy() != 250 {
+		t.Fatalf("image %v", b)
+	}
+	s.Close()
+	s.Close()
+	if closed != 1 || !s.Closed() || st.Width != 400 || st.Height != 250 {
+		t.Fatalf("closed %d state %+v", closed, st)
+	}
+}

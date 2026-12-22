@@ -163,6 +163,35 @@ func (s *Sim) Dump() string {
 	return b.String()
 }
 
+// Image is the last frame.
+func (s *Sim) Image() image.Image {
+	return &image.NRGBA{Pix: append([]byte(nil), s.p.buf...), Stride: s.p.w * 4, Rect: image.Rect(0, 0, s.p.w, s.p.h)}
+}
+
+// Resize gives the window a new w x h pixel size, as dragging its edge would,
+// and draws a frame.
+func (s *Sim) Resize(w, h int) {
+	s.p.resize(w, h)
+	s.a.win.w, s.a.win.h = int32(w), int32(h)
+	s.send(Event{Kind: eventResize})
+}
+
+// Close closes the window as its close button would: Config.State is brought
+// up to date and OnClose runs. A second call does nothing.
+func (s *Sim) Close() {
+	if s.a.closed.Load() {
+		return
+	}
+	s.a.event(Event{Kind: eventQuit})
+	s.a.closed.Store(true)
+	if f := s.a.cfg.OnClose; f != nil {
+		f()
+	}
+}
+
+// Closed reports whether Close has run.
+func (s *Sim) Closed() bool { return s.a.closed.Load() }
+
 // PNG writes the last frame to path.
 func (s *Sim) PNG(path string) error {
 	f, err := os.Create(path)

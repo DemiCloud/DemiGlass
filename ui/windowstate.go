@@ -38,7 +38,13 @@ func (cfg *Config) applyState() {
 // not maximized (or minimized).
 func (a *App) syncState() {
 	s := a.cfg.State
-	if s == nil || a.win.drv == nil {
+	if s == nil {
+		return
+	}
+	if a.win.drv == nil { // a Sim has no window: the size is all there is
+		if sz := a.Size(); sz.W > 0 && sz.H > 0 {
+			s.Width, s.Height = sz.W, sz.H
+		}
 		return
 	}
 	s.Maximized = a.win.maximized()
