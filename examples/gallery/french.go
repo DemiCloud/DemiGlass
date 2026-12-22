@@ -9,6 +9,7 @@ func frenchStrings() *ui.Strings {
 	s.Undo, s.Redo, s.Cut, s.Copy, s.Paste = "Annuler", "Rétablir", "Couper", "Copier", "Coller"
 	s.Delete, s.SelectAll, s.CopyAll = "Supprimer", "Tout sélectionner", "Tout copier"
 	s.OpenFile, s.SaveFile = "Ouvrir un fichier", "Enregistrer le fichier"
+	s.OK, s.Cancel, s.Close, s.About = "OK", "Annuler", "Fermer", "À propos de"
 	s.Date, s.Splitter, s.Previous, s.Next = "Date", "Séparateur", "Précédent", "Suivant"
 	s.Calendar.Months = [12]string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}
 	s.Calendar.MonthsAbb = [12]string{"janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."}
