@@ -652,6 +652,22 @@ func (cal *calendar) key(a *App, sc int32) {
 		step(-v)
 	case scDown:
 		step(v)
+	case scHome, scEnd:
+		// The first or last day of the month, or month of the year; the year
+		// grid has no such edge.
+		c := cal.cur
+		switch {
+		case cal.mode == calDays && sc == scHome:
+			cal.move(a, addDays(c, 1-c.Day()))
+		case cal.mode == calDays:
+			cal.move(a, addDays(c, daysIn(c.Year(), c.Month())-c.Day()))
+		case cal.mode == calMonths:
+			to := time.December
+			if sc == scHome {
+				to = time.January
+			}
+			cal.move(a, addMonths(c, int(to-c.Month())))
+		}
 	case scPageUp:
 		if cal.mode == calDays {
 			cal.move(a, addMonths(cal.cur, -1))

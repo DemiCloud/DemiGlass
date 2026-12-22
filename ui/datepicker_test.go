@@ -171,3 +171,19 @@ func TestDatePickerLightTheme(t *testing.T) {
 		t.Fatal("calendar not shown in the light theme")
 	}
 }
+
+func TestDatePickerHomeEnd(t *testing.T) {
+	s, dp, _ := newDateSim(day(2024, 2, 15))
+	s.Click(dateArrowX, 20)
+	s.Key(scEnd)
+	s.Key(scReturn)
+	if !dp.Value.Equal(day(2024, 2, 29)) {
+		t.Fatalf("end: %v", dp.Value)
+	}
+	s.Key(scSpace)
+	s.Key(scHome)
+	s.Key(scReturn)
+	if !dp.Value.Equal(day(2024, 2, 1)) {
+		t.Fatalf("home: %v", dp.Value)
+	}
+}
