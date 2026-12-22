@@ -24,6 +24,10 @@ type Tabs struct {
 	// state) the same way: remove entry from and insert it at to.
 	Reorderable bool
 	OnMove      func(from, to int)
+
+	// Mark draws a 2px accent line along the top of the selected tab. Off by
+	// default: the selected tab already has the page's background.
+	Mark bool
 	// OnMenu is asked on a right click on tab i for the items of a context
 	// menu; none shows no menu. Right click does not change the tab.
 	OnMenu func(i int) []MenuItem
@@ -107,7 +111,9 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 		case i == t.Selected:
 			c.Fill(tr, th.Background)
 			c.Fill(Rect{tr.X, tr.Y, tr.W, 1}, th.Line)
-			c.Fill(Rect{tr.X, tr.Y, tr.W, 2 * a.hair()}, th.Accent) // the selected tab's mark
+			if t.Mark {
+				c.Fill(Rect{tr.X, tr.Y, tr.W, 2 * a.hair()}, th.Accent)
+			}
 			c.Fill(Rect{tr.X, tr.Y, 1, tr.H}, th.Line)
 			c.Fill(Rect{tr.X + tr.W - 1, tr.Y, 1, tr.H}, th.Line)
 			a.tabMark(tr, th.Accent, t.kbOn) // the bottom line is for keyboard focus only
