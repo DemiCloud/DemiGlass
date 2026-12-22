@@ -141,7 +141,7 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	if s.exp.Open {
 		c.Text("Hidden until expanded", x+c.Cols(16, 2), y+c.Rows(4, 0), 13, false, t.Muted)
 	}
-	view := ui.Down(cols[1], 0, ui.Fixed(c.Rows(200, 12)))[0]
+	view := ui.Down(cols[1], 0, ui.Fixed(c.Rows(96, 6)))[0]
 	row := c.RowHeight()
 	s.scroll.ContentH = 30 * row
 	c.ContextMenu(view, func() []ui.MenuItem {
@@ -153,6 +153,15 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 		c.SelectableText("scroll", i, fmt.Sprintf("Scrolling line %d", i+1), body.X+c.Cols(8, 1), body.Y+int32(i)*row+(row-c.LineHeight(13, false))/2, 13, false, t.Text)
 	}
 	s.scroll.End(c)
+	// A stat tile and a card under the schedule.
+	tile := ui.StatTile{Icon: "▲", Label: "Open tickets", Value: "128", Delta: "+12 this week", OnClick: func() { c.Toast("Tile clicked") }}
+	tr := ui.Rect{X: view.X, Y: view.Y + view.H + c.Rows(12, 1), W: view.W, H: tile.Height(c)}
+	tile.Draw(c, tr)
+	card := ui.Card{Icon: "●", Title: "Release notes"}
+	ch := c.LineHeight(13, false)
+	cr := ui.Rect{X: view.X, Y: tr.Y + tr.H + c.Rows(8, 1), W: view.W, H: card.Height(c, ch)}
+	in2 := card.Draw(c, cr)
+	c.Text("Cards group related content.", in2.X, in2.Y, 13, false, t.Text)
 	s.status = "Ctrl+Tab switches tabs"
 }
 
