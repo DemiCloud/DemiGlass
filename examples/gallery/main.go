@@ -492,6 +492,7 @@ func loadGeometry(path string) (g geometry) {
 func main() {
 	logPath := flag.String("log", "", "append diagnostics to `file`")
 	save := flag.Bool("save-geometry", false, "keep window size, position and maximized state in gallery.geometry")
+	lang := flag.String("lang", "", "translate the toolkit's own text: fr")
 	flag.Parse()
 	var lw io.Writer
 	if *logPath != "" {
@@ -514,6 +515,9 @@ func main() {
 			}
 			return ui.HitNormal
 		},
+	}
+	if *lang == "fr" {
+		cfg.Strings = frenchStrings()
 	}
 	var saved geometry
 	path := geometryFile()
