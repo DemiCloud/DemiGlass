@@ -36,7 +36,7 @@ func (p *Progress) Draw(c *Canvas, x, y, w int32) int32 {
 		ty := y + (h-c.LineHeight(12, false))/2
 		// white over the fill, the normal text colour over the track
 		c.PushClip(Rect{x, y, fw, h})
-		c.Text(s, tx, ty, 12, false, RGBA{255, 255, 255, 255})
+		c.Text(s, tx, ty, 12, false, c.a.onAccent())
 		c.PopClip()
 		c.PushClip(Rect{x + fw, y, w - fw, h})
 		c.Text(s, tx, ty, 12, false, th.Text)

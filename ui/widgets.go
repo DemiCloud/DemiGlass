@@ -223,7 +223,7 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 		}
 	}
 	if style == btnDanger && fn != nil {
-		tc = RGBA{255, 255, 255, 255}
+		tc = a.onAccent()
 	}
 	foc := fn != nil && a.stop(btnKey(label), Rect{X: x, Y: y, W: w, H: h}, fn, nil)
 	a.note(Node{Role: RoleButton, Name: label, R: Rect{X: x, Y: y, W: w, H: h}, Focused: foc, Disabled: fn == nil, Selected: style == btnOn, Invoke: fn})
@@ -847,14 +847,7 @@ func (a *App) drawPopupLevel(p *popup) {
 		y = max(edge, a.win.h-h-edge)
 	}
 	rad, b := a.deco(4), a.hair()
-	sh := a.theme.Shadow
-	if sh.A == 0 {
-		sh = RGBA{0, 0, 0, 20}
-	}
-	for k := int32(1); k <= 3 && !a.rd.cell; k++ { // a soft shadow, a little below
-		s := a.px(float64(k))
-		a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
-	}
+	a.dropShadow(x, y, w, h, rad)
 	p.drawR = Rect{x, y, w, h}
 	tabbed := p.tab.W > 0 && x == p.x
 	a.round(x-b, y-b, w+2*b, h+2*b, rad, a.theme.Line)
@@ -1292,4 +1285,21 @@ func (a *App) checkbox(x, y int32, on bool, label string, fn func()) int32 {
 		a.clipHit(x, y, w, a.uy(a.metrics().ControlH), func(bool) { fn() })
 	}
 	return w
+}
+
+// dropShadow draws the soft shadow under a popup-like box: Theme.Shadow (black
+// at 8% when unset) stacked in three growing layers, a little below. A
+// terminal has none.
+func (a *App) dropShadow(x, y, w, h, rad int32) {
+	if a.rd.cell {
+		return
+	}
+	sh := a.theme.Shadow
+	if sh.A == 0 {
+		sh = RGBA{0, 0, 0, 20}
+	}
+	for k := int32(1); k <= 3; k++ {
+		s := a.px(float64(k))
+		a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
+	}
 }

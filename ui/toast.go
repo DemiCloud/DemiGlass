@@ -51,10 +51,6 @@ func (a *App) drawToasts() {
 	lh := a.lineHeight(13, false)
 	maxW := min(a.px(320), a.win.w-2*a.either(12, cellW))
 	y := a.win.h - a.statusH() - a.either(12, 0)
-	sh := th.Shadow
-	if sh.A == 0 {
-		sh = RGBA{0, 0, 0, 20}
-	}
 	for i := len(a.toasts) - 1; i >= 0; i-- { // newest at the bottom
 		lines := a.wrap(a.toasts[i].text, maxW-2*pad, 13)
 		w := int32(0)
@@ -64,10 +60,7 @@ func (a *App) drawToasts() {
 		w += 2 * pad
 		h := int32(len(lines))*lh + 2*a.either(8, 0)
 		x, top := a.win.w-a.either(12, cellW)-w, y-h
-		for k := int32(1); k <= 3 && !a.rd.cell; k++ {
-			s := a.px(float64(k))
-			a.round(x-s, top-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
-		}
+		a.dropShadow(x, top, w, h, rad)
 		a.round(x-b, top-b, w+2*b, h+2*b, rad, th.Line)
 		a.round(x, top, w, h, rad, th.Popup)
 		for j, l := range lines {

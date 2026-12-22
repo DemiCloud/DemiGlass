@@ -64,7 +64,7 @@ func (s *Switch) Draw(c *Canvas, x, y int32) int32 {
 			knob = th.Surface
 		}
 	case s.On:
-		track, knob = th.Accent, RGBA{255, 255, 255, 255}
+		track, knob = th.Accent, c.a.onAccent()
 		if c.Hovered(s.rect) {
 			track = lighten(th.Accent, 0.15)
 		}

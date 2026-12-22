@@ -695,16 +695,7 @@ func (cal *calendar) draw(a *App) {
 		y = cal.box.Y - h - gap
 	}
 	rad, b := a.deco(4), a.hair()
-	if !a.rd.cell { // a terminal has no shadow
-		sh := th.Shadow
-		if sh.A == 0 {
-			sh = RGBA{0, 0, 0, 20}
-		}
-		for k := int32(1); k <= 3; k++ {
-			s := a.px(float64(k))
-			a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
-		}
-	}
+	a.dropShadow(x, y, w, h, rad)
 	a.round(x-b, y-b, w+2*b, h+2*b, rad, th.Line)
 	a.round(x, y, w, h, rad, th.Popup)
 	a.onClick(x, y, w, h, func(bool) {}) // a click between cells doesn't close it
@@ -820,7 +811,7 @@ func (cal *calendar) draw(a *App) {
 		switch {
 		case !sel.IsZero() && sameDay(d, sel):
 			a.round(box.X, box.Y, box.W, box.H, hr, th.Accent)
-			tcol = RGBA{255, 255, 255, 255}
+			tcol = a.onAccent()
 		case sameDay(d, cal.cur):
 			a.round(box.X, box.Y, box.W, box.H, hr, th.Highlight)
 		case hover:
@@ -830,7 +821,7 @@ func (cal *calendar) draw(a *App) {
 			inside, ring := th.Popup, th.Accent
 			switch {
 			case !sel.IsZero() && sameDay(d, sel):
-				inside, ring = th.Accent, RGBA{255, 255, 255, 255}
+				inside, ring = th.Accent, a.onAccent()
 			case sameDay(d, cal.cur):
 				inside = th.Highlight
 			case hover:
@@ -874,7 +865,7 @@ func (cal *calendar) drawGrid(a *App, body Rect, cols, rows int, item func(i int
 		switch {
 		case sel:
 			a.round(box.X, box.Y, box.W, box.H, hr, th.Accent)
-			tcol = RGBA{255, 255, 255, 255}
+			tcol = a.onAccent()
 		case kb(i):
 			a.round(box.X, box.Y, box.W, box.H, hr, th.Highlight)
 		case ok && a.hovered(cell.X, cell.Y, cell.W, cell.H):

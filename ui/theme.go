@@ -21,6 +21,7 @@ type Theme struct {
 	Error                    RGBA
 	Disabled                 RGBA // a disabled control's border
 	Shadow                   RGBA // one layer of a popup's soft shadow (three are stacked); zero alpha is black at 8%
+	OnAccent                 RGBA // text and glyphs on the accent or danger fill; zero alpha is white
 	Backdrop                 RGBA // dims what a modal covers; zero alpha is black at 55%
 	ScrollTrack, ScrollThumb RGBA
 	Metrics                  Metrics // sizes; zero fields take the backend defaults
@@ -121,4 +122,13 @@ type themeState struct {
 	textScale         float64 // the OS text size factor while following; 0 is 1
 	watching          bool    // the OS appearance watch is registered
 	sysDark, sysLight Theme
+}
+
+// onAccent is the colour for text and glyphs drawn on the accent or danger
+// fill: Theme.OnAccent, or white when unset.
+func (a *App) onAccent() RGBA {
+	if a.theme.OnAccent.A == 0 {
+		return RGBA{255, 255, 255, 255}
+	}
+	return a.theme.OnAccent
 }
