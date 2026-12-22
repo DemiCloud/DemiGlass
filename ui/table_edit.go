@@ -1,5 +1,7 @@
 package ui
 
+import "strings"
+
 // cellEdit is the text field laid over a table cell being edited.
 type cellEdit struct {
 	f        Field
@@ -7,6 +9,12 @@ type cellEdit struct {
 	key      string // the row's Key, to find it again when the data changes
 	orig     string
 	r        Rect // where it was drawn, empty when the cell is out of view
+
+	items  []string // the drop-down's choices, none for a plain text field
+	free   bool     // typed text is allowed besides the choices
+	openIt bool     // the list is still to be opened, at the next draw
+	pop    *popup   // the open list
+	arrow  Rect     // the arrow that opens it, set by drawChoiceEdit
 }
 
 // editable reports whether the cell at row, col can be edited now.
@@ -33,6 +41,10 @@ func (t *Table) Edit(row, col int) bool {
 	e := &cellEdit{row: row, col: col, orig: t.Cell(row, col)}
 	if t.Key != nil {
 		e.key = t.Key(row)
+	}
+	if t.Choices != nil {
+		e.items, e.free = t.Choices(row, col)
+		e.openIt = len(e.items) > 0 && !e.free
 	}
 	e.f.Text = e.orig
 	e.f.anchor, e.f.cur, e.f.on = pos{0, 0}, len(e.f.Text), true
@@ -86,8 +98,36 @@ func (t *Table) endEdit() *cellEdit {
 // commitEdit ends the edit, reporting the text to OnEdit if it changed.
 func (t *Table) commitEdit() {
 	if e := t.endEdit(); e != nil && e.f.Text != e.orig && t.OnEdit != nil {
-		t.OnEdit(e.row, e.col, e.f.Text)
+		txt := e.f.Text
+		for _, it := range e.items { // a typed item takes the item's own spelling
+			if strings.EqualFold(it, txt) {
+				txt = it
+			}
+		}
+		if txt != e.orig {
+			t.OnEdit(e.row, e.col, txt)
+		}
 	}
+}
+
+// openChoices opens the drop-down of the edited cell's choices under the
+// cell at x, y, w wide; picking one commits it.
+func (t *Table) openChoices(x, y, w int32) {
+	e, a := t.ed, t.app
+	cur := -1
+	for i, it := range e.items {
+		if strings.EqualFold(it, e.f.Text) {
+			cur = i
+		}
+	}
+	a.openPopup(x, y+t.rowH+a.uy(a.metrics().DropGap), w, e.items, cur, func(i int) {
+		if t.ed == e {
+			e.f.Text = e.items[i]
+			t.commitEdit()
+		}
+	})
+	e.pop = a.popup
+	a.dirty = true
 }
 
 // cancelEdit ends the edit and drops what was typed.
@@ -132,6 +172,13 @@ func (t *Table) drawEdit(c *Canvas, r, body Rect) {
 		t.commitEdit()
 		return
 	}
+	if e.pop != nil && a.popup != e.pop { // the list closed without a pick
+		e.pop = nil
+		if !e.free {
+			t.cancelEdit()
+			return
+		}
+	}
 	e.r = Rect{}
 	di := t.pos[e.row]
 	y := body.Y + int32(di-t.top)*t.rowH
@@ -145,17 +192,58 @@ func (t *Table) drawEdit(c *Canvas, r, body Rect) {
 		}
 		x := r.X + cp.x - t.scrollX
 		e.r = Rect{x, y, cp.w, t.rowH}
-		a.drawFieldIn(&e.f, x, y, cp.w, t.rowH, false)
+		if len(e.items) == 0 {
+			a.drawFieldIn(&e.f, x, y, cp.w, t.rowH, false)
+		} else {
+			t.drawChoiceEdit(c, e, x, y, cp.w)
+		}
 		return
 	}
 	a.focusSeen = true
+}
+
+// drawChoiceEdit draws a drop-down editor over a cell: a text field with an
+// arrow when typing is allowed, else the cell's text in a box with an arrow.
+func (t *Table) drawChoiceEdit(c *Canvas, e *cellEdit, x, y, w int32) {
+	a := c.a
+	th := a.theme
+	m := a.metrics()
+	aw := a.ux(m.DropW)
+	e.arrow = Rect{x + w - aw, y, aw, t.rowH}
+	if e.free {
+		a.drawFieldIn(&e.f, x, y, w-aw, t.rowH, false)
+	} else {
+		a.focusSeen = true
+		a.border(x, y, w, t.rowH, a.ux(m.PadSmall), a.ux(m.DropBorder), th.Accent, th.Field, true)
+		pad := a.ux(m.FieldPad)
+		c.Text(c.Ellipsize(e.f.Text, w-aw-pad, 13, false), x+pad, y+(t.rowH-c.LineHeight(13, false))/2, 13, false, th.Text)
+	}
+	c.Text("▼", x+w-aw+a.ux(m.PadSmall), y+(t.rowH-c.LineHeight(9, false))/2, 9, false, th.Muted)
+	a.onClick(e.arrow.X, e.arrow.Y, e.arrow.W, e.arrow.H, func(bool) {
+		if t.ed == e && e.pop == nil {
+			t.openChoices(x, y, w)
+		}
+	})
+	if e.openIt {
+		e.openIt = false
+		t.openChoices(x, y, w)
+	}
 }
 
 // cellEditKey handles the keys that end a cell edit; it runs before the
 // focus keys so Tab commits instead of leaving the editor.
 func (a *App) cellEditKey(sc int32, ctrl, alt bool) bool {
 	t := a.cellEd
-	if t == nil || t.ed == nil || a.focus != &t.ed.f || a.popup != nil || ctrl || alt {
+	if t == nil || t.ed == nil || a.focus != &t.ed.f || a.popup != nil || ctrl {
+		return false
+	}
+	if e := t.ed; len(e.items) > 0 && (sc == scF4 || alt && sc == scDown) {
+		if r := e.r; r.W > 0 {
+			t.openChoices(r.X, r.Y, r.W)
+		}
+		return true
+	}
+	if alt {
 		return false
 	}
 	switch sc {

@@ -171,3 +171,114 @@ func TestTableEditCell(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestTableChoiceCell(t *testing.T) {
+	tb := &Table{
+		Columns:  []Column{{Title: "On", Width: 120}},
+		Len:      func() int { return 1 },
+		Cell:     func(r, c int) string { return "No" },
+		Editable: func(r, c int) bool { return true },
+		Choices:  func(r, c int) ([]string, bool) { return []string{"Yes", "No"}, false },
+	}
+	var got string
+	tb.OnEdit = func(r, c int, s string) { got = s }
+	s := NewCellSim(Config{Root: tblView{tb}}, 40, 8)
+	s.Click(2, 1)
+	s.Key(KeyF2)
+	s.Frame()
+	x, y, ok := s.Find("Yes")
+	if !ok {
+		t.Fatal(s.Grid())
+	}
+	s.Click(x, y)
+	s.Frame()
+	if got != "Yes" {
+		t.Fatal(got, s.Grid())
+	}
+}
+
+func newChoiceSim(free bool) (*Sim, *Table, *[]editLog) {
+	data := []string{"No", "Yes"}
+	var log []editLog
+	tb := &Table{
+		Columns:  []Column{{Title: "On", Width: 160}},
+		Len:      func() int { return len(data) },
+		Cell:     func(r, c int) string { return data[r] },
+		Editable: func(r, c int) bool { return true },
+		Choices:  func(r, c int) ([]string, bool) { return []string{"Yes", "No", "Maybe"}, free },
+		OnEdit:   func(r, c int, s string) { log = append(log, editLog{r, c, s}) },
+	}
+	return NewSim(Config{Root: tblView{tb}}, 600, 300), tb, &log
+}
+
+func TestTableChoicePick(t *testing.T) {
+	s, tb, log := newChoiceSim(false)
+	tb.Edit(0, 0)
+	s.Frame()
+	s.Frame()
+	if s.a.popup == nil || !s.Has("Maybe") {
+		t.Fatal("the list is not open")
+	}
+	s.ClickText("Maybe")
+	s.Frame()
+	if !reflect.DeepEqual(*log, []editLog{{0, 0, "Maybe"}}) {
+		t.Fatal(*log)
+	}
+	if _, _, ok := tb.Editing(); ok || s.a.popup != nil {
+		t.Fatal("still editing")
+	}
+	// Picking what the cell already shows commits nothing.
+	tb.Edit(1, 0)
+	s.Frame()
+	s.Frame()
+	s.ClickText("Yes")
+	s.Frame()
+	if len(*log) != 1 {
+		t.Fatal(*log)
+	}
+}
+
+func TestTableChoiceEscCancels(t *testing.T) {
+	s, tb, log := newChoiceSim(false)
+	tb.Edit(0, 0)
+	s.Frame()
+	s.Frame()
+	s.Key(scEscape)
+	s.Frame()
+	if _, _, ok := tb.Editing(); ok || s.a.popup != nil || len(*log) != 0 {
+		t.Fatal("Esc must cancel", *log)
+	}
+}
+
+func TestTableChoiceFree(t *testing.T) {
+	s, tb, log := newChoiceSim(true)
+	tb.Edit(0, 0)
+	s.Frame()
+	if s.a.popup != nil {
+		t.Fatal("an editable list waits for the arrow")
+	}
+	s.Type("zsh")
+	s.Key(scReturn)
+	if !reflect.DeepEqual(*log, []editLog{{0, 0, "zsh"}}) {
+		t.Fatal(*log)
+	}
+	tb.Edit(1, 0)
+	s.Frame()
+	s.Key(scF4)
+	s.Frame()
+	if s.a.popup == nil {
+		t.Fatal("F4 must open the list")
+	}
+	s.ClickText("Maybe")
+	s.Frame()
+	if len(*log) != 2 || (*log)[1] != (editLog{1, 0, "Maybe"}) {
+		t.Fatal(*log)
+	}
+	tb.Edit(1, 0)
+	s.Frame()
+	s.Type("no") // a typed item takes the item's spelling
+	s.Key(scReturn)
+	if len(*log) != 3 || (*log)[2] != (editLog{1, 0, "No"}) {
+		t.Fatal(*log)
+	}
+}

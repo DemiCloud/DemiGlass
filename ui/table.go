@@ -58,19 +58,20 @@ type CellStyle struct{ Fg, Bg, Dot RGBA }
 // whenever the data changes (a change of Len is noticed by itself).
 type Table struct {
 	Columns     []Column
-	Len         func() int                      // number of rows
-	Cell        func(row, col int) string       // the text of a cell
-	Less        func(col, a, b int) bool        // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
-	OnSelect    func()                          // the selection changed
-	OnOpen      func(row int)                   // double click, or Enter on the cursor row
-	OnOpenCell  func(row, col int)              // the same, with the column (an index into Columns): the one double clicked, or for Enter the last one clicked (the first shown if none)
-	OnMenu      func(row int) []MenuItem        // right click on a row (-1 for empty space): the items to show
-	NoStripes   bool                            // plain rows
-	Placeholder string                          // shown when no rows are
-	Style       func(row, col int) CellStyle    // optional: colours of a cell; the zero value is the theme's
-	Key         func(row int) string            // optional: a row's identity, so the selection and cursor follow a row when the data changes
-	Editable    func(row, col int) bool         // optional: which cells the user can edit in place (F2, Enter or a double click on one); col is an index into Columns
-	OnEdit      func(row, col int, text string) // the user committed an edited cell whose text changed; the table shows Cell until the app's data changes
+	Len         func() int                                     // number of rows
+	Cell        func(row, col int) string                      // the text of a cell
+	Less        func(col, a, b int) bool                       // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
+	OnSelect    func()                                         // the selection changed
+	OnOpen      func(row int)                                  // double click, or Enter on the cursor row
+	OnOpenCell  func(row, col int)                             // the same, with the column (an index into Columns): the one double clicked, or for Enter the last one clicked (the first shown if none)
+	OnMenu      func(row int) []MenuItem                       // right click on a row (-1 for empty space): the items to show
+	NoStripes   bool                                           // plain rows
+	Placeholder string                                         // shown when no rows are
+	Style       func(row, col int) CellStyle                   // optional: colours of a cell; the zero value is the theme's
+	Key         func(row int) string                           // optional: a row's identity, so the selection and cursor follow a row when the data changes
+	Editable    func(row, col int) bool                        // optional: which cells the user can edit in place (F2, Enter or a double click on one); col is an index into Columns
+	OnEdit      func(row, col int, text string)                // the user committed an edited cell whose text changed; the table shows Cell until the app's data changes
+	Choices     func(row, col int) (items []string, free bool) // optional: an editable cell with items edits with a drop-down of them instead of a text field; free also takes typed text
 
 	fixed    map[int]bool // columns the user sized: the last one then no longer stretches
 	filter   string
