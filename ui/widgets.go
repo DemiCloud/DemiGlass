@@ -227,10 +227,12 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 		a.round(x, y, w, h, a.px(6), col)
 	}
 	lh := a.lineHeight(13, false)
-	tw := a.text(label, x+a.px(12), y+(h-lh)/2, 13, false, tc)
+	// A button wider than its label (ButtonMinW) centres label and arrow.
+	pad := max((w-a.textWidth(label, 13, false)-a.buttonPad(arrow))/2, 0)
+	tw := a.text(label, x+pad+a.px(12), y+(h-lh)/2, 13, false, tc)
 	if arrow {
 		al := a.lineHeight(8, false)
-		a.text("▼", x+a.px(18)+tw, y+(h-al)/2, 8, false, a.theme.Muted)
+		a.text("▼", x+pad+a.px(18)+tw, y+(h-al)/2, 8, false, a.theme.Muted)
 	}
 	if fn != nil {
 		a.clipHit(x, y, w, h, func(bool) { fn() })
