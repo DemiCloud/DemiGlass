@@ -15,6 +15,7 @@ func TestClickKeepsFocusedComboTyping(t *testing.T) {
 		if err := s.ClickText("/bin/bash"); err != nil {
 			t.Fatal(err)
 		}
+		s.Key(scA, "ctrl") // a click places the caret; select all to replace
 		s.Type("/opt/sh")
 		if cb.Text() != "/opt/sh" {
 			t.Fatalf("%d frames: text %q after click then typing", frames, cb.Text())
@@ -38,5 +39,58 @@ func TestAppFocusCombo(t *testing.T) {
 	s.Frame()
 	if cb.kbOn {
 		t.Fatal("Focus(nil) left the combo focused")
+	}
+}
+
+func editableSim() (*Sim, *Combo) {
+	s, cb, _ := newComboSim()
+	cb.Editable = true
+	cb.Items = []string{"/bin/bash", "/bin/sh"}
+	return s, cb
+}
+
+func TestEditableComboShowsCaretWhenEmpty(t *testing.T) {
+	s, cb := editableSim()
+	s.App().Focus(cb)
+	s.Frame()
+	s.Frame()
+	if cb.editing {
+		t.Fatal("focus alone should not start an edit")
+	}
+	if !s.Has("Pick one") {
+		t.Fatal("placeholder gone when focused and empty")
+	}
+}
+
+func TestEditableComboSelectAndDelete(t *testing.T) {
+	s, cb := editableSim()
+	cb.SetText("/bin/bash")
+	s.Frame()
+	if err := s.ClickText("/bin/bash"); err != nil {
+		t.Fatal(err)
+	}
+	s.Key(scA, "ctrl")
+	s.Key(scBackspace)
+	if cb.Text() != "" {
+		t.Fatalf("Ctrl+A, Backspace left %q", cb.Text())
+	}
+	s.Type("zsh")
+	s.Key(scLeft)
+	s.Key(scLeft, "shift")
+	s.Key(scBackspace)
+	if cb.Text() != "zh" {
+		t.Fatalf("caret and shift-selection editing gave %q", cb.Text())
+	}
+}
+
+func TestEditableComboClickPlacesCaret(t *testing.T) {
+	s, cb := editableSim()
+	cb.SetText("abc")
+	s.Frame()
+	x, y, _ := s.centre("abc")
+	s.Click(x, y)
+	s.Type("X")
+	if got := cb.Text(); got == "X" || len(got) != 4 {
+		t.Fatalf("a click should place the caret, not replace the text: %q", got)
 	}
 }

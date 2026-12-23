@@ -15,8 +15,11 @@ const (
 // or Enter, Space, F4 or Alt+Down once it has the keyboard, opens the list;
 // Up, Down, Home and End change the item without opening it.
 //
-// With Editable the box also takes typed text. Typing replaces the shown
-// text, opens the list and narrows it to the items that contain what was
+// With Editable the box also takes typed text, and is edited like a Field:
+// a caret that shows even when empty, click to place it, drag or double click
+// to select, Shift and arrow keys, Home, End, Delete, and the clipboard and
+// undo keys. A focused box shows its text selected, so typing replaces it.
+// Typing opens the list and narrows it to the items that contain what was
 // typed (ignoring case), the first of them highlighted. Enter takes the item
 // the arrow keys are on, else the text as typed: an item if it matches one
 // whole (ignoring case), otherwise free text. Esc, or clicking an item,
@@ -50,8 +53,9 @@ type Combo struct {
 
 	free    string // Editable: the free text while Selected is -1
 	editing bool
-	fresh   bool // the text is untouched, so typing replaces it
-	buf     string
+	fresh   bool  // nothing typed yet, so the list shows every item
+	fld     Field // the text while editing: caret, selection, clipboard, undo
+	tx      int32 // where the text starts as drawn, scrolled
 	match   []int // the Items the open list shows
 	ta      typeahead
 }
@@ -78,7 +82,7 @@ func (cb *Combo) Select(i int) {
 func (cb *Combo) Text() string {
 	switch {
 	case cb.editing:
-		return cb.buf
+		return cb.fld.Text
 	case cb.Selected >= 0 && cb.Selected < len(cb.Items):
 		return cb.Items[cb.Selected]
 	}
@@ -139,54 +143,89 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	}
 	rad := a.deco(6)
 	a.border(x, y, w, h, rad, a.hair(), border, th.Field, !cb.Disabled && (open || cb.focused))
-	label, lcol := cb.Text(), tcol
-	if label == "" && !cb.editing {
-		label, lcol = cb.Placeholder, a.placeholder()
-	}
 	padL, padR := a.either(12, cellW), a.either(28, 2*cellW)
 	room := w - padL - padR
 	cb.arrow = Rect{x + w - padR, y, padR, h}
-	lh := c.LineHeight(13, false)
-	ty := y + (h-lh)/2
-	pre := ""
-	if cb.editing && cb.typing() && a.composing() {
-		pre = a.ime.pre.text
-		if cb.fresh {
-			label = ""
+	cb.tx = x + padL
+	if cb.typing() && cb.focused && !cb.Disabled {
+		cb.drawEdit(c, Rect{x + padL, y, room, h}, tcol)
+	} else {
+		label, lcol := cb.Text(), tcol
+		if label == "" {
+			label, lcol = cb.Placeholder, a.placeholder()
 		}
-		label, lcol = label+pre, tcol
-	}
-	shown := c.Ellipsize(label, room, 13, false)
-	c.Text(shown, x+padL, ty, 13, false, lcol)
-	if cb.editing {
-		tw := c.TextWidth(shown, 13, false)
-		cr := Rect{x + padL + tw, ty, a.hair(), lh}
-		switch {
-		case pre != "" && len(shown) >= len(pre):
-			pw := c.TextWidth(shown[len(shown)-len(pre):], 13, false)
-			a.caret(cr, th.Text)
-			cr = a.imeMark(Rect{cr.X - pw, ty, pw, lh}, tcol)
-		case cb.fresh:
-			c.Fill(Rect{x + padL, ty, tw, lh}, th.Selection)
-		default:
-			a.caret(cr, th.Text)
-		}
-		if cb.typing() {
-			a.imeAt(cr)
-		}
+		lh := c.LineHeight(13, false)
+		c.Text(c.Ellipsize(label, room, 13, false), x+padL, y+(h-lh)/2, 13, false, lcol)
 	}
 	ac := th.Muted
 	if cb.Disabled {
 		ac = th.Faint
 	}
-	if ar := cb.arrow; !cb.Disabled && c.Hovered(ar) {
-		a.round(ar.X, ar.Y+1, ar.W-1, ar.H-2, rad, th.Highlight)
+	if ar := cb.arrow; !cb.Disabled {
+		switch {
+		case c.Hovered(ar):
+			a.round(ar.X, ar.Y+1, ar.W-1, ar.H-2, rad, th.Highlight)
+		case cb.typing(): // a button beside the text says the text is a field
+			a.round(ar.X, ar.Y+1, ar.W-1, ar.H-2, rad, th.Button)
+		}
 	}
-	if cb.typing() { // a split between the text and the arrow says the text is a field
+	if cb.typing() {
 		a.separator(Rect{x + w - padR, y + a.deco(5), a.hair(), h - 2*a.deco(5)}, true, th.Line)
 	}
 	c.Text("▼", x+w-a.either(22, 2*cellW), y+(h-c.LineHeight(9, false))/2, 9, false, ac)
 	return w
+}
+
+// drawEdit draws the text of a focused typing box in box: scrolled to keep
+// the caret in view, with the selection and a caret that shows even when the
+// box is empty. Text not yet touched reads as selected, as typing replaces it.
+func (cb *Combo) drawEdit(c *Canvas, box Rect, tcol RGBA) {
+	a := cb.app
+	th := a.theme
+	lh := c.LineHeight(13, false)
+	ty := box.Y + (box.H-lh)/2
+	hr := a.hair()
+	txt := cb.Text()
+	cur, lo, hi := len(txt), 0, len(txt)
+	if cb.editing {
+		cur = min(cb.fld.cur, len(txt))
+		lo, hi = cb.fld.span()
+	}
+	ps, pe := cur, cur
+	pre := a.composing()
+	if pre {
+		p := a.ime.pre
+		if lo != hi {
+			txt, cur, lo, hi = txt[:lo]+txt[hi:], lo, 0, 0
+		}
+		ps, pe = cur, cur+len(p.text)
+		txt = txt[:cur] + p.text + txt[cur:]
+		cur += p.cur
+	}
+	if txt == "" {
+		c.Text(c.Ellipsize(cb.Placeholder, box.W, 13, false), box.X, ty, 13, false, a.placeholder())
+		r := Rect{box.X, ty, hr, lh}
+		a.caret(r, th.Accent)
+		a.imeAt(r)
+		return
+	}
+	cx := c.TextWidth(txt[:cur], 13, false)
+	tx := box.X - max(0, cx-box.W+2*hr)
+	cb.tx = tx
+	a.pushClip(box.X, box.Y, box.W, box.H)
+	if lo != hi {
+		x0 := c.TextWidth(txt[:lo], 13, false)
+		c.Fill(Rect{tx + x0, ty, c.TextWidth(txt[:hi], 13, false) - x0, lh}, th.Selection)
+	}
+	c.Text(txt, tx, ty, 13, false, tcol)
+	r := Rect{tx + cx, ty, hr, lh}
+	a.caret(r, th.Accent)
+	if pre {
+		x0 := c.TextWidth(txt[:ps], 13, false)
+		r = a.imeMark(Rect{tx + x0, ty, c.TextWidth(txt[:pe], 13, false) - x0, lh}, tcol)
+	}
+	a.popClip()
+	a.imeAt(r)
 }
 
 // isOpen reports whether the open popup is this box's list.
@@ -217,7 +256,7 @@ func (cb *Combo) refilter() {
 	a := cb.app
 	q := ""
 	if cb.editing && !cb.fresh {
-		q = strings.ToLower(cb.buf)
+		q = strings.ToLower(cb.fld.Text)
 	}
 	cb.match = cb.match[:0]
 	var names []string
@@ -260,10 +299,65 @@ func (cb *Combo) closeList() {
 	cb.app.dirty = true
 }
 
-func (cb *Combo) begin() {
-	if !cb.editing {
-		cb.editing, cb.fresh, cb.buf = true, true, cb.Text()
+// begin starts an edit of the shown text, with all of it selected when all
+// is set (so typing replaces it), else the caret at its end.
+func (cb *Combo) begin(all bool) {
+	if cb.editing {
+		return
 	}
+	f := &cb.fld
+	f.Text = cb.Text() // before editing is set, which makes Text read f.Text
+	cb.editing, cb.fresh = true, true
+	f.cur, f.on = len(f.Text), false
+	f.anchor = pos{0, f.cur}
+	if all && f.Text != "" {
+		f.anchor, f.on = pos{}, true
+	}
+}
+
+// pressText puts the caret where the mouse went down in the text, or selects
+// the word or all of it on a double or triple click; a drag selects.
+func (cb *Combo) pressText(x int32) {
+	a, f := cb.app, &cb.fld
+	cb.begin(false)
+	f.tx = cb.tx
+	f.begin(pos{0, f.cur})
+	f.cur = f.colAt(a, x)
+	if !shiftHeld {
+		f.anchor = pos{0, f.cur}
+	}
+	switch n := f.clicks.hit(a); {
+	case n >= 3 && f.Text != "":
+		f.anchor, f.cur, f.on = pos{}, len(f.Text), true
+	case n == 2 && f.Text != "":
+		lo, hi := wordAt(f.Text, f.cur)
+		f.anchor, f.cur, f.on = pos{0, lo}, hi, lo != hi
+	}
+	a.dragFld = f
+	a.dirty = true
+}
+
+// editKey runs a caret, selection, delete, clipboard or undo key on the text,
+// refiltering the list when the text changed; it reports whether sc was one.
+func (cb *Combo) editKey(sc int32, ctrl bool) bool {
+	switch sc {
+	case scLeft, scRight, scHome, scEnd, scDelete, scBackspace:
+	case scA, scC, scX, scV, scZ, scY:
+		if !ctrl {
+			return false
+		}
+	default:
+		return false
+	}
+	before := cb.Text()
+	cb.begin(true)
+	cb.fld.key(sc, ctrl)
+	if cb.fld.Text != before || cb.fresh && sc == scBackspace {
+		cb.fresh = false
+		cb.refilter()
+	}
+	cb.app.dirty = true
+	return true
 }
 
 // commit ends the edit, keeping the typed text.
@@ -273,7 +367,7 @@ func (cb *Combo) commit() {
 	}
 	cb.editing = false
 	cb.closeList()
-	s := cb.buf
+	s := cb.fld.Text
 	if i := cb.find(s); i >= 0 {
 		cb.Select(i)
 		return
@@ -295,40 +389,25 @@ func (cb *Combo) revert() {
 
 // typed adds typed text to the box.
 func (cb *Combo) typed(s string) bool {
-	ok := false
-	for _, r := range s {
+	s = strings.Map(func(r rune) rune {
 		if r < 32 || r == 127 {
-			continue
+			return -1
 		}
-		cb.begin()
-		if cb.fresh {
-			cb.buf, cb.fresh = "", false
-		}
-		cb.buf += string(r)
-		ok = true
+		return r
+	}, s)
+	if s == "" {
+		return false
 	}
-	if ok {
-		cb.refilter()
-	}
-	return ok
-}
-
-// backspace deletes the last typed character, or the whole untouched text.
-func (cb *Combo) backspace() {
-	cb.begin()
-	if cb.fresh {
-		cb.buf, cb.fresh = "", false
-	} else if r := []rune(cb.buf); len(r) > 0 {
-		cb.buf = string(r[:len(r)-1])
-	}
+	cb.begin(true)
+	typed(&cb.fld, s)
+	cb.fresh = false
 	cb.refilter()
+	return true
 }
 
 // listKey is the open list's first look at a key.
 func (cb *Combo) listKey(sc int32) bool {
 	switch sc {
-	case scBackspace:
-		cb.backspace()
 	case scEscape:
 		cb.revert()
 	case scReturn, scKPEnter:
@@ -342,7 +421,7 @@ func (cb *Combo) listKey(sc int32) bool {
 			cb.closeList()
 		}
 	default:
-		return false
+		return cb.editKey(sc, ctrlHeld)
 	}
 	return true
 }
@@ -368,7 +447,8 @@ func (cb *Combo) Event(e Event) bool {
 			cb.commit()
 		}
 		if in && cb.typing() && e.Button == 1 && e.X < cb.arrow.X {
-			return true // the text is a field: a click focuses it, only the arrow opens the list
+			cb.pressText(e.X) // the text is a field: a click places the caret, only the arrow opens the list
+			return true
 		}
 		if in && e.Button == 1 && (len(cb.Items) > 0) {
 			cb.open()
@@ -394,16 +474,13 @@ func (cb *Combo) Event(e Event) bool {
 		}
 		n := len(cb.Items)
 		switch {
-		case cb.typing() && e.Key == scBackspace:
-			cb.backspace()
+		case cb.typing() && cb.editKey(e.Key, e.Ctrl):
 		case cb.typing() && e.Key == scEscape && cb.editing:
 			cb.revert()
 		case cb.typing() && cb.editing && (e.Key == scReturn || e.Key == scKPEnter):
 			cb.commit()
 		case cb.typing() && cb.editing && (e.Key == scDown || e.Key == scUp):
 			cb.refilter()
-		case cb.typing() && cb.editing && (e.Key == scHome || e.Key == scEnd):
-			return false
 		case cb.typing() && e.Key == scSpace:
 			return false
 		case e.Key == scReturn, e.Key == scKPEnter, e.Key == scSpace, e.Key == scF4, e.Alt && e.Key == scDown:
