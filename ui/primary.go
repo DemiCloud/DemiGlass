@@ -73,6 +73,40 @@ func (a *App) publishPrimary() {
 	}
 }
 
+// publishKeySel makes a selection the keyboard just made (Shift with a caret
+// key, or Ctrl+A) the primary selection.
+func (a *App) publishKeySel(sc int32, ctrl, shift bool) {
+	p, ok := sys.(primarySel)
+	if !ok || a.popup != nil {
+		return
+	}
+	switch sc {
+	case scLeft, scRight, scUp, scDown, scHome, scEnd, scPageUp, scPageDown:
+		if !shift {
+			return
+		}
+	case scA:
+		if !ctrl {
+			return
+		}
+	default:
+		return
+	}
+	s := ""
+	switch {
+	case a.focus != nil:
+		if f := a.focus; !f.Password {
+			lo, hi := f.span()
+			s = f.Text[lo:hi]
+		}
+	case a.focusArea != nil:
+		s = a.focusArea.selected()
+	}
+	if s != "" {
+		p.setPrimary(s)
+	}
+}
+
 // pasteAt puts s in at the point clicked.
 func (f *Field) pasteAt(a *App, s string) {
 	if f.Disabled || f.ReadOnly || s == "" {

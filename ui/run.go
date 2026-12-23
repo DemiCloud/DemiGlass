@@ -776,6 +776,7 @@ func (a *App) event(e Event) {
 		case a.focusArea != nil:
 			a.focusArea.key(sc, ctrl, 10)
 		}
+		a.publishKeySel(sc, ctrl, shiftHeld)
 	case EventWheel:
 		if p := a.popup; p != nil && p.drop {
 			p.first = max(0, p.first-int(e.Wheel)*3)

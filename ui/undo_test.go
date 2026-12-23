@@ -319,3 +319,25 @@ func TestPrimarySelection(t *testing.T) {
 		t.Fatalf("field changed: %q", v.f.Text)
 	}
 }
+
+func TestPrimaryFromKeyboardSelection(t *testing.T) {
+	s, _, _ := newEditSim(t)
+	d := &primDrv{}
+	sys = d
+	s.Click(50, 25)
+	s.Type("hello world")
+	s.Key(scLeft, "shift")
+	s.Key(scLeft, "shift")
+	if d.prim != "ld" {
+		t.Fatalf("shift+arrows: primary %q", d.prim)
+	}
+	s.Key(scA, "ctrl")
+	if d.prim != "hello world" {
+		t.Fatalf("ctrl+a: primary %q", d.prim)
+	}
+	d.prim = ""
+	s.Key(scLeft)
+	if d.prim != "" {
+		t.Fatalf("a plain arrow touched primary: %q", d.prim)
+	}
+}
