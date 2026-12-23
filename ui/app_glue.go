@@ -170,3 +170,30 @@ func (a *App) Focused() Focusable {
 	}
 	return nil
 }
+
+// PopupOpen reports whether a menu, drop-down list or calendar popup is open.
+func (a *App) PopupOpen() bool { return a.popup != nil }
+
+// ClosePopup closes the open popup, with any submenu, as Esc would, but
+// without calling its dismiss callback. Call it on the UI goroutine.
+func (a *App) ClosePopup() {
+	if a.popup != nil {
+		a.popup, a.dirty = nil, true
+	}
+}
+
+// OpenSubmenu opens the submenu of item i in the innermost open menu, as the
+// keyboard's Right arrow would, on the next frame. It reports false when no
+// menu is open or it has no submenus. Call it on the UI goroutine.
+func (a *App) OpenSubmenu(i int) bool {
+	p := a.popup
+	for p != nil && p.child != nil {
+		p = p.child
+	}
+	if p == nil || p.sub == nil || i < 0 || i >= len(p.items) {
+		return false
+	}
+	p.kb, p.wantSub = i+1, true
+	a.dirty = true
+	return true
+}
