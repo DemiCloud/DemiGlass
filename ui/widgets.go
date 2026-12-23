@@ -705,6 +705,10 @@ type popup struct {
 	keep    map[int]bool        // items that leave the menu open when chosen
 	owner   *MenuBar            // the menu bar it belongs to, if any
 	tab     Rect                // a menu bar menu's label, drawn joined to the popup
+	drop    bool                // a drop-down under a control: capped in height, scrolls, may open above
+	ctl     int32               // a drop-down's control's top edge, where it flips above
+	first   int                 // a scrolling list's first shown item
+	tgt     int                 // the item last made visible, + 2; 0 for none yet
 	kb      int                 // the item the keyboard is on + 1; 0 for none
 	lastM   [2]int32            // the mouse where it last chose an item
 	wantSub bool                // the keyboard asks to open the submenu of item kb
@@ -721,6 +725,63 @@ type popup struct {
 // openPopup opens a dropdown list with its top left at x, y.
 func (a *App) openPopup(x, y, w int32, items []string, current int, pick func(int)) {
 	a.popup = &popup{x: x, y: y, w: w, items: items, current: current, pick: pick, childOf: -1}
+}
+
+// maxDropRows is the most rows a drop-down shows before it scrolls.
+const maxDropRows = 10
+
+// dropdown marks the open popup as a drop-down under a control whose top
+// edge is ctl: it stays short, scrolls, and opens above when that has more room.
+func (a *App) dropdown(ctl int32) {
+	if p := a.popup; p != nil {
+		p.drop, p.ctl = true, ctl
+	}
+}
+
+// dropFit sizes drop-down p whose full height is h: at most maxDropRows,
+// below the control or above it, whichever has more room. visible is the rows
+// shown when the list scrolls, 0 when all fit.
+func (a *App) dropFit(p *popup, h, ih, pad, edge int32) (nh, y int32, visible int) {
+	gap := a.deco(2)
+	below, above := a.win.h-edge-p.y, p.ctl-gap-edge
+	need := min(h, ih*maxDropRows+2*pad)
+	up := false
+	if need > below && above > below {
+		below, up = above, true
+	}
+	need = min(need, max(ih+2*pad, below))
+	if need < h {
+		visible = max(1, int((need-2*pad)/ih))
+		need = ih*int32(visible) + 2*pad
+	}
+	y = p.y
+	if up {
+		y = p.ctl - gap - need
+	}
+	return need, y, visible
+}
+
+// follow keeps the keyboard's (or current) item in view when it changes and
+// returns the first row to show; the wheel moves p.first without a change.
+func (p *popup) follow(visible int) int {
+	tgt := -1
+	if p.kb > 0 {
+		tgt = p.kb - 1
+	} else if p.current >= 0 {
+		tgt = p.current
+	}
+	if tgt+2 != p.tgt {
+		p.tgt = tgt + 2
+		if tgt >= 0 {
+			if tgt < p.first {
+				p.first = tgt
+			} else if tgt >= p.first+visible {
+				p.first = tgt - visible + 1
+			}
+		}
+	}
+	p.first = max(0, min(p.first, len(p.items)-visible))
+	return p.first
 }
 
 // openMenu opens a context menu at x, y: items with no current one.
@@ -859,8 +920,15 @@ func (a *App) drawPopupLevel(p *popup) {
 	if p.parentX > 0 && p.x+w > a.win.w-edge {
 		x = max(edge, p.parentX-w+a.deco(4)) // left of its parent, not over it
 	}
-	if y+h > a.win.h {
+	visible, first := 0, 0
+	if p.drop {
+		h, y, visible = a.dropFit(p, h, ih, pad, edge)
+	} else if y+h > a.win.h {
 		y = max(edge, a.win.h-h-edge)
+	}
+	scroll := visible > 0
+	if scroll {
+		first = p.follow(visible)
 	}
 	rad, b := a.deco(4), a.hair()
 	a.dropShadow(x, y, w, h, rad)
@@ -880,7 +948,11 @@ func (a *App) drawPopupLevel(p *popup) {
 	lh := a.lineHeight(13, false)
 	iy := y + pad
 	indent, tail := a.ux(mt.MenuIndent), a.ux(mt.MenuTail)
-	for i, it := range p.items {
+	for i := first; i < len(p.items); i++ {
+		it := p.items[i]
+		if scroll && iy+ih > y+h-pad {
+			break
+		}
 		if it == "-" {
 			a.separator(Rect{x + a.deco(10), iy + a.deco(4), w - a.deco(20), a.px(1)}, false, a.theme.Line)
 			iy += sepH
@@ -991,6 +1063,9 @@ func (a *App) drawPopupLevel(p *popup) {
 			})
 		}
 		iy += ih
+	}
+	if scroll {
+		a.scrollbar(x+w-a.scrollW()-a.deco(3), y+pad, h-2*pad, first, visible, len(p.items))
 	}
 	if p.child != nil {
 		a.drawPopupLevel(p.child)

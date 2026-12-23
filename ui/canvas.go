@@ -181,6 +181,7 @@ func (c *Canvas) OpenMenu(x, y int32, items []string, pick func(i int)) {
 func (c *Canvas) OpenPopup(x, y, w int32, items []string, current int, pick func(i int)) {
 	m := c.a.metrics()
 	c.a.openPopup(x, y+c.a.uy(m.ControlH+m.DropGap), w, items, current, pick) // y is a control's top: the list goes under it
+	c.a.dropdown(y)
 }
 
 // Say shows msg in the status bar; an error stays until replaced.

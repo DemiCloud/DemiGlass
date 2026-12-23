@@ -750,6 +750,11 @@ func (a *App) event(e Event) {
 			a.focusArea.key(sc, ctrl, 10)
 		}
 	case EventWheel:
+		if p := a.popup; p != nil && p.drop {
+			p.first = max(0, p.first-int(e.Wheel)*3)
+			a.dirty = true
+			break
+		}
 		if t := a.areaUnderMouse; t != nil && a.popup == nil && shiftHeld && t.maxw > t.gcols {
 			t.left = max(0, min(t.left-int(e.Wheel)*3, t.maxw-t.gcols))
 			break

@@ -207,6 +207,7 @@ func (cb *Combo) open() {
 		cb.Select(i)
 		cb.focused = true
 	})
+	a.dropdown(cb.rect.Y)
 }
 
 // refilter shows the list narrowed to the items containing the typed text
@@ -236,7 +237,7 @@ func (cb *Combo) refilter() {
 	}
 	if cb.isOpenNow() {
 		p := a.popup
-		p.items, p.current, p.kb = names, cur, 0
+		p.items, p.current, p.kb, p.first, p.tgt = names, cur, 0, 0, 0
 		a.dirty = true
 		return
 	}
@@ -246,6 +247,7 @@ func (cb *Combo) refilter() {
 		cb.Select(idx)
 		cb.focused = true
 	})
+	a.dropdown(cb.rect.Y)
 	a.popup.onKey = cb.listKey
 }
 

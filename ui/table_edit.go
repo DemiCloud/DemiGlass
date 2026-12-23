@@ -153,7 +153,7 @@ func (t *Table) openChoices(x, y, w int32) {
 		return
 	}
 	if e.pop != nil && a.popup == e.pop {
-		e.pop.items, e.pop.current, e.pop.kb = names, cur, 0
+		e.pop.items, e.pop.current, e.pop.kb, e.pop.first, e.pop.tgt = names, cur, 0, 0, 0
 		return
 	}
 	a.openPopup(x, y+t.rowH+a.uy(a.metrics().DropGap), w, names, cur, func(i int) {
@@ -162,6 +162,7 @@ func (t *Table) openChoices(x, y, w int32) {
 			t.commitEdit()
 		}
 	})
+	a.dropdown(y)
 	e.pop = a.popup
 	e.pop.onKey = func(sc int32) bool { return t.choiceKey(e, sc) }
 }
