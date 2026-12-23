@@ -60,6 +60,7 @@ type Table struct {
 	Columns     []Column
 	Len         func() int                                     // number of rows
 	Cell        func(row, col int) string                      // the text of a cell
+	Chips       func(row, col int) []string                    // optional: a cell with labels here shows them as read-only chips ("+N" when too narrow) instead of its text; Cell should still give them joined, for sorting, filtering and copying
 	Less        func(col, a, b int) bool                       // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
 	OnSelect    func()                                         // the selection changed
 	OnOpen      func(row int)                                  // double click, or Enter on the cursor row
@@ -869,6 +870,12 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 					dw += a.px(6)
 				}
 			}
+			if t.Chips != nil {
+				if labels := t.Chips(row, cp.idx); len(labels) > 0 {
+					t.drawChips(c, Rect{x + pad, y, cp.w - 2*pad, t.rowH}, labels, t.Columns[cp.idx].Align)
+					continue
+				}
+			}
 			s := c.Ellipsize(text, cp.w-2*pad-dw, 13, false)
 			tx := x + pad + dw
 			switch t.Columns[cp.idx].Align {
@@ -1451,4 +1458,46 @@ func (t *Table) size(col, w int) {
 	}
 	t.fixed[col] = true
 	t.Columns[col].Width = w
+}
+
+// drawChips draws labels as read-only chips in r, centred vertically. When
+// they do not all fit, the last ones give way to a "+N" chip; the first chip
+// is always shown, cut with an ellipsis if need be.
+func (t *Table) drawChips(c *Canvas, r Rect, labels []string, al Align) {
+	a := c.a
+	gap := a.ux(a.metrics().PadSmall)
+	st := ChipStyle{}
+	width := func(n int) int32 { // the chips needed for labels[:n], and "+N" for the rest
+		var w int32
+		for _, l := range labels[:n] {
+			cw, _ := c.ChipSize(l, 0, st)
+			w += cw + gap
+		}
+		if n < len(labels) {
+			cw, _ := c.ChipSize("+"+strconv.Itoa(len(labels)-n), 0, st)
+			w += cw + gap
+		}
+		return w - gap
+	}
+	n := len(labels)
+	for n > 1 && width(n) > r.W {
+		n--
+	}
+	x := r.X
+	switch al {
+	case AlignRight:
+		x = r.X + r.W - min(width(n), r.W)
+	case AlignCenter:
+		x = r.X + (r.W-min(width(n), r.W))/2
+	}
+	_, h := c.ChipSize("M", 0, st)
+	y := r.Y + (r.H-h)/2
+	end := r.X + r.W
+	for i := 0; i < n; i++ {
+		cr := c.Chip(x, y, max(0, end-x), labels[i], st)
+		x += cr.W + gap
+	}
+	if n < len(labels) {
+		c.Chip(x, y, max(0, end-x), "+"+strconv.Itoa(len(labels)-n), ChipStyle{Text: a.theme.Muted})
+	}
 }

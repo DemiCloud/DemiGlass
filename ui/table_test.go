@@ -3,6 +3,7 @@ package ui
 import (
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -560,5 +561,28 @@ func TestTableBandSelect(t *testing.T) {
 	s.send(Event{Kind: EventMouseUp, Button: 1, X: x, Y: up})
 	if len(tb.sel) != 3 || tb.sel[0] {
 		t.Fatalf("band selected %v", tb.sel)
+	}
+}
+
+// TestTableChips: a cell with Chips draws them (narrow or wide, any
+// alignment) while sorting and filtering still use Cell's joined text.
+func TestTableChips(t *testing.T) {
+	scopes := [][]string{{"openid", "profile", "email", "groups"}, {"openid"}, nil}
+	tb := &Table{
+		Columns: []Column{{Title: "Scopes", Width: 90}, {Title: "R", Width: 400, Align: AlignRight}},
+		Len:     func() int { return len(scopes) },
+		Cell:    func(r, c int) string { return strings.Join(scopes[r], ", ") },
+		Chips:   func(r, c int) []string { return scopes[r] },
+	}
+	s := NewSim(Config{Root: tblView{tb}}, 600, 300)
+	s.Click(50, 13)
+	tb.SetFilter("groups")
+	if got := tb.order; !reflect.DeepEqual(got, []int{0}) {
+		t.Fatalf("filter %v", got)
+	}
+	tb.SetFilter("")
+	s.Click(50, 13)
+	if tb.Shown() != 3 {
+		t.Fatal(tb.Shown())
 	}
 }
