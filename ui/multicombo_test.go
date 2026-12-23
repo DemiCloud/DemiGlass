@@ -294,3 +294,34 @@ func TestMultiComboCustomInDialog(t *testing.T) {
 		t.Fatalf("values %v", got)
 	}
 }
+
+func TestMultiComboCustomCommitsOnBlur(t *testing.T) {
+	f := &Field{}
+	mc := &MultiCombo{Items: []string{"Alpha"}, AllowCustom: true, CustomSep: " ,"}
+	saved := false
+	s := NewSim(Config{Root: multiView{&MultiCombo{Disabled: true}}}, 400, 300)
+	d := &Dialog{Title: "Add", Body: fieldMultiView{f, mc}, Right: []DialogButton{{Label: "Save", Do: func() { saved = true }}}}
+	d.Open(s.App())
+	s.Frame()
+	s.Click(mc.rect.X+20, mc.rect.Y+mc.rect.H/2)
+	s.Type("openid admin,read")
+	if err := s.ClickText("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if got := mc.Values(); !reflect.DeepEqual(got, []string{"openid", "admin", "read"}) {
+		t.Fatalf("values %v after clicking away", got)
+	}
+	// the first click only closes the open list (as for any drop-down); the text is in already
+	if err := s.ClickText("Save"); err != nil || !saved {
+		t.Fatalf("Save not pressed: %v", err)
+	}
+	mc.SetValues(nil)
+	s.Click(mc.rect.X+20, mc.rect.Y+mc.rect.H/2)
+	s.Type("gone")
+	s.Key(KeyEscape)
+	s.Key(KeyEscape)
+	s.Click(5, 5)
+	if len(mc.Values()) != 0 {
+		t.Fatalf("Esc did not discard the text: %v", mc.Values())
+	}
+}

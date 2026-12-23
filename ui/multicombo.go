@@ -234,6 +234,17 @@ func (mc *MultiCombo) listY() int32 {
 
 func (mc *MultiCombo) clearText() { mc.fld = Field{} }
 
+// blur ends the typing when the focus leaves the box: with AllowCustom the
+// pending text becomes a chip (Esc is the way to discard it), otherwise it is
+// dropped.
+func (mc *MultiCombo) blur() {
+	s := mc.fld.Text
+	mc.clearText()
+	if mc.AllowCustom && !mc.Disabled {
+		mc.AddValue(s)
+	}
+}
+
 // layout places the chips and the typed text in a box w wide at x, y, and
 // returns its height.
 func (mc *MultiCombo) layout(c *Canvas, x, y, w int32) int32 {
@@ -291,7 +302,7 @@ func (mc *MultiCombo) Draw(c *Canvas, x, y, w int32) int32 {
 		}
 	}
 	if (!mc.focused || mc.Disabled) && mc.fld.Text != "" {
-		mc.clearText()
+		mc.blur()
 	}
 	open := mc.isOpen()
 	if open { // the box grew or moved: the list follows
@@ -476,7 +487,7 @@ func (mc *MultiCombo) dismiss() {
 		return
 	}
 	mc.focused, mc.kbOn = false, false
-	mc.clearText()
+	mc.blur()
 }
 
 // pick adds item i from the list and starts the typed text afresh.
@@ -584,7 +595,7 @@ func (mc *MultiCombo) Event(e Event) bool {
 		in := e.X >= r.X && e.X < r.X+r.W && e.Y >= r.Y && e.Y < r.Y+r.H
 		mc.focused = in
 		if !in {
-			mc.clearText()
+			mc.blur()
 			return false
 		}
 		mc.kbOn = false
