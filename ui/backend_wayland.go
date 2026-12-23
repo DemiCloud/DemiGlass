@@ -220,6 +220,7 @@ type waylandBackend struct {
 	delay     time.Duration
 	clipText  string
 	clipOwn   bool
+	ti        wlTextInput
 	pri       wlPrimary
 	source    uint32
 	offers    map[uint32]*wlOffer
@@ -322,6 +323,7 @@ func (b *waylandBackend) open(o windowOpts) (err error) {
 		c.send(b.ddm, wlDDMGetDevice, b.dataDev, b.seat)
 	}
 	b.initPrimary()
+	b.initTextInput()
 	if o.maximized {
 		c.send(b.top, xdgTopSetMaximized)
 	}
@@ -453,8 +455,7 @@ func (b *waylandBackend) wake() {
 	}
 }
 
-func (b *waylandBackend) startTextInput()            {} // key presses always make text
-func (b *waylandBackend) setIME(on bool, caret Rect) {}
+func (b *waylandBackend) startTextInput() {} // key presses always make text
 
 func (b *waylandBackend) setTitle(s string) {
 	if b.conn == nil || b.top == 0 {
@@ -564,6 +565,8 @@ func (b *waylandBackend) bind(name uint32, iface string, ver uint32) {
 		b.ddm = bindAs(3, nil)
 	case iface == "zwp_primary_selection_device_manager_v1" && b.pri.mgr == 0:
 		b.pri.mgr = bindAs(1, nil)
+	case iface == "zwp_text_input_manager_v3" && b.ti.mgr == 0:
+		b.ti.mgr = bindAs(1, nil)
 	case iface == "wp_fractional_scale_manager_v1" && b.fracMgr == 0:
 		b.fracMgr = bindAs(1, nil)
 	case iface == "wp_viewporter" && b.viewporter == 0:

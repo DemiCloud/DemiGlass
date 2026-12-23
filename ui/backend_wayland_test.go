@@ -204,7 +204,7 @@ func (f *fakeCompositor) display(op uint16, d *wlDecoder) {
 			name string
 			ver  uint32
 		}{{"wl_compositor", 4}, {"wl_shm", 1}, {"xdg_wm_base", 2}, {"wl_seat", 5}, {"wl_output", 3},
-			{"wl_data_device_manager", 3}, {"wp_viewporter", 1}, {"wp_fractional_scale_manager_v1", 1}, {"xdg_session_manager_v1", 1}, {"zxdg_decoration_manager_v1", 1}} {
+			{"wl_data_device_manager", 3}, {"wp_viewporter", 1}, {"wp_fractional_scale_manager_v1", 1}, {"xdg_session_manager_v1", 1}, {"zxdg_decoration_manager_v1", 1}, {"zwp_text_input_manager_v3", 1}} {
 			if i >= 5 && !slices.Contains(f.extra, g.name) {
 				continue
 			}
@@ -249,6 +249,12 @@ func (f *fakeCompositor) registry(op uint16, d *wlDecoder) {
 		f.c.objs[id] = func(op uint16, d *wlDecoder) {
 			fid := d.newObject()
 			f.c.send(fid, 0, uint32(180)) // 1.5x
+		}
+	case "zwp_text_input_manager_v3":
+		f.c.objs[id] = func(op uint16, d *wlDecoder) {
+			if op == 1 {
+				f.textInput(d.newObject())
+			}
 		}
 	case "wl_data_device_manager":
 		f.c.objs[id] = func(op uint16, d *wlDecoder) {
@@ -752,5 +758,71 @@ func TestWaylandClientDeco(t *testing.T) {
 		}
 		b.close()
 		<-f.done
+	}
+}
+
+// textInput plays an input method: it enters the window, composes "ab" after
+// the first commit and commits "X" after the second.
+func (f *fakeCompositor) textInput(id uint32) {
+	commits := 0
+	f.c.send(id, 0, f.surf)
+	f.c.objs[id] = func(op uint16, d *wlDecoder) {
+		f.mu.Lock()
+		f.reqs = append(f.reqs, fmt.Sprintf("ti %d", op))
+		f.mu.Unlock()
+		if op != wlTICommit {
+			return
+		}
+		commits++
+		switch commits {
+		case 1:
+			f.c.send(id, 2, "ab", int32(1), int32(1))
+			f.c.send(id, 5, uint32(1))
+		case 2:
+			f.c.send(id, 3, "X")
+			f.c.send(id, 5, uint32(2))
+		}
+	}
+}
+
+func TestWaylandTextInput(t *testing.T) {
+	sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := startFakeCompositor(t, sv[1], 80, 40, "zwp_text_input_manager_v3")
+	b := &waylandBackend{dial: func() (*wlConn, error) { return newWlConn(sv[0]), nil }}
+	if err := b.open(windowOpts{title: "ti", size: Size{200, 100}, minSize: Size{50, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		b.close()
+		<-f.done
+	}()
+	var got []Event
+	b.wait(100*time.Millisecond, func(e Event) { got = append(got, e) })
+	b.setIME(true, Rect{10, 20, 2, 16})
+	b.wait(200*time.Millisecond, func(e Event) { got = append(got, e) })
+	b.setIME(false, Rect{})
+	b.wait(200*time.Millisecond, func(e Event) { got = append(got, e) })
+	var kinds []string
+	for _, e := range got {
+		switch e.Kind {
+		case EventPreedit:
+			kinds = append(kinds, fmt.Sprintf("preedit %q %d", e.Text, e.Cursor))
+		case EventText:
+			if e.Text != "a" { // the fake seat's own key press
+				kinds = append(kinds, "text "+e.Text)
+			}
+		}
+	}
+	want := []string{"preedit \"ab\" 1", "preedit \"\" 0", "text X"}
+	if fmt.Sprint(kinds) != fmt.Sprint(want) {
+		t.Errorf("events = %q, want %q", kinds, want)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.reqs) == 0 || f.reqs[0] != "ti 1" {
+		t.Errorf("requests = %q", f.reqs)
 	}
 }
