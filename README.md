@@ -60,6 +60,10 @@ The same example runs in a window with `go run ./examples/gallery` and in a term
 
 The images come from `SHOTS_DIR=docs go test ./examples/gallery`.
 
+## Audio
+
+`audio.Open(rate, channels, audio.S16)` opens the default output device (pure Go, no cgo) and returns a `*Device`; an error means no device. `Queue(pcm)` appends interleaved 16-bit little-endian samples, `Queued()` reports bytes not yet played, `Pause`, `Clear`, `SetMaxQueued` and `Close` do what they say. Sizes are in bytes at the rate passed to `Open`. A nil `*Device` is a safe no-op. The first `Open` fixes the process-wide device rate; a later different rate is resampled.
+
 ## Tools
 
 `go run ./cmd/mkico -o app.ico icon.png` builds a Windows `.ico` from PNGs, or from one PNG scaled to the standard sizes.
