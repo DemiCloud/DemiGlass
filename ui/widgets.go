@@ -89,6 +89,9 @@ func (a *App) click(double bool) {
 		if h.layer < top {
 			break
 		}
+		if a.passing && h.layer == layerPopup {
+			continue
+		}
 		if a.mx >= h.x && a.mx < h.x+h.w && a.my >= h.y && a.my < h.y+h.h {
 			h.fn(double)
 			return
@@ -234,7 +237,7 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 		}
 		col = darken(col, 0.15)
 	}
-	a.note(Node{Role: RoleButton, Name: label, R: Rect{X: x, Y: y, W: w, H: h}, Focused: foc, Disabled: fn == nil, Selected: style == btnOn, Invoke: fn})
+	a.note(Node{Role: RoleButton, Name: label, R: Rect{X: x, Y: y, W: w, H: h}, Focused: foc, Disabled: fn == nil, Selected: style == btnOn, Invoke: a.settling(fn)})
 	if foc {
 		g := a.px(2)
 		a.round(x-g, y-g, w+2*g, h+2*g, rad+g, a.theme.Accent)
@@ -739,6 +742,8 @@ type popup struct {
 	onKey   func(sc int32) bool // sees each key first; true when it used it
 	pass    Rect                // a click here closes it, and the page gets the press too
 	dismiss func()              // runs when a click outside closes it
+	through bool                // that click goes on to what is under it
+	leave   func()              // ends the typing a button press must not lose
 	cal     *calendar           // a DatePicker's calendar, drawn and keyed in place of the list
 }
 
@@ -826,11 +831,16 @@ func (a *App) drawPopup() {
 		return
 	}
 	a.layer = layerPopup
-	a.onClick(0, 0, a.win.w, a.win.h, func(bool) { // outside closes
+	a.onClick(0, 0, a.win.w, a.win.h, func(double bool) { // outside closes
 		p := a.popup
 		a.popup = nil
 		if p != nil && p.dismiss != nil {
 			p.dismiss()
+		}
+		if p != nil && p.through {
+			a.passing = true
+			a.click(double)
+			a.passing = false
 		}
 	})
 	if a.popup.cal != nil {
@@ -1449,5 +1459,20 @@ func (a *App) dropShadow(x, y, w, h, rad int32) {
 	for k := int32(1); k <= 3; k++ {
 		s := a.px(float64(k))
 		a.round(x-s, y-s+a.px(2), w+2*s, h+2*s, rad+s, sh)
+	}
+}
+
+// settling wraps a button's action so that text still being typed in an open
+// list (a MultiCombo's) is committed first: Values is complete when fn runs.
+func (a *App) settling(fn func()) func() {
+	if fn == nil {
+		return nil
+	}
+	return func() {
+		if p := a.popup; p != nil && p.leave != nil {
+			a.popup = nil
+			p.leave()
+		}
+		fn()
 	}
 }

@@ -836,6 +836,7 @@ func (a *App) event(e Event) {
 			a.held = true
 		}
 		popped := a.popup != nil && !(a.mx >= a.popup.pass.X && a.mx < a.popup.pass.X+a.popup.pass.W && a.my >= a.popup.pass.Y && a.my < a.popup.pass.Y+a.popup.pass.H)
+		through := popped && a.popup.through
 		switch e.Button {
 		case 1:
 			if h := a.selAt(); h != nil && a.popup == nil {
@@ -857,7 +858,7 @@ func (a *App) event(e Event) {
 				a.middleClick()
 			}
 		}
-		if popped { // a press that used or dismissed a menu is not the page's
+		if popped && !through { // a press that used or dismissed a menu is not the page's
 			a.pressOn = false
 			break
 		}

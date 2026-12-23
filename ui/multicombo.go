@@ -432,6 +432,7 @@ func (mc *MultiCombo) refilter() {
 	a.dropdown(mc.rect.Y)
 	p := a.popup
 	p.keep, p.off, p.head, p.pass, p.onKey, p.dismiss = keep, off, head, mc.rect, mc.listKey, mc.dismiss
+	p.through, p.leave = true, mc.leave
 	p.mark = q
 	mc.pop = p
 }
@@ -486,6 +487,11 @@ func (mc *MultiCombo) dismiss() {
 	if a.mx >= r.X && a.mx < r.X+r.W && a.my >= r.Y && a.my < r.Y+r.H {
 		return
 	}
+	mc.leave()
+}
+
+// leave takes the focus away and turns the typed text into a chip.
+func (mc *MultiCombo) leave() {
 	mc.focused, mc.kbOn = false, false
 	mc.blur()
 }

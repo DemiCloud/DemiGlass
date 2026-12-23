@@ -9,6 +9,7 @@ type pointerState struct {
 	press         Rect   // the button the left button went down on, if pressOn
 	pressFn       func() // what releasing over press does
 	pressOn       bool
+	passing       bool // a click the popup let through is looking for its target
 	hits          []hit
 	pastes        []pasteHit // where a middle click pastes
 }

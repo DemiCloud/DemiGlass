@@ -311,9 +311,9 @@ func TestMultiComboCustomCommitsOnBlur(t *testing.T) {
 	if got := mc.Values(); !reflect.DeepEqual(got, []string{"openid", "admin", "read"}) {
 		t.Fatalf("values %v after clicking away", got)
 	}
-	// the first click only closes the open list (as for any drop-down); the text is in already
-	if err := s.ClickText("Save"); err != nil || !saved {
-		t.Fatalf("Save not pressed: %v", err)
+	// one click both commits the text and presses the button
+	if !saved {
+		t.Fatal("Save not pressed by the click that committed the text")
 	}
 	mc.SetValues(nil)
 	s.Click(mc.rect.X+20, mc.rect.Y+mc.rect.H/2)
@@ -323,5 +323,38 @@ func TestMultiComboCustomCommitsOnBlur(t *testing.T) {
 	s.Click(5, 5)
 	if len(mc.Values()) != 0 {
 		t.Fatalf("Esc did not discard the text: %v", mc.Values())
+	}
+}
+
+type multiSaveView struct {
+	mc    *MultiCombo
+	saved *[]string
+}
+
+func (v multiSaveView) Draw(c *Canvas, r Rect) {
+	v.mc.Draw(c, r.X+10, r.Y+10, 200)
+	c.Button("Save", r.X+10, r.Y+120, 0, func() { *v.saved = v.mc.Values() })
+}
+func (v multiSaveView) Event(e Event) bool { return v.mc.Event(e) }
+
+// A button pressed while the typed text is still pending commits it first, by
+// click and by Invoke.
+func TestMultiComboButtonCommitsPending(t *testing.T) {
+	for _, invoke := range []bool{false, true} {
+		var saved []string
+		mc := &MultiCombo{AllowCustom: true, CustomSep: " ,"}
+		s := NewSim(Config{Root: multiSaveView{mc, &saved}}, 320, 300)
+		s.Click(60, 20)
+		s.Type("one two")
+		if invoke {
+			if err := s.Invoke(RoleButton, "Save"); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := s.ClickText("Save"); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(saved, []string{"one", "two"}) {
+			t.Errorf("invoke=%v: saved %q", invoke, saved)
+		}
 	}
 }
