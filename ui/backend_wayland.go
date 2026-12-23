@@ -126,8 +126,9 @@ type wlOutput struct {
 }
 
 type wlOffer struct {
-	id    uint32
-	mimes []string
+	id      uint32
+	mimes   []string
+	primary bool // an offer of the primary selection, with its own opcodes
 }
 
 // clickCounter counts presses of one button close in time and place.
@@ -219,6 +220,7 @@ type waylandBackend struct {
 	delay     time.Duration
 	clipText  string
 	clipOwn   bool
+	pri       wlPrimary
 	source    uint32
 	offers    map[uint32]*wlOffer
 	sel       *wlOffer
@@ -319,6 +321,7 @@ func (b *waylandBackend) open(o windowOpts) (err error) {
 		b.dataDev = c.newID(b.dataDeviceEvent)
 		c.send(b.ddm, wlDDMGetDevice, b.dataDev, b.seat)
 	}
+	b.initPrimary()
 	if o.maximized {
 		c.send(b.top, xdgTopSetMaximized)
 	}
@@ -407,7 +410,7 @@ func (b *waylandBackend) close() {
 		b.conn.close()
 		b.conn = nil
 	}
-	b.shown, b.clipOwn = false, false
+	b.shown, b.clipOwn, b.pri.own = false, false, false
 }
 
 func (b *waylandBackend) size() (winW, winH, pixW, pixH int32, dpi float64) {
@@ -559,6 +562,8 @@ func (b *waylandBackend) bind(name uint32, iface string, ver uint32) {
 	case iface == "wl_data_device_manager" && b.ddm == 0:
 		b.ddmVer = min(ver, 3)
 		b.ddm = bindAs(3, nil)
+	case iface == "zwp_primary_selection_device_manager_v1" && b.pri.mgr == 0:
+		b.pri.mgr = bindAs(1, nil)
 	case iface == "wp_fractional_scale_manager_v1" && b.fracMgr == 0:
 		b.fracMgr = bindAs(1, nil)
 	case iface == "wp_viewporter" && b.viewporter == 0:
@@ -1497,11 +1502,18 @@ func (o *wlOffer) has(mime string) bool {
 
 func (b *waylandBackend) dropOffer(id uint32) {
 	if o := b.offers[id]; o != nil {
-		b.conn.send(id, wlOfferDestroy)
+		if o.primary {
+			b.conn.send(id, wlPOfferDestroy)
+		} else {
+			b.conn.send(id, wlOfferDestroy)
+		}
 		delete(b.offers, id)
 		delete(b.conn.objs, id)
 		if b.sel == o {
 			b.sel = nil
+		}
+		if b.pri.sel == o {
+			b.pri.sel = nil
 		}
 		if b.drag == o {
 			b.drag = nil
@@ -1541,7 +1553,11 @@ func (b *waylandBackend) readOffer(o *wlOffer, mime string) string {
 		return ""
 	}
 	defer unix.Close(p[0])
-	b.conn.send(o.id, wlOfferReceive, mime, wlFD(p[1]))
+	op := uint16(wlOfferReceive)
+	if o.primary {
+		op = wlPOfferReceive
+	}
+	b.conn.send(o.id, op, mime, wlFD(p[1]))
 	unix.Close(p[1]) // the owner has its own copy now
 	deadline := time.Now().Add(time.Second)
 	var data []byte

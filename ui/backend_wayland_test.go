@@ -470,6 +470,10 @@ func TestWaylandFake(t *testing.T) {
 	if s := b.clipboard(); s != "clip" {
 		t.Errorf("clipboard = %q", s)
 	}
+	b.setPrimary("sel") // no primary selection manager: nothing to send to
+	if s := b.primary(); s != "" {
+		t.Errorf("primary = %q", s)
+	}
 	b.setTitle("renamed")
 	b.maximize()
 	b.restore()

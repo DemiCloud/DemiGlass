@@ -1139,6 +1139,8 @@ func (b *x11Backend) readProp(w xproto.Window, prop xproto.Atom) (data []byte, t
 
 // Clipboard.
 
+var _ primarySel = (*x11Backend)(nil)
+
 func (b *x11Backend) setClipboard(s string) {
 	if b.win == 0 {
 		return
