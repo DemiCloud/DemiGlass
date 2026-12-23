@@ -21,16 +21,19 @@ type Card struct {
 }
 
 // cardChrome returns the horizontal and vertical padding of a card and
-// stat tile: 12px in a window, one cell in a terminal (where the border
-// takes that cell).
+// stat tile: 12px in a window, one cell in a terminal.
 func cardChrome(c *Canvas) (padX, padY int32) { return c.Cols(12, 1), c.Rows(12, 1) }
 
 // cardRadius is the corner radius of cards and tiles; a terminal's are square.
 func cardRadius(c *Canvas) int32 { return c.Cols(6, 0) }
 
-// drawPanel fills r with fill and outlines it in the theme's line colour.
+// drawPanel fills r with fill and outlines it in the theme's line colour (a
+// terminal shows the fill alone).
 func drawPanel(c *Canvas, r Rect, fill RGBA) {
 	c.Round(r, cardRadius(c), fill)
+	if c.Cells() {
+		return // a 1px line lands on a cell centre only by chance; the fill alone marks the panel
+	}
 	c.Outline(r, cardRadius(c), c.Px(1), c.Theme().Line, fill)
 }
 
