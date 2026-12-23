@@ -130,7 +130,7 @@ func (d *Dialog) Draw(c *Canvas, r Rect) {
 	bd, rad := a.hair(), a.deco(10) // none in a terminal: the fill alone sets the panel apart
 	a.round(p.X-bd, p.Y-bd, p.W+2*bd, p.H+2*bd, rad, a.theme.Line)
 	a.round(p.X, p.Y, p.W, p.H, rad, a.theme.Popup)
-	a.clipHit(p.X, p.Y, p.W, p.H, func(bool) {}) // a click on the panel is not on the backdrop
+	a.clipHit(p.X, p.Y, p.W, p.H, func(bool) { a.blur() }) // a click on the panel is not on the backdrop, and ends text focus unless a field takes it
 	ty := p.Y + (title-a.lineHeight(14, true))/2 + a.px(2)
 	if a.rd.cell {
 		ty = p.Y + cellH

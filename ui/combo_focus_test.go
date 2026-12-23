@@ -128,3 +128,20 @@ func TestComboClickTakesFocusFromField(t *testing.T) {
 		}
 	}
 }
+
+func TestComboClickInDialogTakesFocusFromField(t *testing.T) {
+	f := &Field{}
+	cb := &Combo{Items: []string{"a", "b"}, Selected: -1, Editable: true, Placeholder: "pick"}
+	s := NewSim(Config{Root: comboView{&Combo{}}}, 400, 300)
+	d := &Dialog{Title: "t", Body: fieldComboView{f, cb}, Right: []DialogButton{{Label: "OK", Default: true}}}
+	d.Open(s.App())
+	s.Frame()
+	s.App().Focus(f)
+	s.Frame()
+	s.Click(cb.rect.X+20, cb.rect.Y+cb.rect.H/2)
+	s.Frame()
+	s.Frame()
+	if s.App().focus != nil {
+		t.Fatalf("the Field kept focus after the Combo was clicked")
+	}
+}
