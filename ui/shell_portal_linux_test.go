@@ -4,6 +4,7 @@ package ui
 
 import (
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,6 +40,7 @@ func TestPortalChosen(t *testing.T) {
 }
 
 type fakeChooser struct {
+	mu       sync.Mutex // the bus calls the handler on its own goroutines
 	conn     *dbus.Conn
 	code     uint32
 	uri      string
@@ -46,15 +48,18 @@ type fakeChooser struct {
 }
 
 func (f *fakeChooser) OpenFile(parent, title string, opts map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
+	f.mu.Lock()
 	f.gotTitle = title
+	code, uri := f.code, f.uri
+	f.mu.Unlock()
 	h := dbus.ObjectPath("/org/freedesktop/portal/desktop/request/fake/" + opts["handle_token"].Value().(string))
 	go func() {
 		time.Sleep(50 * time.Millisecond)
 		res := map[string]dbus.Variant{}
-		if f.uri != "" {
-			res["uris"] = dbus.MakeVariant([]string{f.uri})
+		if uri != "" {
+			res["uris"] = dbus.MakeVariant([]string{uri})
 		}
-		f.conn.Emit(h, requestIface+".Response", f.code, res)
+		f.conn.Emit(h, requestIface+".Response", code, res)
 	}()
 	return h, nil
 }
@@ -80,14 +85,19 @@ func TestPortalFileDialog(t *testing.T) {
 		t.Skip("the portal's name is taken")
 	}
 	p, ok, err := portalFileDialog(connect, FileDialog{Title: "Pick"}, false)
-	if p != "/tmp/x.txt" || !ok || err != nil || fc.gotTitle != "Pick" {
-		t.Errorf("got %q ok %v err %v title %q", p, ok, err, fc.gotTitle)
-	}
+	fc.mu.Lock()
+	title := fc.gotTitle
 	fc.code, fc.uri = 1, ""
+	fc.mu.Unlock()
+	if p != "/tmp/x.txt" || !ok || err != nil || title != "Pick" {
+		t.Errorf("got %q ok %v err %v title %q", p, ok, err, title)
+	}
 	if p, ok, err := portalFileDialog(connect, FileDialog{}, false); p != "" || !ok || err != nil {
 		t.Errorf("cancel: got %q ok %v err %v", p, ok, err)
 	}
+	fc.mu.Lock()
 	fc.code = 2
+	fc.mu.Unlock()
 	if _, ok, _ := portalFileDialog(connect, FileDialog{}, false); ok {
 		t.Error("a portal failure did not fall back")
 	}
