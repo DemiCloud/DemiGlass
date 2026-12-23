@@ -548,6 +548,9 @@ func (a *App) drawField(f *Field, x, y, w int32) {
 
 // drawFieldIn is drawField in a box h high; stop says whether Tab visits it.
 func (a *App) drawFieldIn(f *Field, x, y, w, h int32, stop bool) {
+	if a.focus == f && a.behindModal() {
+		a.focus = nil
+	}
 	if a.focus == f {
 		a.focusSeen = true
 	}

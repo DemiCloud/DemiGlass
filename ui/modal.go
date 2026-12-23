@@ -28,6 +28,10 @@ func (a *App) PushModal(v View) {
 // ModalOpen reports whether a modal (a Dialog among them) is open.
 func (a *App) ModalOpen() bool { return len(a.modals) > 0 }
 
+// behindModal reports that what is being drawn lies under an open modal:
+// its inputs take neither focus nor keys until the modal closes.
+func (a *App) behindModal() bool { return len(a.modals) > 0 && a.layer < layerModal }
+
 // PopModal closes the top modal and gives the focus back.
 func (a *App) PopModal() {
 	n := len(a.modals)
