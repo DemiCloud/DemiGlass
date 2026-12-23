@@ -805,7 +805,7 @@ func (a *App) event(e Event) {
 		if e.Button == 1 {
 			a.held = true
 		}
-		popped := a.popup != nil
+		popped := a.popup != nil && !(a.mx >= a.popup.pass.X && a.mx < a.popup.pass.X+a.popup.pass.W && a.my >= a.popup.pass.Y && a.my < a.popup.pass.Y+a.popup.pass.H)
 		switch e.Button {
 		case 1:
 			if h := a.selAt(); h != nil && a.popup == nil {

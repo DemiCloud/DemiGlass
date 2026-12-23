@@ -78,8 +78,8 @@ func (s *Sim) Click(x, y int32) {
 	s.send(Event{Kind: EventMouseUp, X: x, Y: y, Button: 1})
 }
 
-// Key presses the key with USB HID scancode sc; mods may hold "ctrl", "shift"
-// or "alt".
+// Key presses and releases the key with USB HID scancode sc; mods may hold
+// "ctrl", "shift" or "alt", which are released with it.
 func (s *Sim) Key(sc int32, mods ...string) {
 	e := Event{Kind: EventKey, Key: sc}
 	for _, m := range mods {
@@ -93,6 +93,9 @@ func (s *Sim) Key(sc int32, mods ...string) {
 		}
 	}
 	s.send(e)
+	if e.Ctrl || e.Shift || e.Alt { // a key press is released: the modifiers don't stay held
+		shiftHeld, ctrlHeld = false, false
+	}
 }
 
 // Type enters text as if typed.

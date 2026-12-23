@@ -698,6 +698,7 @@ type popup struct {
 	parentX int32               // a submenu's parent's left edge: it opens on that side when the right has no room
 	bar     int                 // a menu bar menu's index + 1; 0 for any other popup
 	off     map[int]bool        // items greyed out
+	head    map[int]bool        // off rows that are group headings: small, muted, not greyed
 	checked map[int]bool        // items with a check mark
 	checkFn map[int]func() bool // live check state, over checked
 	radio   map[int]bool        // checked items that show a dot instead
@@ -719,6 +720,8 @@ type popup struct {
 	holdAt  time.Time           // when a row switch was first put off for a heading pointer
 	mn      bool                // labels have "&" hotkey markers
 	onKey   func(sc int32) bool // sees each key first; true when it used it
+	pass    Rect                // a click here closes it, and the page gets the press too
+	dismiss func()              // runs when a click outside closes it
 	cal     *calendar           // a DatePicker's calendar, drawn and keyed in place of the list
 }
 
@@ -806,7 +809,13 @@ func (a *App) drawPopup() {
 		return
 	}
 	a.layer = layerPopup
-	a.onClick(0, 0, a.win.w, a.win.h, func(bool) { a.popup = nil }) // outside closes
+	a.onClick(0, 0, a.win.w, a.win.h, func(bool) { // outside closes
+		p := a.popup
+		a.popup = nil
+		if p != nil && p.dismiss != nil {
+			p.dismiss()
+		}
+	})
 	if a.popup.cal != nil {
 		a.popup.cal.draw(a)
 	} else {
@@ -956,6 +965,12 @@ func (a *App) drawPopupLevel(p *popup) {
 		if it == "-" {
 			a.separator(Rect{x + a.deco(10), iy + a.deco(4), w - a.deco(20), a.px(1)}, false, a.theme.Line)
 			iy += sepH
+			continue
+		}
+		if p.head[i] {
+			a.text(a.ellipsize(it, w-2*indent, 12, false), x+indent, iy+(ih-a.lineHeight(12, false))/2, 12, false, a.theme.Muted)
+			a.onClick(x, iy, w, ih, func(bool) {})
+			iy += ih
 			continue
 		}
 		if p.off[i] {

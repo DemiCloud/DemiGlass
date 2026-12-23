@@ -117,7 +117,7 @@ func (c *Canvas) TextArea(t *TextArea, r Rect, focused bool) {
 	c.a.drawTextArea(t, r.X, r.Y, r.W, r.H, focused)
 }
 
-// Focusable is a *Field, *TextArea or *Combo.
+// Focusable is a *Field, *TextArea, *Combo or *MultiCombo.
 type Focusable interface{ grab(a *App) }
 
 func (t *TextArea) grab(a *App) { a.focusArea, a.focus = t, nil }
@@ -126,8 +126,12 @@ func (cb *Combo) grab(a *App) {
 	a.focus, a.focusArea, a.focusKey = nil, nil, cb
 	cb.focused = true
 }
+func (mc *MultiCombo) grab(a *App) {
+	a.focus, a.focusArea, a.focusKey = nil, nil, mc
+	mc.focused = true
+}
 
-// Focus gives the keyboard to t (a *Field, *TextArea or *Combo); nil takes it away.
+// Focus gives the keyboard to t (a *Field, *TextArea, *Combo or *MultiCombo); nil takes it away.
 func (c *Canvas) Focus(t Focusable) { c.a.Focus(t) }
 
 // Focused reports whether t has the keyboard focus.
@@ -141,11 +145,13 @@ func (c *Canvas) Focused(t Focusable) bool {
 		return c.a.focus == v
 	case *Combo:
 		return v.focused && c.a.focusKey == any(v)
+	case *MultiCombo:
+		return v.focused && c.a.focusKey == any(v)
 	}
 	return false
 }
 
-// Focus gives the keyboard to t (a *Field, *TextArea or *Combo); nil takes it away.
+// Focus gives the keyboard to t (a *Field, *TextArea, *Combo or *MultiCombo); nil takes it away.
 // Call it on the UI goroutine: from an event handler or callback, or from
 // inside App.Post. The next frame shows the caret.
 func (a *App) Focus(t Focusable) {

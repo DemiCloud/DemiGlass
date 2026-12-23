@@ -1,0 +1,158 @@
+package ui
+
+import (
+	"reflect"
+	"testing"
+)
+
+type multiView struct{ mc *MultiCombo }
+
+func (v multiView) Draw(c *Canvas, r Rect) { v.mc.Draw(c, r.X+10, r.Y+10, 200) }
+func (v multiView) Event(e Event) bool     { return v.mc.Event(e) }
+
+func newMultiSim(w int) (*Sim, *MultiCombo, *[][]int) {
+	var got [][]int
+	mc := &MultiCombo{Items: []string{"Alpha", "Beta", "Gamma", "Delta"}, Placeholder: "Pick some",
+		OnChange: func(c []int) { got = append(got, c) }}
+	return NewSim(Config{Root: multiView{mc}}, w, 300), mc, &got
+}
+
+func TestMultiComboPickKeepsListOpen(t *testing.T) {
+	s, mc, got := newMultiSim(320)
+	if !s.Has("Pick some") {
+		t.Fatal("placeholder not shown")
+	}
+	s.Click(60, 20)
+	if !mc.isOpen() {
+		t.Fatal("click did not open the list")
+	}
+	if err := s.ClickText("Beta"); err != nil {
+		t.Fatal(err)
+	}
+	if !mc.isOpen() {
+		t.Fatal("picking closed the list")
+	}
+	if err := s.ClickText("Delta"); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(mc.Chosen(), []int{1, 3}) || len(*got) != 2 {
+		t.Fatalf("chosen %v, callbacks %v", mc.Chosen(), *got)
+	}
+	if s.Has("Pick some") {
+		t.Fatal("placeholder shown with chips")
+	}
+	// the list offers only what is left
+	p := s.App().popup
+	if !reflect.DeepEqual(p.items, []string{"Alpha", "Gamma"}) {
+		t.Fatalf("list %v", p.items)
+	}
+}
+
+func TestMultiComboChipRemove(t *testing.T) {
+	s, mc, _ := newMultiSim(320)
+	mc.SetChosen([]int{0, 2})
+	s.Frame()
+	x := mc.chips[0].x
+	s.Click(x.X+x.W/2-2, x.Y+x.H/2)
+	if !reflect.DeepEqual(mc.Chosen(), []int{2}) {
+		t.Fatalf("chosen %v after clicking the first chip's x", mc.Chosen())
+	}
+}
+
+func TestMultiComboTypeFilterAndKeys(t *testing.T) {
+	s, mc, _ := newMultiSim(320)
+	s.App().Focus(mc)
+	s.Frame()
+	s.Type("ta")
+	if !reflect.DeepEqual(s.App().popup.items, []string{"Beta", "Delta"}) {
+		t.Fatalf("filter shows %v", s.App().popup.items)
+	}
+	s.Key(scDown)
+	s.Key(scDown)
+	s.Key(scReturn) // the highlighted Delta
+	if !reflect.DeepEqual(mc.Chosen(), []int{3}) || mc.fld.Text != "" || !mc.isOpen() {
+		t.Fatalf("chosen %v text %q open %v", mc.Chosen(), mc.fld.Text, mc.isOpen())
+	}
+	s.Type("al")
+	s.Key(scReturn) // no highlight: the first match
+	if !reflect.DeepEqual(mc.Chosen(), []int{3, 0}) {
+		t.Fatalf("chosen %v", mc.Chosen())
+	}
+	s.Key(scBackspace) // empty text: removes the last chip
+	if !reflect.DeepEqual(mc.Chosen(), []int{3}) {
+		t.Fatalf("chosen %v after backspace", mc.Chosen())
+	}
+	s.Key(scEscape)
+	if mc.isOpen() {
+		t.Fatal("Esc left the list open")
+	}
+}
+
+func TestMultiComboWraps(t *testing.T) {
+	s, mc, _ := newMultiSim(320)
+	one := mc.rect.H
+	mc.SetChosen([]int{0, 1, 2, 3})
+	s.Frame()
+	if mc.rect.H <= one {
+		t.Fatalf("box did not grow: %d then %d", one, mc.rect.H)
+	}
+	for _, ch := range mc.chips {
+		if ch.r.X+ch.r.W > mc.rect.X+mc.rect.W {
+			t.Fatalf("chip %v leaves the box %v", ch.r, mc.rect)
+		}
+	}
+}
+
+func TestMultiComboClickBoxWhileOpenKeepsList(t *testing.T) {
+	s, mc, _ := newMultiSim(320)
+	s.Click(60, 20)
+	s.Click(60, 20) // a second click on the box: it must not just close and stay closed
+	if !mc.isOpen() {
+		t.Fatal("clicking the box while open left the list closed")
+	}
+	s.Click(300, 280) // elsewhere closes it and ends the focus
+	if mc.isOpen() || mc.focused {
+		t.Fatalf("outside click: open %v focused %v", mc.isOpen(), mc.focused)
+	}
+}
+
+type fieldMultiView struct {
+	f  *Field
+	mc *MultiCombo
+}
+
+func (v fieldMultiView) Draw(c *Canvas, r Rect) {
+	c.Field(v.f, r.X+10, r.Y+10, 200)
+	v.mc.Draw(c, r.X+10, r.Y+60, 200)
+}
+func (v fieldMultiView) Event(e Event) bool { return v.mc.Event(e) }
+
+func TestMultiComboInDialogTakesFieldFocus(t *testing.T) {
+	f := &Field{}
+	mc := &MultiCombo{Items: []string{"Alpha", "Beta"}}
+	s := NewSim(Config{Root: multiView{&MultiCombo{Disabled: true}}}, 400, 300)
+	d := &Dialog{Title: "Add", Body: fieldMultiView{f, mc}, Right: []DialogButton{{Label: "OK", Default: true}}}
+	d.Open(s.App())
+	s.Frame()
+	s.App().Focus(f)
+	s.Frame()
+	s.Click(mc.rect.X+20, mc.rect.Y+mc.rect.H/2)
+	s.Frame()
+	if s.App().focus == f || !mc.isOpen() {
+		t.Fatalf("field still focused or list closed: open %v", mc.isOpen())
+	}
+	if err := s.ClickText("Beta"); err != nil {
+		t.Fatal(err)
+	}
+	if !mc.Has(1) {
+		t.Fatalf("chosen %v", mc.Chosen())
+	}
+}
+
+func TestSimKeyReleasesModifiers(t *testing.T) {
+	s, _, _ := newMultiSim(320)
+	s.Key(scA, "ctrl")
+	if ctrlHeld || shiftHeld {
+		t.Fatal("modifiers still held after Key")
+	}
+}

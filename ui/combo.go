@@ -41,9 +41,10 @@ type Combo struct {
 	Selected    int
 	Placeholder string
 	Disabled    bool
-	Editable    bool        // typed text, filtering the list; free text is allowed
-	Filter      bool        // typed text, filtering the list; only an item can be committed
-	OnChange    func(i int) // the user (or Select) chose item i; -1 for free text
+	Editable    bool           // typed text, filtering the list; free text is allowed
+	Filter      bool           // typed text, filtering the list; only an item can be committed
+	Groups      map[int]string // Groups[i] heads a group of items starting at i, shown as a non-selectable row; "" is just a divider
+	OnChange    func(i int)    // the user (or Select) chose item i; -1 for free text
 
 	app     *App
 	rect    Rect
@@ -242,10 +243,18 @@ func (cb *Combo) open() {
 		return
 	}
 	a := cb.app
-	a.openPopup(cb.rect.X, cb.listY(), cb.rect.W, cb.Items, cb.Selected, func(i int) {
-		cb.Select(i)
-		cb.focused = true
+	vis := make([]int, len(cb.Items))
+	for i := range vis {
+		vis[i] = i
+	}
+	rows, idx, off, head := groupRows(cb.Items, cb.Groups, vis)
+	a.openPopup(cb.rect.X, cb.listY(), cb.rect.W, rows, rowOf(idx, cb.Selected), func(r int) {
+		if idx[r] >= 0 {
+			cb.Select(idx[r])
+			cb.focused = true
+		}
 	})
+	a.popup.off, a.popup.head = off, head
 	a.dropdown(cb.rect.Y)
 }
 
@@ -258,34 +267,38 @@ func (cb *Combo) refilter() {
 	if cb.editing && !cb.fresh {
 		q = strings.ToLower(cb.fld.Text)
 	}
-	cb.match = cb.match[:0]
-	var names []string
+	var vis []int
 	cur := -1
 	for i, it := range cb.Items {
 		if strings.Contains(strings.ToLower(it), q) {
 			if i == cb.Selected && !cb.editing || q != "" && cur < 0 {
-				cur = len(cb.match)
+				cur = i
 			}
-			cb.match = append(cb.match, i)
-			names = append(names, it)
+			vis = append(vis, i)
 		}
 	}
-	if len(names) == 0 {
+	if len(vis) == 0 {
 		cb.closeList()
 		return
 	}
+	names, idx, off, head := groupRows(cb.Items, cb.Groups, vis)
+	cb.match = idx
+	cur = rowOf(idx, cur)
 	if cb.isOpenNow() {
 		p := a.popup
-		p.items, p.current, p.kb, p.first, p.tgt = names, cur, 0, 0, 0
+		p.items, p.current, p.kb, p.first, p.tgt, p.off, p.head = names, cur, 0, 0, 0, off, head
 		a.dirty = true
 		return
 	}
 	a.openPopup(cb.rect.X, cb.listY(), cb.rect.W, names, cur, func(i int) {
-		idx := cb.match[i]
+		if i >= len(cb.match) || cb.match[i] < 0 {
+			return
+		}
 		cb.editing = false
-		cb.Select(idx)
+		cb.Select(cb.match[i])
 		cb.focused = true
 	})
+	a.popup.off, a.popup.head = off, head
 	a.dropdown(cb.rect.Y)
 	a.popup.onKey = cb.listKey
 }
