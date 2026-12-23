@@ -6,7 +6,7 @@ Small cross-platform desktop GUI toolkit for Go. No cgo.
 
 - **Windows** (Win32) and **Linux** (Wayland, X11): native backends, one static binary. Linux picks Wayland if `WAYLAND_DISPLAY` is set, else X11; `DEMIGLASS_BACKEND=wayland|x11` forces one.
 - **Terminal**: build with `-tags tui` and set `DEMIGLASS_BACKEND=tui` (or have no display) to run the same widget tree in a terminal.
-- **macOS**: Cocoa backend (pure Go via purego).
+- **macOS**: Cocoa backend (pure Go via purego, Apple Silicon and Intel). It keeps the native title bar and traffic lights (`Config.Borderless` is ignored; `App.Borderless()` says whether to draw your own title row) and renders at the Retina scale. `scripts/macos-app.sh OUTDIR` packs an app into `DemiGlass.app` zips per architecture. Still missing: input methods (dead keys and IME), a native menu bar, resize cursors.
 
 See [Backend design](https://github.com/DemiCloud/DemiGlass/wiki/Backend-Design).
 

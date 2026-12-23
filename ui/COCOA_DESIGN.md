@@ -1,9 +1,11 @@
 # Cocoa (macOS) backend: design
 
 Status: written (`backend_darwin.go`): window, software present, mouse, wheel,
-keys, text from `characters`, clipboard, cursor, zoom. Not run on a Mac. It cannot be built into a running window or tested on the
-development machine, so everything here is untested until someone runs it on
-a Mac. Cross-compiling (`GOOS=darwin go vet ./ui`) is the only check we have.
+keys, text from `characters`, clipboard, cursor, zoom. Run by testers on
+Apple Silicon and Intel Macs: the gallery opens, paints at the Retina scale and
+takes mouse and keyboard input. It cannot be run on the development machine,
+so anything not reported by a tester is untested; cross-compiling
+(`GOOS=darwin go vet ./ui`) is the only local check.
 
 ## Approach
 
