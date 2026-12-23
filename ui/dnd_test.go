@@ -243,3 +243,13 @@ func TestDropPaintReplacesOverlay(t *testing.T) {
 		t.Fatalf("paint calls %+v", got)
 	}
 }
+
+func TestWebURIs(t *testing.T) {
+	got := webURIs("# c\r\nfile:///a\r\nhttps://example.org/x.png\r\n\r\nhttp://example.com/\r\n")
+	if want := "https://example.org/x.png\nhttp://example.com/"; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	if webURIs("file:///a\n") != "" {
+		t.Fatal("file uri taken as web")
+	}
+}

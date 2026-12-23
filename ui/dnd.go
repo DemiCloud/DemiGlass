@@ -1,5 +1,7 @@
 package ui
 
+import "strings"
+
 // Drag and drop. A drag starts inside the window (a DragSource the pointer
 // pulls away from) or outside it (files from the file manager); either ends on
 // a DropZone. dragState decides who is dragged and who is dropped on; the
@@ -301,4 +303,17 @@ func (d *dragState) ghost() string {
 		return f
 	}
 	return "Item"
+}
+
+// webURIs is the http and https URIs of a text/uri-list, one per line: what a
+// browser carries when a link or an image is dragged out of it.
+func webURIs(data string) string {
+	var out []string
+	for _, l := range strings.Split(data, "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n")
 }

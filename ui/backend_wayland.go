@@ -1406,8 +1406,11 @@ func (b *waylandBackend) dataDeviceEvent(op uint16, d *wlDecoder) {
 		}
 		if mime := dragMime(o); mime != "" {
 			if mime == wlURIList {
-				if files := parseURIList(b.readOffer(o, wlURIList)); len(files) > 0 {
+				list := b.readOffer(o, wlURIList)
+				if files := parseURIList(list); len(files) > 0 {
 					b.out = append(b.out, Event{Kind: EventDropFile, X: b.dragX, Y: b.dragY, Files: files})
+				} else if t := webURIs(list); t != "" {
+					b.out = append(b.out, Event{Kind: EventDropText, X: b.dragX, Y: b.dragY, Text: t})
 				}
 			} else if t := b.readOffer(o, mime); t != "" {
 				b.out = append(b.out, Event{Kind: EventDropText, X: b.dragX, Y: b.dragY, Text: t})
@@ -1441,7 +1444,7 @@ func dragMime(o *wlOffer) string {
 
 func dragKind(o *wlOffer) DropKind {
 	if o != nil && o.has(wlURIList) {
-		return DropFiles
+		return DropFiles | DropText // a link is text, known only at the drop
 	}
 	return DropText
 }

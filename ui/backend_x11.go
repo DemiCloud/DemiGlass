@@ -1023,9 +1023,9 @@ func (b *x11Backend) clientMessage(ev xproto.ClientMessageEvent) {
 		for _, t := range types { // a file list wins over text
 			switch xproto.Atom(t) {
 			case b.a.uriList:
-				b.dndAtom, b.dndKind = b.a.uriList, DropFiles
+				b.dndAtom, b.dndKind = b.a.uriList, DropFiles|DropText // a link is text, known only at the drop
 			case b.a.plainUTF8:
-				if b.dndKind != DropFiles {
+				if b.dndKind&DropFiles == 0 {
 					b.dndAtom, b.dndKind = b.a.plainUTF8, DropText
 				}
 			case b.a.plainText:
@@ -1097,6 +1097,9 @@ func (b *x11Backend) dropData(ev xproto.SelectionNotifyEvent) {
 		}
 		if len(files) > 0 {
 			b.out = append(b.out, Event{Kind: EventDropFile, X: b.dndX, Y: b.dndY, Files: files})
+		} else if t := webURIs(string(data)); t != "" { // a browser's link or image: its address, as text
+			b.out = append(b.out, Event{Kind: EventDropText, X: b.dndX, Y: b.dndY, Text: t})
+			ok = 1
 		}
 	}
 	act := uint32(0)

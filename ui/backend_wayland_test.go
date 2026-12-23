@@ -560,7 +560,7 @@ func TestWaylandDrop(t *testing.T) {
 	if text != "dropped \u00e9text" {
 		t.Errorf("dropped text = %q", text)
 	}
-	if want := []DropKind{DropFiles, DropFiles, DropText}; !slices.Equal(kinds, want) {
+	if want := []DropKind{DropFiles | DropText, DropFiles | DropText, DropText}; !slices.Equal(kinds, want) {
 		t.Errorf("hover kinds = %v, want %v", kinds, want)
 	}
 	if want := []string{"/tmp/a b.txt", "/tmp/\u00e9"}; !slices.Equal(drops, want) {
