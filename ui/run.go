@@ -818,6 +818,9 @@ func (a *App) event(e Event) {
 			t.hbar.on, t.bar.on = false, false
 		}
 		a.drag.x, a.drag.y = a.mx, a.my
+		if e.Button == 1 {
+			a.publishPrimary()
+		}
 		if a.drag.release(a.top()) {
 			a.tsel.drag = false
 			a.dragFld, a.dragArea, a.dragBar = nil, nil, nil
@@ -849,6 +852,10 @@ func (a *App) event(e Event) {
 				break
 			}
 			a.rightClick()
+		case 2:
+			if a.popup == nil {
+				a.middleClick()
+			}
 		}
 		if popped { // a press that used or dismissed a menu is not the page's
 			a.pressOn = false

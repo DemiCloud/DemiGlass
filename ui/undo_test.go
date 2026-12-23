@@ -263,3 +263,59 @@ func TestSelectableText(t *testing.T) {
 		t.Fatal("no menu")
 	}
 }
+
+func TestClipboardChords(t *testing.T) {
+	s, v, d := newEditSim(t)
+	s.Click(50, 25)
+	s.Type("hello")
+	s.Key(scA, "ctrl")
+	s.Key(scInsert, "ctrl") // copy
+	if d.clip != "hello" {
+		t.Fatalf("copy: %q", d.clip)
+	}
+	s.Key(scDelete, "shift") // cut
+	if v.f.Text != "" {
+		t.Fatalf("cut left %q", v.f.Text)
+	}
+	s.Key(scInsert, "shift") // paste
+	s.Key(scInsert, "shift")
+	if v.f.Text != "hellohello" {
+		t.Fatalf("paste: %q", v.f.Text)
+	}
+}
+
+// primDrv is a driver with a PRIMARY selection as well.
+type primDrv struct {
+	clipDrv
+	prim string
+}
+
+func (d *primDrv) setPrimary(s string) { d.prim = s }
+func (d *primDrv) primary() string     { return d.prim }
+
+func TestPrimarySelection(t *testing.T) {
+	s, v, _ := newEditSim(t)
+	d := &primDrv{}
+	sys = d
+	s.Click(50, 25)
+	s.Type("hello world")
+	// Drag across the field's text: releasing publishes the selection.
+	s.send(Event{Kind: EventMouseDown, X: 22, Y: 25, Button: 1, Clicks: 1})
+	s.send(Event{Kind: EventMouseMove, X: 300, Y: 25})
+	s.send(Event{Kind: EventMouseUp, X: 300, Y: 25, Button: 1})
+	if d.prim != "hello world" {
+		t.Fatalf("primary %q", d.prim)
+	}
+	if d.clip != "" {
+		t.Fatalf("selecting touched the clipboard: %q", d.clip)
+	}
+	// A middle click pastes it into the text area.
+	s.send(Event{Kind: EventMouseDown, X: 100, Y: 100, Button: 2, Clicks: 1})
+	s.send(Event{Kind: EventMouseUp, X: 100, Y: 100, Button: 2})
+	if got := v.ta.text(); got != "hello world" {
+		t.Fatalf("text area %q", got)
+	}
+	if v.f.Text != "hello world" {
+		t.Fatalf("field changed: %q", v.f.Text)
+	}
+}

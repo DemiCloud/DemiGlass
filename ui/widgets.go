@@ -318,6 +318,20 @@ func (s *selection) bounds(cur pos) (lo, hi pos) {
 	return s.anchor, cur
 }
 
+// clipKey maps the older clipboard chords to the common ones: Ctrl+Insert is
+// copy, Shift+Insert paste and Shift+Delete cut.
+func clipKey(sc int32, ctrl bool) (int32, bool) {
+	switch {
+	case sc == scInsert && ctrl:
+		return scC, true
+	case sc == scInsert && shiftHeld:
+		return scV, true
+	case sc == scDelete && shiftHeld && !ctrl:
+		return scX, true
+	}
+	return sc, ctrl
+}
+
 // sys is the running app's driver, for the clipboard helpers, which have no
 // App at hand; Run sets it.
 var sys driver
@@ -394,6 +408,7 @@ func (f *Field) insert(s string) {
 
 // key handles an editing key, reporting whether it was one.
 func (f *Field) key(sc int32, ctrl bool) bool {
+	sc, ctrl = clipKey(sc, ctrl)
 	if f.Disabled {
 		return false
 	}
@@ -622,6 +637,7 @@ func (a *App) drawFieldIn(f *Field, x, y, w, h int32, stop bool) {
 		}
 		a.dragFld = f
 	})
+	a.pasteRegion(x+a.padX(), y, w-2*a.padX(), h, func(s string) { f.pasteAt(a, s) })
 }
 
 // colAt is the byte offset of the character boundary nearest x.
@@ -1155,6 +1171,7 @@ const (
 	scTab       = 43
 	scComma     = 54
 	scF5        = 62
+	scInsert    = 73
 	scHome      = 74
 	scPageUp    = 75
 	scDelete    = 76

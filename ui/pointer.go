@@ -10,7 +10,8 @@ type pointerState struct {
 	pressFn       func() // what releasing over press does
 	pressOn       bool
 	hits          []hit
+	pastes        []pasteHit // where a middle click pastes
 }
 
 // beginPointer starts a frame: regions are drawn afresh.
-func (p *pointerState) beginPointer() { p.hits = p.hits[:0] }
+func (p *pointerState) beginPointer() { p.hits, p.pastes = p.hits[:0], p.pastes[:0] }

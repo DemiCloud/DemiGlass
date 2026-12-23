@@ -127,6 +127,7 @@ func (t *TextArea) deleteSel() bool {
 
 // key handles an editing or moving key; page is the lines shown.
 func (t *TextArea) key(sc int32, ctrl bool, page int) bool {
+	sc, ctrl = clipKey(sc, ctrl)
 	if t.Disabled {
 		return false
 	}
@@ -442,6 +443,7 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 		}
 		a.dragArea = t
 	})
+	a.pasteRegion(x, y, w-a.barStrip(), h, func(s string) { t.pasteAt(a, s) })
 	if len(t.lines) > rows { // the strip along the right edge is the bar's
 		a.clipHit(x+w-a.barStrip(), y, a.barStrip(), h, func(bool) {
 			a.focusArea, a.focus = t, nil

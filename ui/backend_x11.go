@@ -98,6 +98,8 @@ type x11Backend struct {
 
 	clipText string
 	clipOwn  bool
+	primText string // the PRIMARY selection (select to copy, middle-click to paste)
+	primOwn  bool
 
 	dndSource  xproto.Window
 	dndOK      bool
@@ -413,7 +415,7 @@ func (b *x11Backend) close() {
 		close(b.done)
 		b.done = nil
 	}
-	b.win, b.img, b.clipOwn, b.shown = 0, nil, false, false
+	b.win, b.img, b.clipOwn, b.primOwn, b.shown = 0, nil, false, false, false
 }
 
 func (b *x11Backend) size() (winW, winH, pixW, pixH int32, dpi float64) {
@@ -862,8 +864,11 @@ func (b *x11Backend) process(ev xgb.Event) {
 	case xproto.SelectionRequestEvent:
 		b.selectionRequest(ev)
 	case xproto.SelectionClearEvent:
-		if ev.Selection == b.a.clipboard {
+		switch ev.Selection {
+		case b.a.clipboard:
 			b.clipOwn, b.clipText = false, ""
+		case xproto.AtomPrimary:
+			b.primOwn, b.primText = false, ""
 		}
 	case xproto.SelectionNotifyEvent: // a drop's data (the clipboard's are read in convert)
 		if ev.Selection == b.a.xdndSelection {
@@ -1147,7 +1152,10 @@ func (b *x11Backend) selectionRequest(ev xproto.SelectionRequestEvent) {
 	if prop == 0 { // an old client: the target names the property
 		prop = ev.Target
 	}
-	ok := b.clipOwn && ev.Selection == b.a.clipboard
+	text, ok := b.clipText, b.clipOwn && ev.Selection == b.a.clipboard
+	if ev.Selection == xproto.AtomPrimary {
+		text, ok = b.primText, b.primOwn
+	}
 	if ok {
 		switch ev.Target {
 		case b.a.targets:
@@ -1156,10 +1164,10 @@ func (b *x11Backend) selectionRequest(ev xproto.SelectionRequestEvent) {
 		case b.a.timestamp:
 			b.setPropOn(ev.Requestor, prop, xproto.AtomInteger, 32, u32s(uint32(b.lastTime)))
 		case b.a.utf8, b.a.plainUTF8, b.a.text:
-			b.setPropOn(ev.Requestor, prop, b.a.utf8, 8, []byte(b.clipText))
+			b.setPropOn(ev.Requestor, prop, b.a.utf8, 8, []byte(text))
 		case xproto.AtomString, b.a.plainText:
-			l1 := make([]byte, 0, len(b.clipText))
-			for _, r := range b.clipText {
+			l1 := make([]byte, 0, len(text))
+			for _, r := range text {
 				if r > 0xFF {
 					r = '?'
 				}
@@ -1184,8 +1192,33 @@ func (b *x11Backend) clipboard() string {
 	if b.clipOwn {
 		return b.clipText
 	}
+	return b.fetch(b.a.clipboard)
+}
+
+// setPrimary and primary are the PRIMARY selection: what is selected, pasted
+// by a middle click.
+func (b *x11Backend) setPrimary(s string) {
+	if b.win == 0 {
+		return
+	}
+	b.primText, b.primOwn = s, true
+	xproto.SetSelectionOwner(b.c, b.win, xproto.AtomPrimary, b.lastTime)
+}
+
+func (b *x11Backend) primary() string {
+	if b.win == 0 {
+		return ""
+	}
+	if b.primOwn {
+		return b.primText
+	}
+	return b.fetch(xproto.AtomPrimary)
+}
+
+// fetch is the text of selection sel from its owner.
+func (b *x11Backend) fetch(sel xproto.Atom) string {
 	for _, target := range []xproto.Atom{b.a.utf8, xproto.AtomString} {
-		if s, ok := b.convert(target); ok {
+		if s, ok := b.convert(sel, target); ok {
 			if target == xproto.AtomString { // Latin-1
 				r := make([]rune, len(s))
 				for i := range s {
@@ -1224,14 +1257,14 @@ func (b *x11Backend) waitEvent(deadline <-chan time.Time, match func(xgb.Event) 
 
 // convert asks the clipboard's owner for it as target, waiting up to a second
 // (and through an INCR transfer).
-func (b *x11Backend) convert(target xproto.Atom) ([]byte, bool) {
+func (b *x11Backend) convert(sel, target xproto.Atom) ([]byte, bool) {
 	t := time.NewTimer(time.Second)
 	defer t.Stop()
 	xproto.DeleteProperty(b.c, b.win, b.a.selProp)
-	xproto.ConvertSelection(b.c, b.win, b.a.clipboard, target, b.a.selProp, b.lastTime)
+	xproto.ConvertSelection(b.c, b.win, sel, target, b.a.selProp, b.lastTime)
 	ev, ok := b.waitEvent(t.C, func(e xgb.Event) bool {
 		n, ok := e.(xproto.SelectionNotifyEvent)
-		return ok && n.Selection == b.a.clipboard && n.Requestor == b.win
+		return ok && n.Selection == sel && n.Requestor == b.win
 	})
 	if !ok || ev.(xproto.SelectionNotifyEvent).Property == 0 {
 		return nil, false
