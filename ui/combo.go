@@ -116,10 +116,12 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 		on := a.stop(cb, cb.rect, cb.open, nil)
 		if on {
 			cb.focused = true
-		} else if cb.kbOn {
+		} else if cb.kbOn && a.layer >= a.top() { // a popup over it hides the stop but keeps the focus
 			cb.focused = false
 		}
-		cb.kbOn = on
+		if a.layer >= a.top() {
+			cb.kbOn = on
+		}
 	}
 	if cb.editing && (!cb.focused || cb.Disabled) {
 		cb.commit()
