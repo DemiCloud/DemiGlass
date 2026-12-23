@@ -71,3 +71,7 @@ The images come from `SHOTS_DIR=docs go test ./examples/gallery`.
 ## Tools
 
 `go run ./cmd/mkico -o app.ico icon.png` builds a Windows `.ico` from PNGs, or from one PNG scaled to the standard sizes.
+
+## Licence
+
+MIT; see `LICENSE`.
