@@ -290,13 +290,23 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	})
 	st.Put(func(x, y, w int32) int32 {
 		gap := c.Cols(10, 1)
-		bw := c.Button("About", x, y, ui.ButtonAccent, func() { s.about() })
-		c.Tooltip(ui.Rect{X: x, Y: y, W: bw, H: c.RowHeight()}, "About this demo")
-		x += bw + gap
-		x += c.Button("Copy", x, y, 0, func() { s.app.SetClipboard(s.name.Text) }) + gap
-		x += c.Button("Delete", x, y, ui.ButtonDanger, func() { c.Say("deleted nothing", false) }) + gap
-		c.Button("Notify", x, y, 0, func() { c.Notify(ui.Notification{Title: "DemiGlass", Body: "This is an OS Toast!"}) })
-		return c.RowHeight()
+		x0, y0, h := x, y, c.RowHeight()
+		// place wraps to the next line when a button would pass the pane's edge.
+		place := func(label string, style int, fn func()) int32 {
+			bw, _ := c.ButtonSpan(label)
+			if x > x0 && x+bw.Min > x0+w {
+				x, y = x0, y+h+gap
+			}
+			n := c.Button(label, x, y, style, fn)
+			x += n + gap
+			return n
+		}
+		bw := place("About", ui.ButtonAccent, func() { s.about() })
+		c.Tooltip(ui.Rect{X: x0, Y: y0, W: bw, H: h}, "About this demo")
+		place("Copy", 0, func() { s.app.SetClipboard(s.name.Text) })
+		place("Delete", ui.ButtonDanger, func() { c.Say("deleted nothing", false) })
+		place("Notify", 0, func() { c.Notify(ui.Notification{Title: "DemiGlass", Body: "This is an OS Toast!"}) })
+		return y + h - y0
 	})
 	if s.combo.Items == nil {
 		s.combo = ui.Combo{Items: []string{"Small", "Medium", "Large"}, Selected: -1, Placeholder: "Pick or type a size", Editable: true}
