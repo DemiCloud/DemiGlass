@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -181,5 +182,29 @@ func TestMultiComboAppFocusKeepsTextWhenListOpens(t *testing.T) {
 	s.Key(KeyReturn)
 	if !reflect.DeepEqual(mc.Chosen(), []int{1}) {
 		t.Fatalf("chosen %v, want [1] (idm_admins)", mc.Chosen())
+	}
+}
+
+type lowMultiView struct{ mc *MultiCombo }
+
+func (v lowMultiView) Draw(c *Canvas, r Rect) { v.mc.Draw(c, r.X+10, r.Y+r.H-50, 200) }
+func (v lowMultiView) Event(e Event) bool     { return v.mc.Event(e) }
+
+func TestMultiComboListOpensAboveAndFitsWindow(t *testing.T) {
+	items := make([]string, 40)
+	for i := range items {
+		items[i] = fmt.Sprintf("item%02d", i)
+	}
+	mc := &MultiCombo{Items: items}
+	s := NewSim(Config{Root: lowMultiView{mc}}, 320, 300)
+	s.Frame()
+	s.Click(60, 300-50+10)
+	s.Frame()
+	if !mc.isOpen() {
+		t.Fatal("list did not open")
+	}
+	r := mc.app.popup.drawR
+	if r.Y < 0 || r.Y+r.H > 300 || r.Y+r.H > mc.rect.Y {
+		t.Fatalf("list %v should sit above the box at y=%d and inside the 300px window", r, mc.rect.Y)
 	}
 }
