@@ -43,29 +43,32 @@ func TestDatePickerTypedEntry(t *testing.T) {
 
 func TestDatePickerTypedInvalidAndEsc(t *testing.T) {
 	s, dp, got := newDateSim(day(2024, 2, 15))
+	bad := &[]string{}
+	dp.OnInvalid = func(t string) { *bad = append(*bad, t) }
 	s.Click(dateTextX, 20)
 	s.Type("2024-02-31")
 	s.Key(scReturn)
-	if !dp.Value.Equal(day(2024, 2, 15)) || len(*got) != 0 || dp.editing || !s.Has("2024-02-15") {
-		t.Fatalf("invalid should revert: %v %v", dp.Value, *got)
+	if !dp.Value.Equal(day(2024, 2, 15)) || len(*got) != 0 || dp.editing || !dp.Invalid() ||
+		dp.InvalidText() != "2024-02-31" || !s.Has("2024-02-31") {
+		t.Fatalf("invalid should stay as typed: %v %v %q", dp.Value, *got, dp.InvalidText())
 	}
 	s.Click(dateTextX, 20)
-	s.Type("nonsense")
-	s.Click(250, 300) // loses focus: invalid, reverts
-	if !dp.Value.Equal(day(2024, 2, 15)) || dp.editing {
-		t.Fatalf("blur: %v", dp.Value)
+	s.Type("2023-02-29")
+	s.Click(250, 300) // loses focus: invalid, kept
+	if !dp.Value.Equal(day(2024, 2, 15)) || dp.editing || dp.InvalidText() != "2023-02-29" || len(*bad) != 2 {
+		t.Fatalf("blur: %v %q %v", dp.Value, dp.InvalidText(), *bad)
 	}
 	s.Click(dateTextX, 20)
 	s.Type("2000-01-01")
 	s.Key(scEscape)
-	if !dp.Value.Equal(day(2024, 2, 15)) || dp.editing || len(*got) != 0 {
+	if !dp.Value.Equal(day(2024, 2, 15)) || dp.editing || len(*got) != 0 || dp.Invalid() || !s.Has("2024-02-15") {
 		t.Fatalf("esc: %v", dp.Value)
 	}
 	// Losing focus with valid text commits.
 	s.Click(dateTextX, 20)
 	s.Type("2001-02-03")
 	s.Click(250, 300)
-	if !dp.Value.Equal(day(2001, 2, 3)) || len(*got) != 1 {
+	if !dp.Value.Equal(day(2001, 2, 3)) || len(*got) != 1 || dp.Invalid() {
 		t.Fatalf("blur commit: %v", dp.Value)
 	}
 	// Clearing the text clears the value.
@@ -241,4 +244,25 @@ func TestDatePickerMinMax(t *testing.T) {
 		t.Fatalf("picked a year before min: %s", s.Dump())
 	}
 	_ = time.Time{}
+}
+
+func TestDatePickerInvalidClearsOnValid(t *testing.T) {
+	s, dp, got := newDateSim(day(2024, 2, 15))
+	s.Click(dateTextX, 20)
+	s.Type("2024-02-31")
+	s.Key(scReturn)
+	if !dp.Invalid() {
+		t.Fatal("not invalid")
+	}
+	s.Click(dateTextX, 20) // editing starts from the invalid text, selected
+	s.Type("2024-02-28")
+	s.Key(scReturn)
+	if dp.Invalid() || !dp.Value.Equal(day(2024, 2, 28)) || len(*got) != 1 {
+		t.Fatalf("%v %q %v", dp.Value, dp.InvalidText(), *got)
+	}
+	dp.bad = "x"
+	dp.Set(day(2024, 3, 1))
+	if dp.Invalid() {
+		t.Fatal("Set keeps the invalid text")
+	}
 }

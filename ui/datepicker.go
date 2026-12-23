@@ -50,6 +50,10 @@ type DatePicker struct {
 	MaxDate  time.Time // the latest day allowed; the zero Time for none
 	Disabled bool
 	OnChange func(t time.Time) // the user (or Set) changed Value; the zero Time when cleared
+	// OnInvalid is called when typed text that is no date (or one outside
+	// MinDate and MaxDate) is committed. The text stays, drawn as invalid, and
+	// Value keeps its old day; Invalid and InvalidText report it.
+	OnInvalid func(text string)
 
 	app     *App
 	rect    Rect
@@ -62,7 +66,15 @@ type DatePicker struct {
 	editing bool   // the text is being typed
 	buf     string // what has been typed
 	fresh   bool   // buf is untouched: the next character replaces it
+	bad     string // committed text that is no date; kept and shown as invalid
 }
+
+// Invalid reports whether the box holds committed text that is no date, which
+// Value does not reflect.
+func (dp *DatePicker) Invalid() bool { return dp.bad != "" }
+
+// InvalidText is that text, or "".
+func (dp *DatePicker) InvalidText() string { return dp.bad }
 
 // dateOnly is t's day at local midnight; the zero Time stays zero.
 func dateOnly(t time.Time) time.Time {
@@ -159,6 +171,7 @@ func (dp *DatePicker) parse(s string) (t time.Time, ok bool) {
 // A day outside MinDate and MaxDate is ignored.
 func (dp *DatePicker) Set(t time.Time) {
 	dp.editing = false
+	dp.bad = ""
 	t = dateOnly(t)
 	if !t.IsZero() && !dp.allowed(t) {
 		return
@@ -179,7 +192,9 @@ func (dp *DatePicker) Set(t time.Time) {
 func (dp *DatePicker) begin() {
 	dp.editing, dp.fresh = true, true
 	dp.buf = ""
-	if !dp.Value.IsZero() {
+	if dp.bad != "" {
+		dp.buf = dp.bad
+	} else if !dp.Value.IsZero() {
 		dp.buf = dp.Value.Format(dp.layout())
 	}
 	dp.app.dirty = true
@@ -198,6 +213,11 @@ func (dp *DatePicker) commit() {
 	}
 	if t, ok := dp.parse(dp.buf); ok {
 		dp.Set(t)
+	} else if txt := strings.TrimSpace(dp.buf); txt != "" {
+		dp.bad = txt
+		if dp.OnInvalid != nil {
+			dp.OnInvalid(txt)
+		}
 	}
 }
 
@@ -255,6 +275,7 @@ func (dp *DatePicker) editKey(sc int32) bool {
 		dp.app.popup = nil
 	case scEscape:
 		dp.editing = false
+		dp.bad = ""
 		dp.app.dirty = true
 		if dp.isOpen() && dp.app.popup.cal.mode == calDays {
 			dp.app.popup = nil
@@ -326,6 +347,9 @@ func (dp *DatePicker) Draw(c *Canvas, x, y, w int32) int32 {
 	room := w - padL - dp.arrowW()
 	lh := c.LineHeight(13, false)
 	ty := y + (h-lh)/2
+	if dp.bad != "" && !dp.editing {
+		tcol = th.ButtonDanger
+	}
 	if dp.editing {
 		bad := false
 		if toks, masked := maskTokens(dp.layout()); masked {

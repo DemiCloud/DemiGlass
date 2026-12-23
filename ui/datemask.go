@@ -208,6 +208,8 @@ func (dp *DatePicker) runs() []dateRun {
 	typed := ""
 	if dp.editing {
 		typed = dp.buf
+	} else if dp.bad != "" {
+		typed = dp.bad
 	} else if !dp.Value.IsZero() {
 		typed = dp.Value.Format(dp.layout())
 	}
@@ -216,7 +218,7 @@ func (dp *DatePicker) runs() []dateRun {
 		rs = append(rs, dateRun{typed, false})
 	}
 	toks, masked := maskTokens(dp.layout())
-	if masked && (dp.editing && !(dp.fresh && dp.buf != "") || !dp.editing && dp.Value.IsZero()) {
+	if masked && (dp.editing && !(dp.fresh && dp.buf != "") || !dp.editing && dp.Value.IsZero() && dp.bad == "") {
 		if g := maskGhost(toks, typed); g != "" {
 			rs = append(rs, dateRun{g, true})
 		}
