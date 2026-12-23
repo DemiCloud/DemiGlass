@@ -12,7 +12,7 @@ import (
 // the app decodes its [gui] table into this struct with its own parser.
 // Zero values keep the app's defaults.
 type Settings struct {
-	Theme    string            `toml:"theme"`     // "dark", "light" or "system"
+	Theme    string            `toml:"theme"`     // "dark", "light", "high-contrast" or "system"
 	Colors   map[string]string `toml:"colors"`    // [gui.colors]: theme colour key to "#rrggbb" or "#rrggbbaa"
 	Scale    float64           `toml:"scale"`     // extra UI scale on top of the display's; 0 is 1
 	Font     string            `toml:"font"`      // path of a TTF/OTF file for regular text; empty is the built-in
@@ -102,6 +102,8 @@ func (s Settings) Resolve(base Theme) (Theme, []error) {
 		t = DarkTheme()
 	case "light":
 		t = LightTheme()
+	case "high-contrast":
+		t = HighContrastTheme()
 	case "system": // as the OS is set to now; App.FollowSystem keeps following it
 		if d, ok := systemDark(); ok && !d {
 			t = LightTheme()
@@ -109,7 +111,7 @@ func (s Settings) Resolve(base Theme) (Theme, []error) {
 			t = DarkTheme()
 		}
 	default:
-		warn = append(warn, fmt.Errorf("gui.theme %q: want dark, light or system", s.Theme))
+		warn = append(warn, fmt.Errorf("gui.theme %q: want dark, light, high-contrast or system", s.Theme))
 	}
 	fields := themeColors(&t)
 	keys := make([]string, 0, len(s.Colors))
@@ -137,7 +139,7 @@ func (s Settings) Resolve(base Theme) (Theme, []error) {
 // choice to the OS (empty or "system", or a bad name).
 func settingsTheme(s Settings) (*Theme, []error) {
 	switch strings.ToLower(s.Theme) {
-	case "dark", "light":
+	case "dark", "light", "high-contrast":
 		t, w := s.Resolve(DefaultTheme())
 		return &t, w
 	case "", "system":

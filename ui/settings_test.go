@@ -96,3 +96,10 @@ func TestSettingsFont(t *testing.T) {
 		t.Fatal("a missing file should leave the built-in")
 	}
 }
+
+func TestSettingsHighContrast(t *testing.T) {
+	got, warn := Settings{Theme: "High-Contrast"}.Resolve(DarkTheme())
+	if len(warn) != 0 || got != HighContrastTheme() {
+		t.Fatalf("theme %v, warnings %v", got == HighContrastTheme(), warn)
+	}
+}
