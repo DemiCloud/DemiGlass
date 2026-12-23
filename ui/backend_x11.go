@@ -10,8 +10,8 @@ package ui
 // size reports the client size for both, and Xft.dpi over 96 as the scale.
 // One window is one connection to the server, so windows need no registry.
 //
-// Limits: no input method (no XIM or IME: dead keys and compose sequences
-// make no text; keysyms map to Unicode directly), no
+// Limits: no input method (no XIM or IME, so no CJK entry; dead keys and the
+// Compose key are handled by a small built-in Latin composer), no
 // horizontal wheel, no MIT-SHM (frames go over the socket), and the clipboard
 // is lost when the window closes (there is no clipboard manager handoff).
 
@@ -98,7 +98,8 @@ type x11Backend struct {
 
 	clipText string
 	clipOwn  bool
-	primText string // the PRIMARY selection (select to copy, middle-click to paste)
+	comp     composer // a dead-key or Compose sequence in progress
+	primText string   // the PRIMARY selection (select to copy, middle-click to paste)
 	primOwn  bool
 
 	dndSource  xproto.Window
@@ -994,7 +995,18 @@ func (b *x11Backend) keyPress(ev xproto.KeyPressEvent, repeat bool) {
 	if i+b.perKey > len(b.keymap) {
 		return
 	}
-	if r := keyRune(b.keymap[i:i+b.perKey], ev.State); r >= 0x20 && r != 0x7f {
+	row := b.keymap[i : i+b.perKey]
+	r := keyRune(row, ev.State)
+	if r < 0x20 || r == 0x7f {
+		r = 0
+	}
+	if txt, took := b.comp.feed(keySym(row, ev.State), r); took {
+		if txt != "" {
+			b.out = append(b.out, Event{Kind: EventText, Text: txt})
+		}
+		return
+	}
+	if r != 0 {
 		b.out = append(b.out, Event{Kind: EventText, Text: string(r)})
 	}
 }
