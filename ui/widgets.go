@@ -1245,7 +1245,11 @@ func (a *App) stextW(id, sep, s string, x, y, hitW int32, size float64, bold boo
 
 // smono is stext in the monospaced face, 12 logical pixels.
 func (a *App) smono(id, sep, s string, x, y int32, c RGBA) int32 {
-	idx := a.selAdd(id, s, sep)
+	return a.smonoAt(id, a.selAdd(id, s, sep), s, x, y, c)
+}
+
+// smonoAt draws s as line idx of region id, selectable, in the monospaced face.
+func (a *App) smonoAt(id string, idx int, s string, x, y int32, c RGBA) int32 {
 	k := faceKey{px: a.fpx(12), mono: true}
 	w := int32(font.MeasureString(a.rd.faceOf(k), s).Ceil())
 	a.selTextLine(id, idx, x, y, w+a.px(6), a.lineHeight(12, false)+a.px(4), s, x, k)

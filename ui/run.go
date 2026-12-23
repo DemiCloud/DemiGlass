@@ -863,6 +863,7 @@ func (a *App) render() {
 	a.a11yBegin()
 	a.beginSelect()
 	a.layer = layerPage
+	a.onTop = a.onTop[:0]
 	a.rd.pnt.clear(color.NRGBA(a.theme.Background))
 
 	a.csd.h = a.csdHeight()
@@ -914,6 +915,10 @@ func (a *App) render() {
 		}
 		a.fill(0, 0, a.win.w, a.win.h, dim)
 		m.view.Draw(&Canvas{a}, Rect{0, 0, a.win.w, a.win.h})
+	}
+	a.layer = layerWindow
+	for _, f := range a.onTop {
+		f(&Canvas{a})
 	}
 	a.layer = layerPage
 

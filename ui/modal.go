@@ -12,6 +12,7 @@ type overlayState struct {
 	popup  *popup
 	modals []modalEntry
 	menuAt func()
+	onTop  []func(*Canvas) // Canvas.OnTop work, drawn after the modals
 }
 
 // PushModal shows v over the window, full size, on a dimmed backdrop. Only
@@ -23,6 +24,9 @@ func (a *App) PushModal(v View) {
 	a.popup = nil
 	a.dirty = true
 }
+
+// ModalOpen reports whether a modal (a Dialog among them) is open.
+func (a *App) ModalOpen() bool { return len(a.modals) > 0 }
 
 // PopModal closes the top modal and gives the focus back.
 func (a *App) PopModal() {
@@ -57,6 +61,8 @@ type Dialog struct {
 	Body        View // may be nil
 	BodySize    Size // logical pixels; 360 x 120 if zero
 	Left, Right []DialogButton
+	Center      bool   // the title is centred, not at the left
+	OnClose     func() // runs once the dialog has closed, however it closed
 
 	a *App
 }
@@ -74,12 +80,20 @@ func (d *Dialog) Close() {
 	}
 }
 
-func (d *Dialog) press(b DialogButton) {
-	if b.Do != nil {
-		b.Do()
+// Closed implements the modal's close hook: it runs OnClose.
+func (d *Dialog) Closed() {
+	if d.OnClose != nil {
+		d.OnClose()
 	}
+}
+
+// press closes the dialog first (unless Keep), so a Do may open another one.
+func (d *Dialog) press(b DialogButton) {
 	if !b.Keep {
 		d.Close()
+	}
+	if b.Do != nil {
+		b.Do()
 	}
 }
 
@@ -135,7 +149,12 @@ func (d *Dialog) Draw(c *Canvas, r Rect) {
 	if a.rd.cell {
 		ty = p.Y + cellH
 	}
-	a.text(a.ellipsize(d.Title, p.W-2*pad, 14, true), p.X+pad, ty, 14, true, a.theme.Text)
+	tt := a.ellipsize(d.Title, p.W-2*pad, 14, true)
+	tx := p.X + pad
+	if d.Center {
+		tx = p.X + (p.W-a.textWidth(tt, 14, true))/2
+	}
+	a.text(tt, tx, ty, 14, true, a.theme.Text)
 	if d.Body != nil {
 		br := Rect{p.X + pad, p.Y + title, p.W - 2*pad, p.H - title - bh - 2*padY}
 		c.PushClip(br)

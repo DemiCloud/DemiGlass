@@ -1,7 +1,5 @@
 package ui
 
-import ()
-
 // SelectableText draws s like Text and makes it selectable: the user can
 // drag over it, double-click a word, triple-click the line, and copy with
 // Ctrl+C or a right-click menu.
@@ -33,4 +31,34 @@ func (c *Canvas) SelectableText(region string, line int, s string, x, y int32, s
 	w := a.textWidth(s, size, bold) + a.px(6)
 	a.selTextLine(region, line, x, y, w, a.lineHeight(size, bold)+a.px(4), s, x, k)
 	return a.text(s, x, y, size, bold, col)
+}
+
+// SelectableMono is SelectableText in the monospaced face (as MonoText).
+func (c *Canvas) SelectableMono(region string, line int, s string, x, y int32, col RGBA) int32 {
+	a := c.a
+	if line < 0 {
+		return a.monoText(s, x, y, col)
+	}
+	for len(a.selText[region]) <= line {
+		a.selAdd(region, "", sepLine)
+	}
+	a.selText[region][line] = s
+	if s == "" {
+		return 0
+	}
+	return a.smonoAt(region, line, s, x, y, col)
+}
+
+// SelectableLine adds line of region without drawing it: a line of a long
+// list that is not on screen, so a drag or copy over the visible lines still
+// takes the whole text. It takes no mouse input.
+func (c *Canvas) SelectableLine(region string, line int, s string) {
+	if line < 0 {
+		return
+	}
+	a := c.a
+	for len(a.selText[region]) <= line {
+		a.selAdd(region, "", sepLine)
+	}
+	a.selText[region][line] = s
 }
