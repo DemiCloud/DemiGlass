@@ -64,6 +64,10 @@ The images come from `SHOTS_DIR=docs go test ./examples/gallery`.
 
 `audio.Open(rate, channels, audio.S16)` opens the default output device (pure Go, no cgo) and returns a `*Device`; an error means no device. `Queue(pcm)` appends interleaved 16-bit little-endian samples, `Queued()` reports bytes not yet played, `Pause`, `Clear`, `SetMaxQueued` and `Close` do what they say. Sizes are in bytes at the rate passed to `Open`. A nil `*Device` is a safe no-op. The first `Open` fixes the process-wide device rate; a later different rate is resampled.
 
+## Gamepad
+
+`gamepad.Open()` returns a `*Manager` (pure Go, no cgo) that presents every pad with the same SDL-style layout: 14 buttons and 6 axes (sticks `int16`, triggers 0..32767). `Events()` delivers connect, disconnect, button and axis changes; `Pads()` lists connected pads; `Button(id, b)` and `Axis(id, a)` poll the current state; `SetDeadzone` sets the stick deadzone. Pads are mapped through an embedded SDL_GameControllerDB-format database (`ParseMapping` parses one line). Linux reads evdev and polls for hotplug; Windows uses XInput; elsewhere no pad is reported. No rumble.
+
 ## Tools
 
 `go run ./cmd/mkico -o app.ico icon.png` builds a Windows `.ico` from PNGs, or from one PNG scaled to the standard sizes.
