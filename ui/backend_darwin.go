@@ -74,6 +74,7 @@ type cocoa struct {
 	lastSize             [2]int32
 	wakeEv               func()
 	tr                   cocoaTray
+	ax                   cocoaAX
 }
 
 func osBackend() backend {
@@ -168,6 +169,7 @@ func (d *cocoa) open(o windowOpts) error {
 	d.send(d.view, "setWantsLayer:", true)
 	d.cs = d.cgSpace()
 	d.wakeEv = d.makeWake()
+	d.axStart()
 	return nil
 }
 
@@ -244,6 +246,7 @@ func (d *cocoa) wait(timeout time.Duration, handle func(Event)) {
 		d.translate(ev, handle)
 		until = date(0) // now drain what is already queued
 	}
+	d.axPoll()
 	if d.win != 0 && !d.closed && !objc.Send[bool](d.win, d.sel("isVisible")) &&
 		!objc.Send[bool](d.win, d.sel("isMiniaturized")) && d.shown {
 		d.closed = true
