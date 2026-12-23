@@ -154,6 +154,35 @@ func (s *Sim) Hover(text string) error {
 	return err
 }
 
+// DragOver hovers a drag from another application carrying data at x, y, as
+// a file manager or browser would, so a zone's accept styling can be seen.
+func (s *Sim) DragOver(x, y int32, data DragData) {
+	s.send(Event{Kind: eventDragOver, X: x, Y: y, drop: data.kinds(), Files: data.Files})
+}
+
+// DragLeave ends a hovering drag without dropping.
+func (s *Sim) DragLeave() { s.send(Event{Kind: eventDragLeave}) }
+
+// Drop drops data from another application at x, y, hovering there first,
+// by the path a real backend drop takes: files or text.
+func (s *Sim) Drop(x, y int32, data DragData) {
+	s.DragOver(x, y, data)
+	if len(data.Files) > 0 {
+		s.send(Event{Kind: EventDropFile, X: x, Y: y, Files: data.Files})
+	} else {
+		s.send(Event{Kind: EventDropText, X: x, Y: y, Text: data.Text})
+	}
+}
+
+// DropOnText drops data on the centre of the topmost text matching text.
+func (s *Sim) DropOnText(text string, data DragData) error {
+	x, y, err := s.centre(text)
+	if err == nil {
+		s.Drop(x, y, data)
+	}
+	return err
+}
+
 // Dump lists the text on screen with where it is: "text"@x,y, ...
 func (s *Sim) Dump() string {
 	var b strings.Builder
