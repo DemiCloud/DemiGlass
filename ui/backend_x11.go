@@ -66,6 +66,7 @@ type x11Backend struct {
 	msb        bool
 
 	opts     windowOpts
+	atStop   func() // leaves the accessibility bus
 	cw, ch   int32
 	dpiScale float64
 	shown    bool // show was called
@@ -130,6 +131,7 @@ func (b *x11Backend) open(o windowOpts) (err error) {
 		}
 	}()
 	b.opts, b.startMax = o, o.maximized
+	b.atStop = startAtspi(o.a11y, o.title)
 	c, err := xgb.NewConn()
 	if err != nil {
 		return err
@@ -395,6 +397,9 @@ func (b *x11Backend) setIcon(src image.Image) {
 }
 
 func (b *x11Backend) close() {
+	if b.atStop != nil {
+		b.atStop()
+	}
 	sniSet(&b.tray, nil, nil)
 	b.live.Store(false)
 	if b.c != nil {

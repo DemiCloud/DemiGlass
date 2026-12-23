@@ -35,7 +35,7 @@ name already says it).
    supporting `IRawElementProviderSimple`, `IRawElementProviderFragment`,
    `IRawElementProviderFragmentRoot`, and the Invoke, Toggle and Value
    patterns. Focus changes raise `UiaRaiseAutomationEvent`.
-2. Linux: AT-SPI over D-Bus (pure Go).
+2. Linux: AT-SPI over D-Bus (pure Go), `ui/atspi_linux.go`: application, window and one object per node, paths by frame position, window-relative extents; focus and `Announce` events; Action (click) and read-only Text. Joins only when the session reports a screen reader stack enabled (`org.a11y.Status`). Tested against the session bus, not yet against Orca.
 3. macOS: NSAccessibility through the purego bridge.
 
 ## Actions

@@ -153,9 +153,10 @@ type waylandBackend struct {
 	tray *sni // the notification-area icon, or nil
 	conn *wlConn
 	// dial connects to the compositor; nil is wlDial. Tests set it.
-	dial func() (*wlConn, error)
-	opts windowOpts
-	csd  bool // the app draws the title bar: the compositor offers no decorations
+	dial   func() (*wlConn, error)
+	opts   windowOpts
+	atStop func() // leaves the accessibility bus
+	csd    bool   // the app draws the title bar: the compositor offers no decorations
 
 	mu   sync.Mutex // guards efd and live against wake from another goroutine
 	efd  int        // eventfd: wake writes it
@@ -252,6 +253,7 @@ func (b *waylandBackend) open(o windowOpts) (err error) {
 		}
 	}()
 	b.opts = o
+	b.atStop = startAtspi(o.a11y, o.title)
 	b.lw, b.lh, b.scale, b.setScale = o.size.W, o.size.H, 1, 1
 	b.rate, b.delay = 25, 600*time.Millisecond // until wl_keyboard.repeat_info
 	b.offers = map[uint32]*wlOffer{}
@@ -383,6 +385,9 @@ func (b *waylandBackend) roundtrip() error {
 }
 
 func (b *waylandBackend) close() {
+	if b.atStop != nil {
+		b.atStop()
+	}
 	sniSet(&b.tray, nil, nil)
 	b.mu.Lock()
 	b.live = false

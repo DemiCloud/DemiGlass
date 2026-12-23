@@ -1,0 +1,89 @@
+//go:build linux
+
+package ui
+
+import (
+	"testing"
+
+	"github.com/godbus/dbus/v5"
+)
+
+func TestAtspiTree(t *testing.T) {
+	srv, err := dbus.ConnectSessionBus()
+	if err != nil {
+		t.Skip("no session bus:", err)
+	}
+	defer srv.Close()
+	cli, err := dbus.ConnectSessionBus()
+	if err != nil {
+		t.Skip("no session bus:", err)
+	}
+	defer cli.Close()
+
+	clicked := make(chan func(), 1)
+	nodes := []Node{
+		{Role: RoleButton, Name: "OK", R: Rect{10, 10, 50, 20}, Focused: true, Invoke: func() {}},
+		{Role: RoleEdit, Name: "Name", Value: "héllo", R: Rect{10, 40, 80, 20}},
+		{Role: RoleCheckBox, Name: "Agree", Checked: true, Disabled: true, R: Rect{10, 70, 20, 20}},
+	}
+	br := &a11yBridge{
+		nodes: func() ([]Node, int) { return nodes, 0 },
+		post:  func(fn func()) { clicked <- fn },
+	}
+	s, err := newAtspi(srv, br, "Test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := s.name()
+	obj := func(p dbus.ObjectPath) dbus.BusObject { return cli.Object(name, p) }
+
+	var kids []atRef
+	if err := obj(atRootPath).Call(atAccessible+".GetChildren", 0).Store(&kids); err != nil || len(kids) != 1 || kids[0].Path != atWinPath {
+		t.Fatalf("root children %v %v", kids, err)
+	}
+	if err := obj(atWinPath).Call(atAccessible+".GetChildren", 0).Store(&kids); err != nil || len(kids) != 3 {
+		t.Fatalf("window children %v %v", kids, err)
+	}
+	var role uint32
+	obj(kids[0].Path).Call(atAccessible+".GetRole", 0).Store(&role)
+	if role != atRolePushButton {
+		t.Fatalf("role %d", role)
+	}
+	var nm dbus.Variant
+	if err := obj(kids[1].Path).Call(dbusProps+".Get", 0, atAccessible, "Name").Store(&nm); err != nil || nm.Value() != "Name" {
+		t.Fatalf("name %v %v", nm, err)
+	}
+	var st []uint32
+	obj(kids[0].Path).Call(atAccessible+".GetState", 0).Store(&st)
+	if st[0]&(1<<atStateFocused) == 0 || st[0]&(1<<atStateEnabled) == 0 {
+		t.Fatalf("button state %x", st)
+	}
+	obj(kids[2].Path).Call(atAccessible+".GetState", 0).Store(&st)
+	if st[0]&(1<<atStateChecked) == 0 || st[0]&(1<<atStateEnabled) != 0 {
+		t.Fatalf("checkbox state %x", st)
+	}
+	var txt string
+	if err := obj(kids[1].Path).Call(atText+".GetText", 0, int32(0), int32(-1)).Store(&txt); err != nil || txt != "héllo" {
+		t.Fatalf("text %q %v", txt, err)
+	}
+	var x, y, w, h int32
+	obj(kids[0].Path).Call(atComponent+".GetExtents", 0, uint32(0)).Store(&x, &y, &w, &h)
+	if x != 10 || w != 50 || h != 20 {
+		t.Fatalf("extents %d %d %d %d", x, y, w, h)
+	}
+	var at atRef
+	obj(atWinPath).Call(atComponent+".GetAccessibleAtPoint", 0, int32(15), int32(45), uint32(0)).Store(&at)
+	if at.Path != kids[1].Path {
+		t.Fatalf("at point %v", at)
+	}
+	var ok bool
+	if err := obj(kids[0].Path).Call(atAction+".DoAction", 0, int32(0)).Store(&ok); err != nil || !ok {
+		t.Fatalf("do action %v %v", ok, err)
+	}
+	if fn := <-clicked; fn == nil {
+		t.Fatal("no invoke posted")
+	}
+	if call := obj(dbus.ObjectPath(atPrefix+"/n99")).Call(atAccessible+".GetRole", 0); call.Err == nil {
+		t.Fatal("stale path answered")
+	}
+}
