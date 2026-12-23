@@ -247,7 +247,8 @@ func (mc *MultiCombo) Draw(c *Canvas, x, y, w int32) int32 {
 	return h
 }
 
-// drawQuery draws the typed text, or the placeholder when there are no chips,
+// drawQuery draws the typed text, or the placeholder (beside chips only when it
+// fits whole),
 // with a caret while the box has the keyboard.
 func (mc *MultiCombo) drawQuery(c *Canvas, tcol RGBA, lh, hr int32) {
 	a := mc.app
@@ -256,7 +257,7 @@ func (mc *MultiCombo) drawQuery(c *Canvas, tcol RGBA, lh, hr int32) {
 	ty := q.Y + (q.H-lh)/2
 	txt := mc.fld.Text
 	if txt == "" {
-		if len(mc.chips) == 0 {
+		if len(mc.chips) == 0 || c.TextWidth(mc.Placeholder, 13, false) <= q.W { // beside chips only when it fits whole
 			c.Text(c.Ellipsize(mc.Placeholder, q.W, 13, false), q.X, ty, 13, false, a.placeholder())
 		}
 		if mc.focused && !mc.Disabled {
@@ -316,6 +317,7 @@ func (mc *MultiCombo) refilter() {
 	if mc.isOpen() {
 		p := mc.pop
 		p.items, p.keep, p.off, p.head, p.first, p.tgt = names, keep, off, head, 0, 0
+		p.mark = q
 		p.kb = min(p.kb, len(names))
 		if p.kb > 0 && idx[p.kb-1] < 0 {
 			p.kb = 0
@@ -330,6 +332,7 @@ func (mc *MultiCombo) refilter() {
 	a.dropdown(mc.rect.Y)
 	p := a.popup
 	p.keep, p.off, p.head, p.pass, p.onKey, p.dismiss = keep, off, head, mc.rect, mc.listKey, mc.dismiss
+	p.mark = q
 	mc.pop = p
 }
 

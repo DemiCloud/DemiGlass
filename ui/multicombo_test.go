@@ -39,9 +39,6 @@ func TestMultiComboPickKeepsListOpen(t *testing.T) {
 	if !reflect.DeepEqual(mc.Chosen(), []int{1, 3}) || len(*got) != 2 {
 		t.Fatalf("chosen %v, callbacks %v", mc.Chosen(), *got)
 	}
-	if s.Has("Pick some") {
-		t.Fatal("placeholder shown with chips")
-	}
 	// the list offers only what is left
 	p := s.App().popup
 	if !reflect.DeepEqual(p.items, []string{"Alpha", "Gamma"}) {
@@ -206,5 +203,23 @@ func TestMultiComboListOpensAboveAndFitsWindow(t *testing.T) {
 	r := mc.app.popup.drawR
 	if r.Y < 0 || r.Y+r.H > 300 || r.Y+r.H > mc.rect.Y {
 		t.Fatalf("list %v should sit above the box at y=%d and inside the 300px window", r, mc.rect.Y)
+	}
+}
+
+func TestMultiComboPlaceholderBesideChips(t *testing.T) {
+	s, mc, _ := newMultiSim(320)
+	mc.Add(0)
+	s.Frame()
+	if !s.Has("Pick some") {
+		t.Fatal("placeholder hidden beside a chip with room")
+	}
+}
+
+func TestMultiComboMarksTypedText(t *testing.T) {
+	s, mc, _ := newMultiSim(320)
+	s.Click(60, 20)
+	s.Type("lph")
+	if mc.pop == nil || mc.pop.mark != "lph" {
+		t.Fatalf("mark not set: %+v", mc.pop)
 	}
 }

@@ -704,6 +704,7 @@ type popup struct {
 	radio   map[int]bool        // checked items that show a dot instead
 	dot     map[int]RGBA        // items with a coloured status dot
 	keep    map[int]bool        // items that leave the menu open when chosen
+	mark    string              // lower-case text to pick out in each row, or empty
 	owner   *MenuBar            // the menu bar it belongs to, if any
 	tab     Rect                // a menu bar menu's label, drawn joined to the popup
 	drop    bool                // a drop-down under a control: capped in height, scrolls, may open above
@@ -879,11 +880,31 @@ func (a *App) itemText(p *popup, label string, x, y int32, c RGBA) {
 		return s
 	}
 	if !p.mn {
-		a.text(fit(label), x, y, 13, false, c)
+		a.markedText(fit(label), p.mark, x, y, c)
 		return
 	}
 	text, at := fitMnemonic(label, fit)
 	a.mnText(text, at, true, x, y, c)
+}
+
+// markedText draws s, with the first case-insensitive match of mark in the
+// accent colour.
+func (a *App) markedText(s, mark string, x, y int32, c RGBA) {
+	lo := strings.ToLower(s)
+	i := -1
+	if mark != "" && len(lo) == len(s) { // folding that changes byte lengths would misplace the match
+		i = strings.Index(lo, mark)
+	}
+	if i < 0 {
+		a.text(s, x, y, 13, false, c)
+		return
+	}
+	j := i + len(mark)
+	a.text(s[:i], x, y, 13, false, c)
+	x += a.textWidth(s[:i], 13, false)
+	a.text(s[i:j], x, y, 13, false, a.theme.Accent)
+	x += a.textWidth(s[i:j], 13, false)
+	a.text(s[j:], x, y, 13, false, c)
 }
 
 // mnText draws text, underlining the byte at at (if >= 0) when under.

@@ -37,6 +37,7 @@ type gallery struct {
 	page   int // 0 form, 1 table, 2 tabs
 	tabs   ui.Tabs
 	combo  ui.Combo
+	multi  ui.MultiCombo
 	hint   ui.Label
 	radio  ui.Radio
 	slider ui.Slider
@@ -291,6 +292,10 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	if s.combo.Items == nil {
 		s.combo = ui.Combo{Items: []string{"Small", "Medium", "Large"}, Selected: -1, Placeholder: "Pick or type a size", Editable: true}
 	}
+	if s.multi.Items == nil {
+		s.multi = ui.MultiCombo{Items: []string{"Ada", "Grace", "Linus", "Margaret", "Ken", "Dennis"}, Placeholder: "Pick people"}
+	}
+	st.Put(func(x, y, w int32) int32 { return s.multi.Draw(c, x, y, w) })
 	s.hint = ui.Label{Text: "The arrow opens a list; click the text to type your own.", Muted: true, Wrap: true}
 	st.Put(func(x, y, w int32) int32 { s.combo.Draw(c, x, y, w); return c.RowHeight() })
 	st.Put(func(x, y, w int32) int32 { return s.hint.Draw(c, x, y, w) })
@@ -434,7 +439,7 @@ func (s *gallery) Event(e ui.Event) bool {
 	if s.page == 2 && s.tabs.Selected == 1 && s.tbl.Event(e) {
 		return true
 	}
-	if s.page == 0 && (s.form.Event(e) || s.combo.Event(e)) {
+	if s.page == 0 && (s.form.Event(e) || s.combo.Event(e) || s.multi.Event(e)) {
 		return true
 	}
 	if s.page == 1 && s.tbl.Event(e) {
