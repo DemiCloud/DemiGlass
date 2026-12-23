@@ -152,9 +152,6 @@ func (d *cocoa) open(o windowOpts) error {
 	d.send(d.app, "setActivationPolicy:", 0)
 	d.send(d.app, "finishLaunching")
 	style := uint(nsStyleTitled | nsStyleClosable | nsStyleMiniaturiz | nsStyleResizable)
-	if o.borderless {
-		style |= 1 << 15 // full-size content view: the toolkit's own title bar sits under the native one
-	}
 	rect := cgRect{X: 200, Y: 200, W: float64(o.size.W), H: float64(o.size.H)}
 	if o.pos != nil && reachable(*o.pos, o.size.W, screenRects()) { // top-down screen pixels to AppKit's bottom-up points
 		rect.X, rect.Y = float64(o.pos.X), primaryHeight()-float64(o.pos.Y)-rect.H
@@ -169,15 +166,6 @@ func (d *cocoa) open(o windowOpts) error {
 	d.send(d.win, "setTitle:", d.str(o.title))
 	if o.minSize.W > 0 {
 		d.send(d.win, "setContentMinSize:", cgSize{float64(o.minSize.W), float64(o.minSize.H)})
-	}
-	if o.borderless {
-		d.send(d.win, "setTitlebarAppearsTransparent:", true)
-		d.send(d.win, "setTitleVisibility:", int(1)) // NSWindowTitleHidden
-		for i := 0; i < 3; i++ {                     // close, miniaturize, zoom: the app draws its own
-			if b := d.send(d.win, "standardWindowButton:", int(i)); b != 0 {
-				d.send(b, "setHidden:", true)
-			}
-		}
 	}
 	d.view = d.send(d.win, "contentView")
 	d.send(d.view, "setWantsLayer:", true)
@@ -215,7 +203,9 @@ func (d *cocoa) size() (winW, winH, pixW, pixH int32, dpi float64) {
 	}
 	w, h := d.contentSize()
 	s := d.scale()
-	return int32(w), int32(h), int32(w*s + 0.5), int32(h*s + 0.5), s
+	// dpi stays 1: the window manager already multiplies by pixels over window
+	// units, which is the backing scale; reporting it here too counted it twice.
+	return int32(w), int32(h), int32(w*s + 0.5), int32(h*s + 0.5), 1
 }
 
 // makeWake returns a function that posts an application-defined event,
@@ -278,8 +268,7 @@ func (d *cocoa) translate(ev objc.ID, handle func(Event)) {
 		}
 		p := objc.Send[cgPoint](ev, d.sel("locationInWindow"))
 		_, h := d.contentSize()
-		s := d.scale()
-		return int32(p.X * s), int32((h - p.Y) * s), p.Y <= h
+		return int32(p.X), int32(h - p.Y), p.Y <= h // window units (points); the app scales by pixels over units
 	}
 	forward := true
 	switch t {
@@ -287,14 +276,6 @@ func (d *cocoa) translate(ev objc.ID, handle func(Event)) {
 		if x, y, ok := pos(); ok {
 			forward = false
 			clicks := objc.Send[int](ev, d.sel("clickCount"))
-			if t == nsLeftMouseDown && d.opts.borderless && d.opts.hitTest != nil && d.opts.hitTest(x, y) == HitDrag {
-				if clicks == 2 {
-					d.send(d.win, "zoom:", objc.ID(0))
-				} else {
-					d.send(d.win, "performWindowDragWithEvent:", ev)
-				}
-				return
-			}
 			if t == nsLeftMouseDown && d.opts.hitTest != nil {
 				if v := d.opts.hitTest(x, y); v >= HitResizeTopLeft && v <= HitResizeLeft {
 					d.resizing = v

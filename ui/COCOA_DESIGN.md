@@ -28,7 +28,7 @@ which matches the driver contract. `wait(timeout)` calls
    not reported.
 2. Window and software present: NSWindow + custom NSView; `presentRGBA`
    wraps the buffer in a CGImage and sets it as the layer contents.
-   `size()` reports the backing scale factor as DPI (96 * scale).
+   `size()` reports points and pixels, so the backing scale is their ratio; DPI is 1.
 3. Input: mouse, scroll, a macOS keycode to USB HID table, modifiers,
    text via NSTextInputClient (dead keys, IME), cursor, clipboard
    (NSPasteboard), title, maximize/minimize.
@@ -38,9 +38,7 @@ which matches the driver contract. `wait(timeout)` calls
 ## Known gaps
 
 No NSTextInputClient: dead keys and input methods do not compose (text is the
-event's `characters`). Borderless windows keep a transparent native title bar with the traffic lights
-hidden; `HitDrag` starts a native window drag (double-click zooms) and the edges
-resize natively and the toolkit's own `HitResize*` edges are dragged by hand (`setFrame:display:`). No icon, no dark title bar, no file dialogs or shell
+event's `characters`). Config.Borderless is ignored: the window keeps its native title bar and traffic lights (App.Borderless is false), so the app draws no title row. No icon, no dark title bar, no file dialogs or shell
 open (the `shell_other.go` stubs apply), no native menu bar, no drag and drop.
 Close is detected by polling `isVisible`, resize by polling the size, because
 no delegate class is registered.

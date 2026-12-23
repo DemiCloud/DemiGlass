@@ -202,11 +202,17 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	t := c.Theme()
 	c.Fill(r, t.Background)
-	rows := ui.Down(r, 0, ui.Fixed(c.Rows(barH, 1)), ui.Fixed(c.Rows(28, 1)), ui.Flex(1))
+	titleH := c.Rows(barH, 1)
+	if !s.app.Borderless() { // the OS draws the title bar
+		titleH = 0
+	}
+	rows := ui.Down(r, 0, ui.Fixed(titleH), ui.Fixed(c.Rows(28, 1)), ui.Flex(1))
 	title, menuBar, body := rows[0], rows[1], rows[2]
-	c.Fill(title, t.Bar)
-	c.Text("Gallery", r.X+c.Cols(12, 1), r.Y+c.Rows(8, 0), 13, true, t.Text)
-	s.capX = c.CaptionButtons(title)
+	if titleH > 0 {
+		c.Fill(title, t.Bar)
+		c.Text("Gallery", r.X+c.Cols(12, 1), r.Y+c.Rows(8, 0), 13, true, t.Text)
+		s.capX = c.CaptionButtons(title)
+	}
 
 	s.menu.Menus = []ui.Menu{
 		{Label: "&File", Items: []ui.MenuItem{

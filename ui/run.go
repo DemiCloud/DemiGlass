@@ -37,7 +37,7 @@ type Config struct {
 	// Root is one View owning the whole window: no pages, toolbar or
 	// status bar (Say and Status then show nothing). AddPage is not needed.
 	Root       View
-	Borderless bool                 // no title bar or frame: draw your own and set HitTest
+	Borderless bool                 // no title bar or frame: draw your own and set HitTest; ignored on macOS, which keeps its native frame (see App.Borderless)
 	HitTest    func(x, y int32) int // a borderless window's regions at x, y in pixels, inside the resize edges the toolkit adds: HitDrag, HitResize*; nil is HitNormal
 	Icon       image.Image
 	MinSize    Size            // logical pixels; zero is half of Size
@@ -149,6 +149,9 @@ func New(cfg Config) *App {
 		cfg.Log = envLog()
 	}
 	cfg.applyState()
+	if runtime.GOOS == "darwin" { // the native title bar and traffic lights, not a drawn one
+		cfg.Borderless = false
+	}
 	lang = EnglishStrings()
 	if cfg.Strings != nil {
 		lang = cfg.Strings.withDefaults()
@@ -443,6 +446,10 @@ func (a *App) WindowHandle() uintptr {
 // Scale is device pixels per logical pixel: the display's DPI on Windows,
 // the renderer's high-DPI ratio elsewhere.
 func (a *App) Scale() float64 { return a.win.scale }
+
+// Borderless reports whether the window has no native title bar, so the app
+// draws its own: Config.Borderless, except on macOS, where it is always false.
+func (a *App) Borderless() bool { return a.cfg.Borderless }
 
 // Clipboard is the clipboard's text. Call it after Run has started.
 func (a *App) Clipboard() string { return getClipboard() }
