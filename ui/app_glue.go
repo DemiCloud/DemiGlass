@@ -157,3 +157,16 @@ func (a *App) flash() {
 	a.flashEnd = time.Now().Add(flashFor)
 	time.AfterFunc(flashFor+10*time.Millisecond, a.Invalidate)
 }
+
+// Focused returns the *Field or *TextArea that holds the caret, or nil if
+// neither does. A Combo or button can hold the keyboard focus too: ask about
+// one with Canvas.Focused. Call it on the UI goroutine.
+func (a *App) Focused() Focusable {
+	switch {
+	case a.focus != nil:
+		return a.focus
+	case a.focusArea != nil:
+		return a.focusArea
+	}
+	return nil
+}

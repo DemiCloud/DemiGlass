@@ -64,6 +64,10 @@ func NewTextArea(s string) *TextArea {
 	return t
 }
 
+// Changed reports whether the text was edited since it was last set, whether
+// by the user or by a call that replaced it.
+func (t *TextArea) Changed() bool { return t.changed }
+
 func (t *TextArea) set(s string) {
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 	t.lines = strings.Split(strings.ReplaceAll(s, "\t", "    "), "\n")
