@@ -42,7 +42,8 @@ func notifyArgs(n Notification) (actions []string, hints map[string]dbus.Variant
 	if n.Urgent {
 		urgency, timeout = 2, 0
 	}
-	return actions, map[string]dbus.Variant{"urgency": dbus.MakeVariant(urgency)}, timeout
+	// sound-name asks the daemon for the theme's notification sound.
+	return actions, map[string]dbus.Variant{"urgency": dbus.MakeVariant(urgency), "sound-name": dbus.MakeVariant("message-new-instant")}, timeout
 }
 
 // notifyWait is how long a daemon gets to answer before the notification is

@@ -148,7 +148,7 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	s.scroll.ContentH = 30 * row
 	c.ContextMenu(view, func() []ui.MenuItem {
 		return []ui.MenuItem{{Label: "Top", Do: func() { s.scroll.Top = 0 }}, {Label: "Toast", Do: func() { c.Toast("From the context menu") }}, {Label: "OS notification", Do: func() {
-			c.Notify(ui.Notification{Title: "Gallery", Body: "Your session is about to expire", Urgent: true})
+			c.Notify(ui.Notification{Title: "DemiGlass", Body: "This is an OS Toast!"})
 		}}}
 	})
 	body := s.scroll.Draw(c, view)
@@ -288,7 +288,8 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 		c.Tooltip(ui.Rect{X: x, Y: y, W: bw, H: c.RowHeight()}, "About this demo")
 		x += bw + gap
 		x += c.Button("Copy", x, y, 0, func() { s.app.SetClipboard(s.name.Text) }) + gap
-		c.Button("Delete", x, y, ui.ButtonDanger, func() { c.Say("deleted nothing", false) })
+		x += c.Button("Delete", x, y, ui.ButtonDanger, func() { c.Say("deleted nothing", false) }) + gap
+		c.Button("Notify", x, y, 0, func() { c.Notify(ui.Notification{Title: "DemiGlass", Body: "This is an OS Toast!"}) })
 		return c.RowHeight()
 	})
 	if s.combo.Items == nil {
