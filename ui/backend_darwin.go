@@ -75,6 +75,10 @@ type cocoa struct {
 	wakeEv               func()
 	tr                   cocoaTray
 	ax                   cocoaAX
+	marked               string      // input-method text being composed
+	imeOn                bool        // a text widget has the caret
+	imeCaret             Rect        // its caret, window pixels
+	inHandle             func(Event) // where key text goes, during a key
 }
 
 func osBackend() backend {
@@ -169,6 +173,7 @@ func (d *cocoa) open(o windowOpts) error {
 	d.send(d.view, "setWantsLayer:", true)
 	d.cs = d.cgSpace()
 	d.wakeEv = d.makeWake()
+	d.inputView()
 	d.axStart()
 	return nil
 }
@@ -374,6 +379,10 @@ func (d *cocoa) key(ev objc.ID, down bool, mods Event, flags uint, handle func(E
 	if sc == 0 {
 		return
 	}
+	if d.imeOn && d.marked != "" && down && !mods.Ctrl {
+		d.interpret(ev, handle) // the input method owns the keys while it composes
+		return
+	}
 	e := mods
 	e.Key = int32(sc)
 	if down {
@@ -386,9 +395,12 @@ func (d *cocoa) key(ev objc.ID, down bool, mods Event, flags uint, handle func(E
 	if !down || mods.Ctrl {
 		return
 	}
-	// Text: what the layout made of the key, minus control codes and the
-	// private-use range AppKit uses for arrows and function keys. No dead
-	// keys or input methods yet.
+	// Text: through the input context (dead keys, input methods) while a text
+	// widget has the caret; otherwise what the layout made of the key.
+	if d.imeOn {
+		d.interpret(ev, handle)
+		return
+	}
 	s := goStr(d, d.send(ev, "characters"))
 	for _, r := range s {
 		if r >= 0x20 && r != 0x7f && !(r >= 0xF700 && r <= 0xF8FF) {
@@ -397,8 +409,24 @@ func (d *cocoa) key(ev objc.ID, down bool, mods Event, flags uint, handle func(E
 	}
 }
 
-func (d *cocoa) startTextInput()            {}
-func (d *cocoa) setIME(on bool, caret Rect) {}
+// interpret runs a key event through the input context; the view's client
+// methods report what it composed or committed.
+func (d *cocoa) interpret(ev objc.ID, handle func(Event)) {
+	d.inHandle = handle
+	defer func() { d.inHandle = nil }()
+	d.send(d.view, "interpretKeyEvents:", d.send(d.class("NSArray"), "arrayWithObject:", ev))
+}
+
+func (d *cocoa) startTextInput() {}
+func (d *cocoa) setIME(on bool, caret Rect) {
+	d.imeOn, d.imeCaret = on, caret
+	if !on && d.marked != "" && d.view != 0 {
+		if ic := d.send(d.view, "inputContext"); ic != 0 {
+			d.send(ic, "discardMarkedText")
+		}
+		d.marked = ""
+	}
+}
 
 func (d *cocoa) setTitle(s string) {
 	if d.win != 0 {

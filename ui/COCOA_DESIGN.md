@@ -39,8 +39,7 @@ which matches the driver contract. `wait(timeout)` calls
 
 ## Known gaps
 
-No NSTextInputClient: dead keys and input methods do not compose (text is the
-event's `characters`). Config.Borderless is ignored: the window keeps its native title bar and traffic lights (App.Borderless is false), so the app draws no title row. No icon, no dark title bar, no file dialogs or shell
+Text input: the content view is a `DemiGlassInputView` implementing NSTextInputClient (`backend_darwin_input.go`); while a text widget has the caret, keys go through `interpretKeyEvents`, so dead keys and input methods compose (EventPreedit, EventText) with the candidate window at the caret. Written without a Mac at hand: needs testing with an input method (Japanese, Chinese, Korean) and with dead keys (Option+E). Config.Borderless is ignored: the window keeps its native title bar and traffic lights (App.Borderless is false), so the app draws no title row. No icon, no dark title bar, no file dialogs or shell
 open (the `shell_other.go` stubs apply), no native menu bar, no drag and drop.
 Close is detected by polling `isVisible`, resize by polling the size, because
 no delegate class is registered.

@@ -6,7 +6,7 @@ Small cross-platform desktop GUI toolkit for Go. No cgo.
 
 - **Windows** (Win32) and **Linux** (Wayland, X11): native backends, one static binary. Linux picks Wayland if `WAYLAND_DISPLAY` is set, else X11; `DEMIGLASS_BACKEND=wayland|x11` forces one.
 - **Terminal**: build with `-tags tui` and set `DEMIGLASS_BACKEND=tui` (or have no display) to run the same widget tree in a terminal.
-- **macOS**: Cocoa backend (pure Go via purego), run and tested on real Apple Silicon and Intel Macs. It keeps the native title bar and traffic lights (`Config.Borderless` is ignored; `App.Borderless()` says whether to draw your own title row) and renders at the Retina scale. `scripts/macos-app.sh OUTDIR` packs an app into `DemiGlass.app` zips per architecture. Rough edges and gaps (see `ui/COCOA_DESIGN.md`): input methods (dead keys and IME), a native menu bar, resize cursors.
+- **macOS**: Cocoa backend (pure Go via purego), run and tested on real Apple Silicon and Intel Macs. It keeps the native title bar and traffic lights (`Config.Borderless` is ignored; `App.Borderless()` says whether to draw your own title row) and renders at the Retina scale. `scripts/macos-app.sh OUTDIR` packs an app into `DemiGlass.app` zips per architecture. Rough edges and gaps (see `ui/COCOA_DESIGN.md`): input methods (dead keys and IME are new and need more testing), a native menu bar, resize cursors.
 
 See [Backend design](https://github.com/DemiCloud/DemiGlass/wiki/Backend-Design).
 
@@ -30,7 +30,7 @@ Known gaps: Wayland has no input method, horizontal wheel or raise, and a text-o
 - **Editable tables:** `Table.Editable` marks cells the user can edit in place (F2, Enter or double click; Enter, Tab and a click elsewhere commit, Esc cancels); `OnEdit` gets the new text and the app decides what to show. `Table.Choices` gives a cell a drop-down of items instead of a text field (picking one commits, Esc cancels); typing narrows the list, Enter takes the highlighted match, and only a listed item commits. With `free` the typed text commits as typed, and the list opens from the arrow, F4 or Alt+Down. `Table.DateFormat` makes a cell a date: a text field plus a calendar (arrow, F4 or Alt+Down) that commits the day in the given layout.
 - **Chip cells:** `Table.Chips` draws a cell's labels as read-only chips (`+N` when too narrow); sorting and filtering still use `Cell`'s text.
 - **Optional state binding:** widgets work on their own fields and callbacks; `Bind` ties one to a `Model` (`ui.NewValue`) so the model is the single source of truth, and `BindList` and `BindTable` show a `ListModel` (`ui.NewRows`) whose changes are reported by key, so selection stays on the same row. Models can be changed from any goroutine; subscribers run on the UI thread, once per frame.
-- **IME:** Windows shows the composition inline in fields and text areas, with the candidate list at the caret.
+- **IME:** macOS (NSTextInputClient, new, awaiting testers) and Windows show the composition inline in fields and text areas, with the candidate list at the caret.
 
 > **Unstable.** Pre-1.0: the API changes without notice or backwards compatibility.
 
