@@ -43,3 +43,73 @@ func TestSplit(t *testing.T) {
 		}
 	}
 }
+
+func TestAcross(t *testing.T) {
+	got := Across(Rect{X: 5, Y: 7, W: 100, H: 40}, 10, Fixed(20), Flex(1), Flex(1))
+	want := []Rect{
+		{X: 5, Y: 7, W: 20, H: 40},
+		{X: 35, Y: 7, W: 30, H: 40},
+		{X: 75, Y: 7, W: 30, H: 40},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Across = %v, want %v", got, want)
+	}
+	if n := len(Across(Rect{W: 10, H: 10}, 3)); n != 0 {
+		t.Errorf("Across with no tracks gave %d rects", n)
+	}
+}
+
+func TestDown(t *testing.T) {
+	got := Down(Rect{X: 5, Y: 7, W: 40, H: 100}, 10, Fixed(20), Flex(1), Flex(1))
+	want := []Rect{
+		{X: 5, Y: 7, W: 40, H: 20},
+		{X: 5, Y: 37, W: 40, H: 30},
+		{X: 5, Y: 77, W: 40, H: 30},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Down = %v, want %v", got, want)
+	}
+}
+
+func TestGrid(t *testing.T) {
+	got := Grid(Rect{X: 10, Y: 20, W: 50, H: 25}, 2, 2, 5)
+	want := []Rect{
+		{X: 10, Y: 20, W: 22, H: 10}, {X: 37, Y: 20, W: 23, H: 10},
+		{X: 10, Y: 35, W: 22, H: 10}, {X: 37, Y: 35, W: 23, H: 10},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Grid = %v, want %v", got, want)
+	}
+	if n := len(Grid(Rect{W: 10, H: 10}, 0, 3, 0)); n != 0 {
+		t.Errorf("Grid with 0 cols gave %d cells", n)
+	}
+}
+
+func TestInset(t *testing.T) {
+	if got, want := (Rect{X: 10, Y: 20, W: 100, H: 50}).Inset(8), (Rect{X: 18, Y: 28, W: 84, H: 34}); got != want {
+		t.Errorf("Inset = %v, want %v", got, want)
+	}
+	if got := (Rect{W: 10, H: 6}).Inset(8); got.W != 0 || got.H != 0 {
+		t.Errorf("Inset past the size = %v, want zero W and H", got)
+	}
+}
+
+func TestStack(t *testing.T) {
+	s := NewStack(Rect{X: 4, Y: 6, W: 80, H: 100}, 5)
+	var gx, gy, gw int32
+	s.Put(func(x, y, w int32) int32 { gx, gy, gw = x, y, w; return 20 })
+	if gx != 4 || gy != 6 || gw != 80 {
+		t.Errorf("Put called with %d,%d,%d, want 4,6,80", gx, gy, gw)
+	}
+	if r, want := s.Rest(), (Rect{X: 4, Y: 31, W: 80, H: 75}); r != want {
+		t.Errorf("Rest after Put = %v, want %v", r, want)
+	}
+	s.Skip(10)
+	if r, want := s.Rest(), (Rect{X: 4, Y: 46, W: 80, H: 60}); r != want {
+		t.Errorf("Rest after Skip = %v, want %v", r, want)
+	}
+	s.Skip(500)
+	if r := s.Rest(); r.H != 0 {
+		t.Errorf("Rest height after overrun = %d, want 0", r.H)
+	}
+}
