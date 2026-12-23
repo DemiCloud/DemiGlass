@@ -727,6 +727,14 @@ func (a *App) event(e Event) {
 		a.dropData(e.X, e.Y, DragData{Files: e.Files})
 	case EventDropText:
 		a.dropData(e.X, e.Y, DragData{Text: e.Text})
+	case eventPastePaths:
+		// A terminal has no drag from outside: a dropped file arrives as a
+		// paste of its path. A drop zone under the pointer takes it as files,
+		// else it is the text pasted.
+		a.mx, a.my = e.X, e.Y
+		if !a.drag.dropExternal(e.X, e.Y, DragData{Files: e.Files}, a.top()) {
+			a.event(Event{Kind: EventText, Text: e.Text})
+		}
 	case eventDragOver:
 		a.dragOver(e.X, e.Y, e.drop, DragData{Files: e.Files})
 	case eventDragLeave:

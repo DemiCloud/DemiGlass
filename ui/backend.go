@@ -26,6 +26,7 @@ const (
 	eventSettings                            // the OS settings changed (light or dark mode)
 	eventDragOver                            // a drag from another application hovers at X, Y, carrying drop
 	eventDragLeave                           // they left, or the drag was cancelled
+	eventPastePaths                          // a terminal paste of existing file paths: Files, and Text as pasted, at X, Y
 	eventCloseRequest                        // the user asked to close the window: Config.OnCloseRequest may refuse
 )
 

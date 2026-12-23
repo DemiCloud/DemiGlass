@@ -239,7 +239,13 @@ func (b *tuiBackend) translate(ev tcell.Event) {
 	case *tcell.EventPaste:
 		b.pasting = ev.Start()
 		if !b.pasting && len(b.paste) > 0 {
-			b.out = append(b.out, Event{Kind: EventText, Text: string(b.paste)})
+			text := string(b.paste)
+			if files := pastedFiles(text); len(files) > 0 {
+				b.out = append(b.out, Event{Kind: eventPastePaths, Text: text, Files: files,
+					X: int32(b.lastCx*cellW + cellW/2), Y: int32(b.lastCy*cellH + cellH/2)})
+			} else {
+				b.out = append(b.out, Event{Kind: EventText, Text: text})
+			}
 		}
 		b.paste = b.paste[:0]
 	case *tcell.EventKey:
