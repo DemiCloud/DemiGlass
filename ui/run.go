@@ -758,6 +758,7 @@ func (a *App) event(e Event) {
 		sc, ctrl := e.Key, e.Ctrl
 		shiftHeld = e.Shift || sc == 225 || sc == 229
 		ctrlHeld = ctrl || sc == 224 || sc == 228
+		sc, ctrl, e.Alt = a.editorKey(sc, ctrl, e.Alt)
 		ev := Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shiftHeld, Alt: e.Alt, Repeat: e.Repeat}
 		switch {
 		case a.popup != nil:
