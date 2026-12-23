@@ -223,3 +223,74 @@ func TestMultiComboMarksTypedText(t *testing.T) {
 		t.Fatalf("mark not set: %+v", mc.pop)
 	}
 }
+
+func TestMultiComboCustomEnterAndAddRow(t *testing.T) {
+	var vals [][]string
+	mc := &MultiCombo{Items: []string{"developers", "idm_admins"}, AllowCustom: true,
+		OnValues: func(v []string) { vals = append(vals, v) }}
+	s := NewSim(Config{Root: multiView{mc}}, 320, 300)
+	s.Click(60, 20)
+	s.Type("admin")
+	if p := s.App().popup; p == nil || p.items[len(p.items)-1] != `Add "admin"` {
+		t.Fatal(`no Add "admin" row`)
+	}
+	s.Key(KeyReturn)
+	s.Type("DEVELOPERS")
+	s.Key(KeyReturn) // an item matched whole is chosen, not copied
+	if got := mc.Values(); !reflect.DeepEqual(got, []string{"admin", "developers"}) {
+		t.Fatalf("values %v", got)
+	}
+	if !reflect.DeepEqual(mc.Chosen(), []int{-1, 0}) || len(vals) != 2 {
+		t.Fatalf("chosen %v, OnValues %v", mc.Chosen(), vals)
+	}
+	s.Frame()
+	x := mc.chips[0].x // removing the custom chip leaves the item
+	s.Click(x.X+x.W/2-2, x.Y+x.H/2)
+	if got := mc.Values(); !reflect.DeepEqual(got, []string{"developers"}) {
+		t.Fatalf("values %v after removing the custom chip", got)
+	}
+}
+
+func TestMultiComboCustomOffByDefault(t *testing.T) {
+	s, mc := newDevSim()
+	s.Click(60, 20)
+	s.Type("zzz")
+	s.Key(KeyReturn)
+	mc.AddValue("zzz")
+	if len(mc.Values()) != 0 {
+		t.Fatalf("values %v without AllowCustom", mc.Values())
+	}
+}
+
+func TestMultiComboCustomSeparatorsAndSetValues(t *testing.T) {
+	mc := &MultiCombo{Items: []string{"developers"}, AllowCustom: true, CustomSep: " ,"}
+	s := NewSim(Config{Root: multiView{mc}}, 320, 300)
+	s.Click(60, 20)
+	s.Type("one,two three")
+	if got := mc.Values(); !reflect.DeepEqual(got, []string{"one", "two"}) || mc.fld.Text != "three" {
+		t.Fatalf("values %v, text %q", got, mc.fld.Text)
+	}
+	mc.SetValues([]string{"developers", "Zed", "zed"})
+	if got := mc.Values(); !reflect.DeepEqual(got, []string{"developers", "Zed"}) {
+		t.Fatalf("SetValues gave %v", got)
+	}
+}
+
+func TestMultiComboCustomInDialog(t *testing.T) {
+	f := &Field{}
+	mc := &MultiCombo{Items: []string{"Alpha"}, AllowCustom: true}
+	s := NewSim(Config{Root: multiView{&MultiCombo{Disabled: true}}}, 400, 300)
+	d := &Dialog{Title: "Add", Body: fieldMultiView{f, mc}, Right: []DialogButton{{Label: "OK", Default: true}}}
+	d.Open(s.App())
+	s.Frame()
+	s.Click(mc.rect.X+20, mc.rect.Y+mc.rect.H/2)
+	s.Type("ops")
+	if p := s.App().popup; p == nil || p.items[len(p.items)-1] != `Add "ops"` {
+		t.Fatal(`no Add "ops" row`)
+	}
+	s.Key(KeyDown)
+	s.Key(KeyReturn)
+	if got := mc.Values(); !reflect.DeepEqual(got, []string{"ops"}) {
+		t.Fatalf("values %v", got)
+	}
+}

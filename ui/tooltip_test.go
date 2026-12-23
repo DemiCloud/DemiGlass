@@ -91,3 +91,20 @@ func TestLabel(t *testing.T) {
 		t.Fatalf("not ellipsized: %s", s.Dump())
 	}
 }
+
+type longTipView struct{ text string }
+
+func (v longTipView) Draw(c *Canvas, r Rect) { c.Tooltip(Rect{20, 20, 80, 30}, v.text) }
+func (v longTipView) Event(e Event) bool     { return false }
+
+func TestTooltipWrapsAndBreaks(t *testing.T) {
+	s := NewSim(Config{Root: longTipView{"First line\nthen a long second sentence that cannot fit on one line of the tip, so it wraps at a maximum width instead of leaving the window"}}, 500, 300)
+	s.Move(30, 30)
+	s.Advance(600 * time.Millisecond)
+	if !s.Has("First line") || s.Has("First line\nthen") {
+		t.Fatal("a newline must break the tip into lines")
+	}
+	if s.Has("then a long second sentence that cannot fit on one line of the tip, so it wraps at a maximum width instead of leaving the window") {
+		t.Fatal("a long line must wrap")
+	}
+}

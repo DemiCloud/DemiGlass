@@ -24,11 +24,27 @@ import "strings"
 // OnChange runs, with the chosen indices in the order they were chosen, when
 // the user adds or removes an item, or Add or Remove does. SetChosen is
 // silent.
+//
+// With AllowCustom, text that is none of the Items can be a chip too: the list
+// ends in an Add "text" row, and Enter commits the typed text (an item that
+// matches it whole, ignoring case, is chosen instead of a copy). CustomSep
+// lists runes, such as " ,", that commit the text typed before them. A custom
+// chip is a negative index in Chosen and OnChange (-1 is the first one added),
+// so Items can change under it; read and set the chips as strings with Values,
+// SetValues, AddValue and OnValues, which cover the Items and the custom ones
+// alike.
 type MultiCombo struct {
 	Items       []string
 	Placeholder string
 	Disabled    bool
 	OnChange    func(chosen []int)
+	// OnValues runs with Values wherever OnChange does.
+	OnValues func(values []string)
+	// AllowCustom lets the user add text that is none of Items as a chip.
+	AllowCustom bool
+	// CustomSep holds the runes that commit the typed text as a chip (AllowCustom
+	// only); empty means Enter alone does.
+	CustomSep string
 	// Groups[i] heads a group of items starting at i, shown as a non-selectable
 	// row in the list; "" is just a divider.
 	Groups map[int]string
@@ -43,6 +59,7 @@ type MultiCombo struct {
 	q       Rect // where the typed text goes: after the last chip
 	chips   []multiChip
 	chosen  []int
+	extra   []string // the custom chips' text: chosen index -k-1 is extra[k]
 	focused bool
 	kbOn    bool  // had the Tab focus last frame
 	fld     Field // the text typed to filter the list: caret, selection, clipboard, undo
@@ -61,6 +78,73 @@ func (mc *MultiCombo) Chosen() []int { return append([]int(nil), mc.chosen...) }
 // Has reports whether item i is chosen.
 func (mc *MultiCombo) Has(i int) bool { return mc.at(i) >= 0 }
 
+// label is the text of chosen index i: an item, or a custom chip when i < 0.
+func (mc *MultiCombo) label(i int) string {
+	if i < 0 {
+		return mc.extra[-i-1]
+	}
+	return mc.Items[i]
+}
+
+// Values returns the text of the chips, Items and custom ones, in the order
+// they were chosen.
+func (mc *MultiCombo) Values() []string {
+	v := make([]string, len(mc.chosen))
+	for k, i := range mc.chosen {
+		v[k] = mc.label(i)
+	}
+	return v
+}
+
+// SetValues sets the chips from their text without calling OnChange: a text
+// that is an item (ignoring case) chooses it; any other becomes a custom chip
+// when AllowCustom is set, and is dropped otherwise. Repeats are dropped.
+func (mc *MultiCombo) SetValues(vals []string) {
+	mc.chosen, mc.extra = mc.chosen[:0], nil
+	for _, s := range vals {
+		mc.addText(s)
+	}
+	mc.changed(false)
+}
+
+// AddValue chooses the item with this text, or adds it as a custom chip under
+// AllowCustom, calling OnChange; it does nothing for text already chosen, empty
+// text, or text that is no item without AllowCustom.
+func (mc *MultiCombo) AddValue(s string) {
+	if mc.addText(s) {
+		mc.changed(true)
+	}
+}
+
+// addText chooses s as an item or a custom chip without notifying, and reports
+// whether the chips changed.
+func (mc *MultiCombo) addText(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	for i, it := range mc.Items {
+		if strings.EqualFold(it, s) {
+			if mc.at(i) >= 0 {
+				return false
+			}
+			mc.chosen = append(mc.chosen, i)
+			return true
+		}
+	}
+	if !mc.AllowCustom {
+		return false
+	}
+	for _, i := range mc.chosen {
+		if i < 0 && strings.EqualFold(mc.extra[-i-1], s) {
+			return false
+		}
+	}
+	mc.extra = append(mc.extra, s)
+	mc.chosen = append(mc.chosen, -len(mc.extra))
+	return true
+}
+
 // at is i's place in chosen, or -1.
 func (mc *MultiCombo) at(i int) int {
 	for k, v := range mc.chosen {
@@ -76,7 +160,7 @@ func (mc *MultiCombo) at(i int) int {
 func (mc *MultiCombo) SetChosen(idx []int) {
 	mc.chosen = mc.chosen[:0]
 	for _, i := range idx {
-		if i >= 0 && i < len(mc.Items) && mc.at(i) < 0 {
+		if i >= 0 && i < len(mc.Items) && mc.at(i) < 0 || i < 0 && -i <= len(mc.extra) && mc.at(i) < 0 {
 			mc.chosen = append(mc.chosen, i)
 		}
 	}
@@ -121,15 +205,14 @@ func (mc *MultiCombo) changed(notify bool) {
 	if notify && mc.OnChange != nil {
 		mc.OnChange(mc.Chosen())
 	}
+	if notify && mc.OnValues != nil {
+		mc.OnValues(mc.Values())
+	}
 }
 
 // Text is what the box holds as text: the chosen items, comma separated.
 func (mc *MultiCombo) Text() string {
-	names := make([]string, len(mc.chosen))
-	for k, i := range mc.chosen {
-		names[k] = mc.Items[i]
-	}
-	return strings.Join(names, ", ")
+	return strings.Join(mc.Values(), ", ")
 }
 
 func (mc *MultiCombo) style() ChipStyle {
@@ -171,7 +254,7 @@ func (mc *MultiCombo) layout(c *Canvas, x, y, w int32) int32 {
 	px, py := left, y+vp
 	mc.chips = mc.chips[:0]
 	for k := range mc.chosen {
-		cw, _ := c.ChipSize(mc.Items[mc.chosen[k]], right-left, st)
+		cw, _ := c.ChipSize(mc.label(mc.chosen[k]), right-left, st)
 		if px > left && px+cw > right {
 			px, py = left, py+chH+vp
 		}
@@ -196,7 +279,7 @@ func (mc *MultiCombo) Draw(c *Canvas, x, y, w int32) int32 {
 	mc.rect = Rect{x, y, w, h}
 	padR := a.ux(m.DropW)
 	mc.arrow = Rect{x + w - padR, y, padR, h}
-	if !mc.Disabled && len(mc.Items) > 0 {
+	if !mc.Disabled && (len(mc.Items) > 0 || mc.AllowCustom) {
 		on := a.stop(mc, mc.rect, mc.openList, nil)
 		if on {
 			mc.focused = true
@@ -228,7 +311,7 @@ func (mc *MultiCombo) Draw(c *Canvas, x, y, w int32) int32 {
 	lh := c.LineHeight(13, false)
 	st := mc.style()
 	for _, ch := range mc.chips {
-		c.Chip(ch.r.X, ch.r.Y, mc.rect.W, mc.Items[mc.chosen[ch.k]], st)
+		c.Chip(ch.r.X, ch.r.Y, mc.rect.W, mc.label(mc.chosen[ch.k]), st)
 	}
 	if mc.clearR.W > 0 {
 		col := th.Muted
@@ -303,12 +386,16 @@ func (mc *MultiCombo) refilter() {
 		}
 	}
 	a.dirty = true
-	if len(vis) == 0 {
+	add := mc.addRow()
+	if len(vis) == 0 && !add {
 		mc.match = mc.match[:0]
 		mc.closeList()
 		return
 	}
 	names, idx, off, head := groupRows(mc.Items, mc.Groups, vis)
+	if add { // the Add "text" row ends the list
+		names, idx = append(names, `Add "`+strings.TrimSpace(mc.fld.Text)+`"`), append(idx, multiAdd)
+	}
 	mc.match = idx
 	keep := map[int]bool{}
 	for r := range names {
@@ -319,7 +406,7 @@ func (mc *MultiCombo) refilter() {
 		p.items, p.keep, p.off, p.head, p.first, p.tgt = names, keep, off, head, 0, 0
 		p.mark = q
 		p.kb = min(p.kb, len(names))
-		if p.kb > 0 && idx[p.kb-1] < 0 {
+		if p.kb > 0 && idx[p.kb-1] < 0 && idx[p.kb-1] != multiAdd {
 			p.kb = 0
 		}
 		return
@@ -327,6 +414,8 @@ func (mc *MultiCombo) refilter() {
 	a.openPopup(mc.rect.X, mc.listY(), mc.rect.W, names, -1, func(j int) {
 		if j < len(mc.match) && mc.match[j] >= 0 {
 			mc.pick(mc.match[j])
+		} else if j < len(mc.match) && mc.match[j] == multiAdd {
+			mc.commitText()
 		}
 	})
 	a.dropdown(mc.rect.Y)
@@ -334,6 +423,41 @@ func (mc *MultiCombo) refilter() {
 	p.keep, p.off, p.head, p.pass, p.onKey, p.dismiss = keep, off, head, mc.rect, mc.listKey, mc.dismiss
 	p.mark = q
 	mc.pop = p
+}
+
+// multiAdd marks the Add "text" row in match.
+const multiAdd = -2
+
+// addRow reports whether the list ends in an Add "text" row: the typed text is
+// none of the items and no custom chip.
+func (mc *MultiCombo) addRow() bool {
+	s := strings.TrimSpace(mc.fld.Text)
+	if !mc.AllowCustom || s == "" {
+		return false
+	}
+	for _, it := range mc.Items {
+		if strings.EqualFold(it, s) {
+			return false
+		}
+	}
+	for _, i := range mc.chosen {
+		if i < 0 && strings.EqualFold(mc.extra[-i-1], s) {
+			return false
+		}
+	}
+	return true
+}
+
+// commitText makes the typed text a chip (an item it matches whole, else a
+// custom one) and starts the text afresh, keeping the list open.
+func (mc *MultiCombo) commitText() {
+	mc.focused = true
+	s := mc.fld.Text
+	mc.clearText()
+	mc.AddValue(s)
+	if mc.isOpen() {
+		mc.refilter()
+	}
 }
 
 func (mc *MultiCombo) closeList() {
@@ -403,6 +527,19 @@ func (mc *MultiCombo) typed(s string) bool {
 	if s == "" {
 		return false
 	}
+	if mc.AllowCustom && mc.CustomSep != "" {
+		for _, r := range s {
+			if strings.ContainsRune(mc.CustomSep, r) {
+				if strings.TrimSpace(mc.fld.Text) != "" {
+					mc.commitText()
+				}
+				continue
+			}
+			typed(&mc.fld, string(r))
+		}
+		mc.refilter()
+		return true
+	}
 	typed(&mc.fld, s)
 	mc.refilter()
 	return true
@@ -418,6 +555,8 @@ func (mc *MultiCombo) listKey(sc int32) bool {
 		switch p := mc.app.popup; {
 		case p.kb > 0:
 			mc.app.choose(p, p.kb-1)
+		case mc.AllowCustom && strings.TrimSpace(mc.fld.Text) != "":
+			mc.commitText()
 		case mc.fld.Text != "" && firstItem(mc.match) >= 0:
 			mc.pick(mc.match[firstItem(mc.match)])
 		default:
@@ -472,11 +611,13 @@ func (mc *MultiCombo) Event(e Event) bool {
 		}
 		return mc.typed(e.Text)
 	case EventKey:
-		if !mc.focused || a.popup != nil || len(mc.Items) == 0 {
+		if !mc.focused || a.popup != nil || len(mc.Items) == 0 && !mc.AllowCustom {
 			return false
 		}
 		switch {
 		case mc.editKey(e.Key, e.Ctrl):
+		case (e.Key == scReturn || e.Key == scKPEnter) && mc.AllowCustom && strings.TrimSpace(mc.fld.Text) != "":
+			mc.commitText()
 		case e.Key == scEscape && mc.fld.Text != "":
 			mc.clearText()
 		case e.Key == scReturn, e.Key == scKPEnter, e.Key == scF4, e.Key == scDown, e.Key == scUp:

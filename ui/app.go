@@ -63,16 +63,27 @@ func (a *App) drawTooltip() {
 	if a.tip == "" {
 		return
 	}
-	tw := a.textWidth(a.tip, 12, false) + a.either(16, 2*cellW)
-	th := a.lineHeight(12, false) + a.either(10, 0)
+	// A long tip wraps at a maximum width, and "\n" breaks a line.
+	padX := a.either(16, 2*cellW)
+	maxW := min(a.ux(a.metrics().TipW), a.win.w-padX)
+	lines := a.wrapAny(a.tip, maxW, 12)
+	var textW int32
+	for _, l := range lines {
+		textW = max(textW, a.textWidth(l, 12, false))
+	}
+	lh := a.lineHeight(12, false)
+	tw := textW + padX
+	th := lh*int32(len(lines)) + a.either(10, 0)
 	x := max(min(a.mx+a.either(12, cellW), a.win.w-tw-a.either(4, 0)), a.either(2, 0))
 	y := a.my + a.either(18, cellH)
 	if y+th > a.win.h {
-		y = a.my - th - a.either(6, 0)
+		y = max(a.my-th-a.either(6, 0), 0)
 	}
 	a.round(x-a.deco(1), y-a.deco(1), tw+a.deco(2), th+a.deco(2), a.deco(5), a.theme.Line)
 	a.round(x, y, tw, th, a.deco(5), a.theme.Popup)
-	a.text(a.tip, x+a.either(8, cellW), y+a.either(5, 0), 12, false, a.theme.Text)
+	for i, l := range lines {
+		a.text(l, x+a.either(8, cellW), y+a.either(5, 0)+int32(i)*lh, 12, false, a.theme.Text)
+	}
 	a.tip = ""
 }
 

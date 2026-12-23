@@ -13,10 +13,11 @@ import "image"
 // terminal has its own title bar and controls.
 type TitleBar struct {
 	Icon image.Image // drawn before the menus; nil for none
-	Tip  string      // shown over the icon after a pause; empty for none
+	Tip  string      // shown over the icon after a pause; empty for none (with a Tip the icon no longer drags the window, since the OS takes a drag area's pointer motion)
 	Menu *MenuBar    // nil for a bar of icon and buttons only
 
 	bar     Rect // where it was drawn, in pixels
+	iconR   Rect // the icon's own square, empty for none
 	menuX0  int32
 	menuX1  int32
 	capX    int32
@@ -27,6 +28,7 @@ type TitleBar struct {
 // Draw draws the title bar in r, a row about ControlH high.
 func (t *TitleBar) Draw(c *Canvas, r Rect) {
 	t.bar = r
+	t.iconR = Rect{}
 	c.Fill(r, c.Theme().MenuBar)
 	x, end := r.X, r.X+r.W
 	if !c.Cells() {
@@ -39,7 +41,8 @@ func (t *TitleBar) Draw(c *Canvas, r Rect) {
 				t.icon = c.a.upload(toNRGBA(t.Icon), true)
 			}
 			c.a.image(t.icon, x, r.Y+(r.H-size)/2, size)
-			c.Tooltip(Rect{x, r.Y, size, r.H}, t.Tip)
+			t.iconR = Rect{x, r.Y, size, r.H}
+			c.Tooltip(t.iconR, t.Tip)
 			x += size + size/2
 		}
 	}
@@ -51,14 +54,18 @@ func (t *TitleBar) Draw(c *Canvas, r Rect) {
 }
 
 // HitTest is Config.HitTest for a window whose title row is this bar: the
-// bar's empty space (and its icon) moves the window; menus and buttons do
-// not.
+// bar's empty space (and its icon, unless it has a Tip) moves the window; menus
+// and buttons do not. A drag area gets no pointer motion from the OS, so the
+// icon with a Tip is HitNormal for its hover text to show.
 func (t *TitleBar) HitTest(x, y int32) int {
 	b := t.bar
 	if b.W == 0 || y < b.Y || y >= b.Y+b.H || x < b.X || x >= t.capX {
 		return HitNormal
 	}
 	if x >= t.menuX0 && x < t.menuX1 {
+		return HitNormal
+	}
+	if t.Tip != "" && x >= t.iconR.X && x < t.iconR.X+t.iconR.W {
 		return HitNormal
 	}
 	return HitDrag

@@ -10,6 +10,18 @@ type titleBarView struct{ tb *TitleBar }
 func (v *titleBarView) Draw(c *Canvas, r Rect) { v.tb.Draw(c, Rect{r.X, r.Y, r.W, c.RowHeight()}) }
 func (v *titleBarView) Event(e Event) bool     { return v.tb.Menu.Event(e) }
 
+func TestTitleBarTipIconIsNotDrag(t *testing.T) {
+	tb := &TitleBar{Icon: image.NewNRGBA(image.Rect(0, 0, 16, 16)), Tip: "About", Menu: &MenuBar{Menus: []Menu{{Label: "&File"}}}}
+	s := NewSim(Config{Root: &titleBarView{tb}, Borderless: true, HitTest: tb.HitTest}, 600, 300)
+	s.Frame()
+	if got := tb.HitTest(tb.iconR.X+tb.iconR.W/2, tb.bar.H/2); got != HitNormal {
+		t.Fatalf("icon with a Tip: HitTest = %d, want HitNormal so the pointer motion reaches the app", got)
+	}
+	if got := tb.HitTest(tb.bar.X+1, tb.bar.H/2); got != HitDrag {
+		t.Fatalf("padding left of the icon: HitTest = %d, want HitDrag", got)
+	}
+}
+
 func TestTitleBarHitTest(t *testing.T) {
 	tb := &TitleBar{
 		Icon: image.NewNRGBA(image.Rect(0, 0, 16, 16)),
