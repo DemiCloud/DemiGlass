@@ -20,12 +20,13 @@ type backend interface {
 
 // Kinds of Event only the backend and the loop see; they continue EventKind.
 const (
-	eventQuit      EventKind = iota + 100 // the window was closed
-	eventResize                           // the window's size changed
-	eventOther                            // anything else: just redraw
-	eventSettings                         // the OS settings changed (light or dark mode)
-	eventDragOver                         // a drag from another application hovers at X, Y, carrying drop
-	eventDragLeave                        // they left, or the drag was cancelled
+	eventQuit         EventKind = iota + 100 // the window was closed
+	eventResize                              // the window's size changed
+	eventOther                               // anything else: just redraw
+	eventSettings                            // the OS settings changed (light or dark mode)
+	eventDragOver                            // a drag from another application hovers at X, Y, carrying drop
+	eventDragLeave                           // they left, or the drag was cancelled
+	eventCloseRequest                        // the user asked to close the window: Config.OnCloseRequest may refuse
 )
 
 // reachable reports whether a window w wide placed at p keeps a piece of its

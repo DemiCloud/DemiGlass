@@ -62,6 +62,9 @@ func (s *Sim) SetTextScale(f float64) {
 // Frame runs queued Post calls and draws a frame.
 func (s *Sim) Frame() {
 	s.a.drain()
+	if s.a.quit {
+		s.finish()
+	}
 	s.a.rd.seen = s.a.rd.seen[:0]
 	s.a.render()
 }
@@ -215,6 +218,23 @@ func (s *Sim) Close() {
 		return
 	}
 	s.a.event(Event{Kind: eventQuit})
+	s.finish()
+}
+
+// RequestClose acts as the user clicking the close button: Config.OnCloseRequest
+// may refuse. It reports whether the window closed.
+func (s *Sim) RequestClose() bool {
+	if !s.a.closed.Load() {
+		s.send(Event{Kind: eventCloseRequest})
+	}
+	return s.Closed()
+}
+
+// finish closes the window once App.Quit or a close has set the app to quit.
+func (s *Sim) finish() {
+	if s.a.closed.Load() {
+		return
+	}
 	s.a.closed.Store(true)
 	if f := s.a.cfg.OnClose; f != nil {
 		f()

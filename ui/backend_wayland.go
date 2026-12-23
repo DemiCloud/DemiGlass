@@ -658,7 +658,7 @@ func (b *waylandBackend) toplevelEvent(op uint16, d *wlDecoder) {
 			}
 		}
 	case 1: // close
-		b.out = append(b.out, Event{Kind: eventQuit})
+		b.out = append(b.out, Event{Kind: eventCloseRequest})
 	}
 }
 

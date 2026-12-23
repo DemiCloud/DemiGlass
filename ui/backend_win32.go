@@ -897,7 +897,7 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 		b.trayEvent(wp, lp)
 		return 0
 	case wmClose:
-		b.push(Event{Kind: eventQuit})
+		b.push(Event{Kind: eventCloseRequest})
 		return 0
 	case wmSettingChange:
 		b.push(Event{Kind: eventSettings})

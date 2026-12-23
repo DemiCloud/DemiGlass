@@ -1002,7 +1002,7 @@ func (b *x11Backend) clientMessage(ev xproto.ClientMessageEvent) {
 	case b.a.wmProtocols:
 		switch xproto.Atom(d[0]) {
 		case b.a.wmDeleteWindow:
-			b.out = append(b.out, Event{Kind: eventQuit})
+			b.out = append(b.out, Event{Kind: eventCloseRequest})
 		case b.a.netWMPing: // answer so the window manager sees we are alive
 			ev.Window = b.root
 			xproto.SendEvent(b.c, false, b.root,

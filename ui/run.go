@@ -50,7 +50,14 @@ type Config struct {
 	OnSession  func(id string) // called once with the id to save for SessionID, where the compositor keeps sessions
 	OnShow     func()          // called once, under the UI lock, after the first frame is drawn: widgets exist, so App.Focus works here
 	OnClose    func()          // called once, under the UI lock, when the window has closed
-	OnResize   func(Size)      // called after the window's size changed, with its logical size
+	// OnCloseRequest, if set, is called under the UI lock when the user closes
+	// the window (title-bar button, Alt+F4, the system menu). Return true to
+	// close as usual, false to keep it open. To ask first, show a dialog,
+	// return false, and call App.Quit when it is confirmed (Quit does not ask
+	// again). It is not called for App.Quit, a lost display connection or a
+	// terminal signal, and OnClose runs only once the window really closes.
+	OnCloseRequest func() bool
+	OnResize       func(Size) // called after the window's size changed, with its logical size
 }
 
 // Results for Config.HitTest.
@@ -683,6 +690,11 @@ func (a *App) event(e Event) {
 	case eventQuit:
 		a.syncState()
 		a.quit = true
+	case eventCloseRequest:
+		if f := a.cfg.OnCloseRequest; f == nil || f() {
+			a.syncState()
+			a.quit = true
+		}
 	case eventSettings:
 		if a.follow {
 			a.applySystem()
