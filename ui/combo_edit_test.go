@@ -74,3 +74,18 @@ func TestComboNotEditableDoesNotEdit(t *testing.T) {
 		t.Fatalf("typing must choose by prefix, not edit a plain Combo: %q", cb.Text())
 	}
 }
+
+func TestComboMiddleClickPastesPrimary(t *testing.T) {
+	s, cb, _ := newEditComboSim()
+	sv := sys
+	defer func() { sys = sv }()
+	sys = &primDrv{prim: "Gam"}
+	s.send(Event{Kind: EventMouseDown, X: cb.tx + 2, Y: 20, Button: 2, Clicks: 1})
+	s.send(Event{Kind: EventMouseUp, X: cb.tx + 2, Y: 20, Button: 2})
+	if got := cb.Text(); got != "Gam" {
+		t.Fatalf("text %q", got)
+	}
+	if len(cb.match) != 1 || cb.Items[cb.match[0]] != "Gamma" {
+		t.Fatalf("filter after paste: %v", cb.match)
+	}
+}

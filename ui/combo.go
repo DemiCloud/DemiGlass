@@ -148,6 +148,9 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	room := w - padL - padR
 	cb.arrow = Rect{x + w - padR, y, padR, h}
 	cb.tx = x + padL
+	if cb.typing() && !cb.Disabled {
+		a.pasteRegion(x+padL, y, room, h, cb.pasteAt)
+	}
 	if cb.typing() && cb.focused && !cb.Disabled {
 		cb.drawEdit(c, Rect{x + padL, y, room, h}, tcol)
 	} else {
@@ -348,6 +351,23 @@ func (cb *Combo) pressText(x int32) {
 	}
 	a.dragFld = f
 	a.dirty = true
+}
+
+// pasteAt puts s in at the point a middle click went, ending any selection.
+func (cb *Combo) pasteAt(s string) {
+	if s == "" || cb.Disabled || !cb.typing() {
+		return
+	}
+	a, f := cb.app, &cb.fld
+	cb.focused = true
+	cb.begin(false)
+	f.tx = cb.tx
+	f.begin(pos{0, f.cur})
+	f.cur = f.colAt(a, a.mx)
+	f.anchor, f.on = pos{0, f.cur}, false
+	f.insert(s)
+	cb.fresh = false
+	cb.refilter()
 }
 
 // editKey runs a caret, selection, delete, clipboard or undo key on the text,
