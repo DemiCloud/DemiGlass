@@ -71,7 +71,7 @@ type Table struct {
 	Key         func(row int) string                           // optional: a row's identity, so the selection and cursor follow a row when the data changes
 	Editable    func(row, col int) bool                        // optional: which cells the user can edit in place (F2, Enter or a double click on one); col is an index into Columns
 	OnEdit      func(row, col int, text string)                // the user committed an edited cell whose text changed; the table shows Cell until the app's data changes
-	Choices     func(row, col int) (items []string, free bool) // optional: an editable cell with items edits with a drop-down of them instead of a text field; free also takes typed text
+	Choices     func(row, col int) (items []string, free bool) // optional: an editable cell with items edits with a text field and a drop-down of them: typing narrows the list and only an item can commit; free also commits typed text
 
 	fixed    map[int]bool // columns the user sized: the last one then no longer stretches
 	filter   string
@@ -1005,6 +1005,11 @@ func (t *Table) Event(e Event) bool {
 		}
 		t.clamp()
 		return true
+	case EventText:
+		if ed := t.ed; ed != nil && ed.pop != nil && t.app.popup == ed.pop { // typing narrows the open list
+			typed(&ed.f, e.Text)
+			return true
+		}
 	case EventKey:
 		if t.focused {
 			return t.key(e)

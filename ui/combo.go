@@ -23,6 +23,12 @@ const (
 // ends the edit without committing the typed text. Leaving the box with Tab
 // commits it like Enter.
 //
+// With Filter the box filters the same way but takes no free text: only an
+// item can be committed. Enter takes the highlighted match (the first, or the
+// one the arrow keys are on); Esc, or leaving the box with text that is not a
+// whole item, puts the chosen item back. Editable, if also set, allows free
+// text again.
+//
 // OnChange(i) runs when the choice changes: i is the item's index, or -1
 // when the text is free text (Selected is then -1 and Text returns the
 // text). Space types a space in an editable box rather than opening the
@@ -32,7 +38,8 @@ type Combo struct {
 	Selected    int
 	Placeholder string
 	Disabled    bool
-	Editable    bool
+	Editable    bool        // typed text, filtering the list; free text is allowed
+	Filter      bool        // typed text, filtering the list; only an item can be committed
 	OnChange    func(i int) // the user (or Select) chose item i; -1 for free text
 
 	app     *App
@@ -48,6 +55,9 @@ type Combo struct {
 	match   []int // the Items the open list shows
 	ta      typeahead
 }
+
+// typing reports whether the box takes typed text.
+func (cb *Combo) typing() bool { return cb.Editable || cb.Filter }
 
 // Select chooses item i; -1 clears the choice.
 func (cb *Combo) Select(i int) {
@@ -80,7 +90,7 @@ func (cb *Combo) Text() string {
 func (cb *Combo) SetText(s string) {
 	cb.editing = false
 	cb.Selected, cb.free = cb.find(s), s
-	if cb.Selected >= 0 {
+	if cb.Selected >= 0 || !cb.Editable {
 		cb.free = ""
 	}
 }
@@ -102,7 +112,7 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	th := a.theme
 	h := a.uy(a.metrics().ControlH)
 	cb.rect = Rect{x, y, w, h}
-	if !cb.Disabled && (cb.Editable || len(cb.Items) > 0) {
+	if !cb.Disabled && (cb.typing() || len(cb.Items) > 0) {
 		on := a.stop(cb, cb.rect, cb.open, nil)
 		if on {
 			cb.focused = true
@@ -137,7 +147,7 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	lh := c.LineHeight(13, false)
 	ty := y + (h-lh)/2
 	pre := ""
-	if cb.editing && cb.Editable && a.composing() {
+	if cb.editing && cb.typing() && a.composing() {
 		pre = a.ime.pre.text
 		if cb.fresh {
 			label = ""
@@ -159,7 +169,7 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 		default:
 			a.caret(cr, th.Text)
 		}
-		if cb.Editable {
+		if cb.typing() {
 			a.imeAt(cr)
 		}
 	}
@@ -170,7 +180,7 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	if ar := cb.arrow; !cb.Disabled && c.Hovered(ar) {
 		a.round(ar.X, ar.Y+1, ar.W-1, ar.H-2, rad, th.Highlight)
 	}
-	if cb.Editable { // a split between the text and the arrow says the text is a field
+	if cb.typing() { // a split between the text and the arrow says the text is a field
 		a.separator(Rect{x + w - padR, y + a.deco(5), a.hair(), h - 2*a.deco(5)}, true, th.Line)
 	}
 	c.Text("▼", x+w-a.either(22, 2*cellW), y+(h-c.LineHeight(9, false))/2, 9, false, ac)
@@ -186,7 +196,7 @@ func (cb *Combo) isOpen() bool {
 func (cb *Combo) listY() int32 { return cb.rect.Y + cb.rect.H + cb.app.deco(2) }
 
 func (cb *Combo) open() {
-	if cb.Editable {
+	if cb.typing() {
 		cb.refilter()
 		return
 	}
@@ -264,7 +274,7 @@ func (cb *Combo) commit() {
 		cb.Select(i)
 		return
 	}
-	if cb.Selected < 0 && s == cb.free {
+	if !cb.Editable || cb.Selected < 0 && s == cb.free {
 		return
 	}
 	cb.Selected, cb.free = -1, s
@@ -320,6 +330,8 @@ func (cb *Combo) listKey(sc int32) bool {
 	case scReturn, scKPEnter:
 		if p := cb.app.popup; p.kb > 0 {
 			cb.app.choose(p, p.kb-1)
+		} else if cb.editing && !cb.Editable && p.current >= 0 {
+			cb.app.choose(p, p.current)
 		} else if cb.editing {
 			cb.commit()
 		} else {
@@ -348,16 +360,16 @@ func (cb *Combo) Event(e Event) bool {
 		if !in {
 			cb.commit()
 		}
-		if in && cb.Editable && e.Button == 1 && e.X < cb.arrow.X {
+		if in && cb.typing() && e.Button == 1 && e.X < cb.arrow.X {
 			return true // the text is a field: a click focuses it, only the arrow opens the list
 		}
 		if in && e.Button == 1 && (len(cb.Items) > 0) {
 			cb.open()
 			return true
 		}
-		return in && cb.Editable
+		return in && cb.typing()
 	case EventText:
-		if !cb.Editable && cb.focused && a.popup == nil && !cb.Disabled {
+		if !cb.typing() && cb.focused && a.popup == nil && !cb.Disabled {
 			i := cb.ta.find(a.now(), e.Text, cb.Selected, len(cb.Items), func(i int) string { return cb.Items[i] })
 			if i < 0 {
 				return false
@@ -365,27 +377,27 @@ func (cb *Combo) Event(e Event) bool {
 			cb.Select(i)
 			return true
 		}
-		if !cb.Editable || !cb.focused || a.popup != nil && !cb.isOpen() {
+		if !cb.typing() || !cb.focused || a.popup != nil && !cb.isOpen() {
 			return false
 		}
 		return cb.typed(e.Text)
 	case EventKey:
-		if !cb.focused || a.popup != nil || len(cb.Items) == 0 && !cb.Editable {
+		if !cb.focused || a.popup != nil || len(cb.Items) == 0 && !cb.typing() {
 			return false
 		}
 		n := len(cb.Items)
 		switch {
-		case cb.Editable && e.Key == scBackspace:
+		case cb.typing() && e.Key == scBackspace:
 			cb.backspace()
-		case cb.Editable && e.Key == scEscape && cb.editing:
+		case cb.typing() && e.Key == scEscape && cb.editing:
 			cb.revert()
-		case cb.Editable && cb.editing && (e.Key == scReturn || e.Key == scKPEnter):
+		case cb.typing() && cb.editing && (e.Key == scReturn || e.Key == scKPEnter):
 			cb.commit()
-		case cb.Editable && cb.editing && (e.Key == scDown || e.Key == scUp):
+		case cb.typing() && cb.editing && (e.Key == scDown || e.Key == scUp):
 			cb.refilter()
-		case cb.Editable && cb.editing && (e.Key == scHome || e.Key == scEnd):
+		case cb.typing() && cb.editing && (e.Key == scHome || e.Key == scEnd):
 			return false
-		case cb.Editable && e.Key == scSpace:
+		case cb.typing() && e.Key == scSpace:
 			return false
 		case e.Key == scReturn, e.Key == scKPEnter, e.Key == scSpace, e.Key == scF4, e.Alt && e.Key == scDown:
 			cb.open()

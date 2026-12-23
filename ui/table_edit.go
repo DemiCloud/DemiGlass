@@ -12,6 +12,8 @@ type cellEdit struct {
 
 	items  []string // the drop-down's choices, none for a plain text field
 	free   bool     // typed text is allowed besides the choices
+	typed  bool     // the text was changed, so the list is narrowed to it
+	match  []int    // the items the open list shows
 	openIt bool     // the list is still to be opened, at the next draw
 	pop    *popup   // the open list
 	arrow  Rect     // the arrow that opens it, set by drawChoiceEdit
@@ -45,6 +47,14 @@ func (t *Table) Edit(row, col int) bool {
 	if t.Choices != nil {
 		e.items, e.free = t.Choices(row, col)
 		e.openIt = len(e.items) > 0 && !e.free
+	}
+	if len(e.items) > 0 {
+		e.f.OnChange = func() {
+			e.typed = true
+			if t.ed == e && e.r.W > 0 {
+				t.openChoices(e.r.X, e.r.Y, e.r.W)
+			}
+		}
 	}
 	e.f.Text = e.orig
 	e.f.anchor, e.f.cur, e.f.on = pos{0, 0}, len(e.f.Text), true
@@ -98,11 +108,14 @@ func (t *Table) endEdit() *cellEdit {
 // commitEdit ends the edit, reporting the text to OnEdit if it changed.
 func (t *Table) commitEdit() {
 	if e := t.endEdit(); e != nil && e.f.Text != e.orig && t.OnEdit != nil {
-		txt := e.f.Text
+		txt, listed := e.f.Text, false
 		for _, it := range e.items { // a typed item takes the item's own spelling
 			if strings.EqualFold(it, txt) {
-				txt = it
+				txt, listed = it, true
 			}
+		}
+		if len(e.items) > 0 && !e.free && !listed {
+			return // only a listed item can be committed
 		}
 		if txt != e.orig {
 			t.OnEdit(e.row, e.col, txt)
@@ -114,20 +127,72 @@ func (t *Table) commitEdit() {
 // cell at x, y, w wide; picking one commits it.
 func (t *Table) openChoices(x, y, w int32) {
 	e, a := t.ed, t.app
+	q := ""
+	if e.typed {
+		q = strings.ToLower(e.f.Text)
+	}
+	e.match = e.match[:0]
+	var names []string
 	cur := -1
 	for i, it := range e.items {
-		if strings.EqualFold(it, e.f.Text) {
-			cur = i
+		if !strings.Contains(strings.ToLower(it), q) {
+			continue
 		}
+		if cur < 0 && (q != "" || strings.EqualFold(it, e.f.Text)) {
+			cur = len(names)
+		}
+		e.match = append(e.match, i)
+		names = append(names, it)
 	}
-	a.openPopup(x, y+t.rowH+a.uy(a.metrics().DropGap), w, e.items, cur, func(i int) {
+	a.dirty = true
+	if len(names) == 0 { // nothing matches: no list, and the edit goes on
+		if e.pop != nil && a.popup == e.pop {
+			a.popup = nil
+		}
+		e.pop = nil
+		return
+	}
+	if e.pop != nil && a.popup == e.pop {
+		e.pop.items, e.pop.current, e.pop.kb = names, cur, 0
+		return
+	}
+	a.openPopup(x, y+t.rowH+a.uy(a.metrics().DropGap), w, names, cur, func(i int) {
 		if t.ed == e {
-			e.f.Text = e.items[i]
+			e.f.Text = e.items[e.match[i]]
 			t.commitEdit()
 		}
 	})
 	e.pop = a.popup
-	a.dirty = true
+	e.pop.onKey = func(sc int32) bool { return t.choiceKey(e, sc) }
+}
+
+// choiceKey is the open list's first look at a key: the keys that edit the
+// text go to the field, and Enter takes the highlighted match unless the
+// editor allows free text and the arrow keys are on nothing.
+func (t *Table) choiceKey(e *cellEdit, sc int32) bool {
+	if t.ed != e {
+		return false
+	}
+	switch sc {
+	case scBackspace, scDelete, scLeft, scRight, scHome, scEnd:
+		e.f.key(sc, ctrlHeld)
+	case scReturn, scKPEnter:
+		p := t.app.popup
+		switch {
+		case p.kb > 0:
+			t.app.choose(p, p.kb-1)
+		case !e.free && p.current >= 0:
+			t.app.choose(p, p.current)
+		case e.free:
+			t.app.popup, e.pop = nil, nil
+			t.commitEdit()
+		default:
+			return false
+		}
+	default:
+		return false
+	}
+	return true
 }
 
 // cancelEdit ends the edit and drops what was typed.
@@ -210,14 +275,7 @@ func (t *Table) drawChoiceEdit(c *Canvas, e *cellEdit, x, y, w int32) {
 	m := a.metrics()
 	aw := a.ux(m.DropW)
 	e.arrow = Rect{x + w - aw, y, aw, t.rowH}
-	if e.free {
-		a.drawFieldIn(&e.f, x, y, w-aw, t.rowH, false)
-	} else {
-		a.focusSeen = true
-		a.border(x, y, w, t.rowH, a.ux(m.PadSmall), a.ux(m.DropBorder), th.Accent, th.Field, true)
-		pad := a.ux(m.FieldPad)
-		c.Text(c.Ellipsize(e.f.Text, w-aw-pad, 13, false), x+pad, y+(t.rowH-c.LineHeight(13, false))/2, 13, false, th.Text)
-	}
+	a.drawFieldIn(&e.f, x, y, w-aw, t.rowH, false)
 	c.Text("▼", x+w-aw+a.ux(m.PadSmall), y+(t.rowH-c.LineHeight(9, false))/2, 9, false, th.Muted)
 	a.onClick(e.arrow.X, e.arrow.Y, e.arrow.W, e.arrow.H, func(bool) {
 		if t.ed == e && e.pop == nil {
