@@ -94,8 +94,8 @@ func (a *App) click(double bool) {
 			return
 		}
 	}
-	// A click outside every field ends editing.
-	if top == layerPage {
+	// A click outside every field ends editing, on the page or in a modal.
+	if top != layerPopup {
 		a.blur()
 	}
 }

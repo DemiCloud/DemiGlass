@@ -94,3 +94,37 @@ func TestEditableComboClickPlacesCaret(t *testing.T) {
 		t.Fatalf("a click should place the caret, not replace the text: %q", got)
 	}
 }
+
+type fieldComboView struct {
+	f  *Field
+	cb *Combo
+}
+
+func (v fieldComboView) Draw(c *Canvas, r Rect) {
+	c.Field(v.f, r.X+10, r.Y+10, 200)
+	v.cb.Draw(c, r.X+10, r.Y+60, 200)
+}
+func (v fieldComboView) Event(e Event) bool { return v.cb.Event(e) }
+
+func TestComboClickTakesFocusFromField(t *testing.T) {
+	for _, arrow := range []bool{false, true} {
+		f := &Field{}
+		cb := &Combo{Items: []string{"a", "b"}, Selected: -1, Editable: true, Placeholder: "pick"}
+		s := NewSim(Config{Root: comboView{&Combo{}}}, 300, 200)
+		s.App().PushModal(fieldComboView{f, cb}) // a dialog: the page layer is not the top
+		s.Frame()
+		s.App().Focus(f)
+		s.Frame()
+		x, y := cb.rect.X+20, cb.rect.Y+cb.rect.H/2
+		if arrow {
+			x = cb.arrow.X + 4
+		}
+		s.Click(x, y)
+		if s.App().focus != nil {
+			t.Fatalf("arrow=%v: the Field kept the keyboard after the Combo was clicked", arrow)
+		}
+		if !cb.focused {
+			t.Fatalf("arrow=%v: the Combo is not focused", arrow)
+		}
+	}
+}
