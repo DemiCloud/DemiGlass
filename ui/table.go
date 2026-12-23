@@ -699,7 +699,7 @@ func (t *Table) colAt(x int32) (i int, edge bool) {
 		if k == len(t.cols)-1 { // the last edge is the table's border: give it room inside
 			in = t.app.px(14)
 		}
-		if rx >= c.x+c.w-in && rx < c.x+c.w+h {
+		if len(t.cols) > 1 && rx >= c.x+c.w-in && rx < c.x+c.w+h { // a lone column has nothing to trade width with
 			return k, true
 		}
 		if rx >= c.x && rx < c.x+c.w {
@@ -795,7 +795,9 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 			}
 			a.glyph(kind, Rect{ax, r.Y + t.hdrH/2, 0, 0}, th.Muted)
 		}
-		a.separator(Rect{x + cp.w - 1, r.Y + a.uy(a.metrics().PadSmall), 1, t.hdrH - 2*a.uy(a.metrics().PadSmall)}, true, th.Line)
+		if k < len(t.cols)-1 || cp.x+cp.w < r.W { // the last column's edge is the table's border when it fills the width: no divider there
+			a.separator(Rect{x + cp.w - 1, r.Y + a.uy(a.metrics().PadSmall), 1, t.hdrH - 2*a.uy(a.metrics().PadSmall)}, true, th.Line)
+		}
 	}
 	if t.mode == tblHeader && t.moved {
 		var x int32
