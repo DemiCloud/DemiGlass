@@ -55,7 +55,7 @@ func (t *Table) Edit(row, col int) bool {
 	}
 	if t.DateFormat != nil && len(e.items) == 0 {
 		if l := t.DateFormat(row, col); l != "" {
-			e.dp = &DatePicker{Format: l, app: a}
+			e.dp = &DatePicker{Format: l, app: a, always: true}
 			e.dp.OnChange = func(d time.Time) {
 				if t.ed == e {
 					e.f.Text = ""

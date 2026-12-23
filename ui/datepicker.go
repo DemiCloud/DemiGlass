@@ -64,6 +64,7 @@ type DatePicker struct {
 	keepEdit bool // the calendar was closed by the keyboard: the edit goes on
 
 	editing bool   // the text is being typed
+	always  bool   // Set reports a pick of the day already held (a Table cell commits on any pick)
 	buf     string // what has been typed
 	fresh   bool   // buf is untouched: the next character replaces it
 	bad     string // committed text that is no date; kept and shown as invalid
@@ -179,7 +180,7 @@ func (dp *DatePicker) Set(t time.Time) {
 	if dp.app != nil {
 		dp.app.dirty = true
 	}
-	if t.Equal(dateOnly(dp.Value)) && t.IsZero() == dp.Value.IsZero() {
+	if !dp.always && t.Equal(dateOnly(dp.Value)) && t.IsZero() == dp.Value.IsZero() {
 		return
 	}
 	dp.Value = t

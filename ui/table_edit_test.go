@@ -347,3 +347,14 @@ func TestTableDateCalendarPick(t *testing.T) {
 		t.Fatal(*log)
 	}
 }
+
+func TestTableDateCalendarPickSameDay(t *testing.T) {
+	s, tb, log := newDateCellSim()
+	s.Click(150, rowY(0))
+	s.Key(KeyF2)
+	s.Key(scF4)
+	s.Key(scReturn) // the day the cell already holds
+	if _, _, ok := tb.Editing(); ok || len(*log) != 0 {
+		t.Fatal("picking the held day must end the edit without a change:", *log)
+	}
+}
