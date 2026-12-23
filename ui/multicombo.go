@@ -200,10 +200,12 @@ func (mc *MultiCombo) Draw(c *Canvas, x, y, w int32) int32 {
 		on := a.stop(mc, mc.rect, mc.openList, nil)
 		if on {
 			mc.focused = true
-		} else if mc.kbOn {
+		} else if mc.kbOn && a.layer >= a.top() { // a popup over it hides the stop but keeps the focus
 			mc.focused = false
 		}
-		mc.kbOn = on
+		if a.layer >= a.top() {
+			mc.kbOn = on
+		}
 	}
 	if (!mc.focused || mc.Disabled) && mc.fld.Text != "" {
 		mc.clearText()
@@ -414,7 +416,7 @@ func (mc *MultiCombo) listKey(sc int32) bool {
 		case p.kb > 0:
 			mc.app.choose(p, p.kb-1)
 		case mc.fld.Text != "" && firstItem(mc.match) >= 0:
-			mc.pick(firstItem(mc.match))
+			mc.pick(mc.match[firstItem(mc.match)])
 		default:
 			mc.closeList()
 		}

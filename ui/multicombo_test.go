@@ -156,3 +156,30 @@ func TestSimKeyReleasesModifiers(t *testing.T) {
 		t.Fatal("modifiers still held after Key")
 	}
 }
+
+func newDevSim() (*Sim, *MultiCombo) {
+	mc := &MultiCombo{Items: []string{"developers", "idm_admins"}}
+	return NewSim(Config{Root: multiView{mc}}, 320, 300), mc
+}
+
+func TestMultiComboEnterPicksFilteredMatch(t *testing.T) {
+	s, mc := newDevSim()
+	s.Click(60, 20)
+	s.Type("idm")
+	s.Key(KeyReturn)
+	if !reflect.DeepEqual(mc.Chosen(), []int{1}) {
+		t.Fatalf("chosen %v, want [1] (idm_admins)", mc.Chosen())
+	}
+}
+
+func TestMultiComboAppFocusKeepsTextWhenListOpens(t *testing.T) {
+	s, mc := newDevSim()
+	s.Frame()
+	s.App().Focus(mc)
+	s.Frame()
+	s.Type("idm")
+	s.Key(KeyReturn)
+	if !reflect.DeepEqual(mc.Chosen(), []int{1}) {
+		t.Fatalf("chosen %v, want [1] (idm_admins)", mc.Chosen())
+	}
+}
