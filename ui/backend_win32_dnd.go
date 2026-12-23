@@ -19,7 +19,18 @@ var (
 	pRegisterDragDrop = ole32.NewProc("RegisterDragDrop")
 	pRevokeDragDrop   = ole32.NewProc("RevokeDragDrop")
 	pReleaseStgMedium = ole32.NewProc("ReleaseStgMedium")
+
+	pRegisterClipboardFormat = windows.NewLazySystemDLL("user32.dll").NewProc("RegisterClipboardFormatW")
+	// cfURL is the "UniformResourceLocatorW" format browsers put on a dragged
+	// link; it is 0 if the system will not register it.
+	cfURL = registerFormat("UniformResourceLocatorW")
 )
+
+func registerFormat(name string) uint16 {
+	p, _ := windows.UTF16PtrFromString(name)
+	r, _, _ := pRegisterClipboardFormat.Call(uintptr(unsafe.Pointer(p)))
+	return uint16(r)
+}
 
 const (
 	cfUnicodeText = 13
@@ -123,7 +134,7 @@ func dataKinds(obj uintptr) DropKind {
 	if dataHas(obj, cfHDrop) {
 		k |= DropFiles
 	}
-	if dataHas(obj, cfUnicodeText) {
+	if dataHas(obj, cfUnicodeText) || (cfURL != 0 && dataHas(obj, cfURL)) {
 		k |= DropText
 	}
 	return k
@@ -219,7 +230,11 @@ func (o *dropObj) take(data uintptr, x, y int32, eff uintptr) uintptr {
 			return hrOK
 		}
 	}
-	if m, ok := dataGet(data, cfUnicodeText); ok {
+	text := uint16(cfUnicodeText)
+	if !dataHas(data, cfUnicodeText) && cfURL != 0 {
+		text = cfURL
+	}
+	if m, ok := dataGet(data, text); ok {
 		var s string
 		if p := call(pGlobalLock, m.h); p != 0 {
 			s = windows.UTF16PtrToString((*uint16)(comPtr(p)))
