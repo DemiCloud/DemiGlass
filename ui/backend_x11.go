@@ -614,6 +614,26 @@ func (b *x11Backend) center() {
 	xproto.ConfigureWindow(b.c, b.win, xproto.ConfigWindowX|xproto.ConfigWindowY, []uint32{uint32(max(x, 0)), uint32(max(y, 0))})
 }
 
+// workArea is the first desktop's _NET_WORKAREA, else the whole root window.
+func (b *x11Backend) workArea() (Rect, bool) {
+	if at, err := xproto.InternAtom(b.c, true, uint16(len("_NET_WORKAREA")), "_NET_WORKAREA").Reply(); err == nil && at.Atom != 0 {
+		r, err := xproto.GetProperty(b.c, false, b.root, at.Atom, xproto.AtomCardinal, 0, 4).Reply()
+		if err == nil && r.Format == 32 && len(r.Value) >= 16 {
+			u := func(i int) int32 {
+				return int32(uint32(r.Value[i]) | uint32(r.Value[i+1])<<8 | uint32(r.Value[i+2])<<16 | uint32(r.Value[i+3])<<24)
+			}
+			if u(8) > 0 && u(12) > 0 {
+				return Rect{X: u(0), Y: u(4), W: u(8), H: u(12)}, true
+			}
+		}
+	}
+	g, err := xproto.GetGeometry(b.c, xproto.Drawable(b.root)).Reply()
+	if err != nil {
+		return Rect{}, false
+	}
+	return Rect{W: int32(g.Width), H: int32(g.Height)}, true
+}
+
 func (b *x11Backend) minimize() {
 	if b.shown {
 		b.sendRoot(b.a.wmChangeState, 3) // IconicState

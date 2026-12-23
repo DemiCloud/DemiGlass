@@ -399,6 +399,23 @@ func (a *App) CaptureMouse(on bool) {
 	})
 }
 
+// CanCapture reports whether CaptureMouse works here: on Windows and X11,
+// not on Wayland, macOS or in a terminal. Call it on the UI goroutine.
+func (a *App) CanCapture() bool {
+	_, ok := a.win.drv.(interface{ captureMouse(bool) })
+	return ok
+}
+
+// WorkArea is the part of the screen the window is on that is free of the
+// taskbar and panels, in screen pixels. ok is false where it is not known
+// (Wayland, a terminal). Call it on the UI goroutine.
+func (a *App) WorkArea() (r Rect, ok bool) {
+	if w, has := a.win.drv.(interface{ workArea() (Rect, bool) }); has {
+		return w.workArea()
+	}
+	return Rect{}, false
+}
+
 // SetIcon replaces the window's icon (the Dock's on macOS). It does nothing
 // on Wayland, which takes the icon from the app's desktop file, or in a
 // terminal.

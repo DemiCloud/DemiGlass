@@ -676,6 +676,15 @@ func (b *win32Backend) center() {
 	call(pSetWindowPos, h, 0, uintptr(x), uintptr(y), 0, 0, swpNoSize|swpNoZOrder|swpNoActivate)
 }
 
+// workArea is the monitor's area without the taskbar.
+func (b *win32Backend) workArea() (Rect, bool) {
+	mi, ok := b.monitor()
+	if !ok {
+		return Rect{}, false
+	}
+	return Rect{X: mi.work[0], Y: mi.work[1], W: mi.work[2] - mi.work[0], H: mi.work[3] - mi.work[1]}, true
+}
+
 // recenter puts the pointer at the middle of the client area.
 func (b *win32Backend) recenter() {
 	p := point{b.cw / 2, b.ch / 2}

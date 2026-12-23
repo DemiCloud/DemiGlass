@@ -24,6 +24,11 @@ type Frame struct {
 	dirty bool
 	rn    *renderer
 	tex   *texture
+
+	pre      *texture // the picture enlarged by whole pixels, for FrameOpts.Prescale
+	preK     int32    // pre's scale factor
+	preDirty bool     // pix changed since pre was built
+	prePix   []byte
 }
 
 // NewFrame makes a w by h frame, black and transparent until Update.
@@ -62,7 +67,7 @@ func (f *Frame) Update(pix []byte, stride int, format FrameFormat) {
 			copy(dst, src)
 		}
 	}
-	f.dirty = true
+	f.dirty, f.preDirty = true, true
 }
 
 // Close releases the frame's picture memory held by the display.
@@ -70,13 +75,24 @@ func (f *Frame) Close() {
 	if f.rn != nil && f.tex != nil {
 		f.rn.pnt.free(f.tex.img)
 	}
-	f.rn, f.tex = nil, nil
+	if f.rn != nil && f.pre != nil {
+		f.rn.pnt.free(f.pre.img)
+	}
+	f.rn, f.tex, f.pre, f.prePix, f.preK = nil, nil, nil, nil, 0
 }
 
 // FrameOpts are the options of Canvas.Frame.
 type FrameOpts struct {
 	Nearest bool // scale with hard pixels, else smoothly
+	// Prescale, with smooth scaling, first enlarges the picture by a whole
+	// number with hard pixels and then scales that smoothly, which keeps a
+	// low-resolution picture sharp without the uneven pixels of Nearest. It
+	// costs memory and a copy per update, and has no effect with Nearest.
+	Prescale bool
 }
+
+// maxPrescale caps the whole-number enlargement of FrameOpts.Prescale.
+const maxPrescale = 8
 
 // Frame draws f scaled to fit r, keeping its aspect ratio and centred. A
 // terminal draws nothing; check Cells and fall back to text.
@@ -106,5 +122,54 @@ func (c *Canvas) Frame(f *Frame, r Rect, o FrameOpts) {
 	if h > r.H {
 		w, h = r.H*f.w/f.h, r.H
 	}
-	rn.pnt.draw(f.tex.img, nil, Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h}, f.tex.mod, !o.Nearest)
+	dst := Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h}
+	if o.Prescale && !o.Nearest {
+		if k := min((w+f.w-1)/f.w, maxPrescale); k > 1 {
+			if t := f.prescaled(rn, k); t != nil {
+				t.used = rn.frame
+				rn.pnt.draw(t.img, nil, dst, f.tex.mod, true)
+				return
+			}
+		}
+	}
+	rn.pnt.draw(f.tex.img, nil, dst, f.tex.mod, !o.Nearest)
+}
+
+// prescaled returns the picture enlarged k times with hard pixels, rebuilding
+// it when the picture or k changed, or nil if there is no memory for it.
+func (f *Frame) prescaled(rn *renderer, k int32) *texture {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.pre == nil || f.preK != k {
+		if f.pre != nil {
+			rn.pnt.free(f.pre.img)
+			f.pre = nil
+		}
+		id := rn.pnt.newImage(f.w*k, f.h*k)
+		if id == 0 {
+			return nil
+		}
+		f.pre = &texture{img: id, w: f.w * k, h: f.h * k, mod: color.NRGBA{255, 255, 255, 255}}
+		f.preK, f.preDirty = k, true
+		f.prePix = make([]byte, int(f.w*k)*int(f.h*k)*4)
+	}
+	if f.preDirty {
+		w, kk := int(f.w), int(k)
+		stride := w * kk * 4
+		for y := 0; y < int(f.h); y++ {
+			row := f.prePix[y*kk*stride : y*kk*stride+stride]
+			for x := 0; x < w; x++ {
+				px := f.pix[(y*w+x)*4 : (y*w+x)*4+4]
+				for i := 0; i < kk; i++ {
+					copy(row[(x*kk+i)*4:], px)
+				}
+			}
+			for i := 1; i < kk; i++ {
+				copy(f.prePix[(y*kk+i)*stride:], row)
+			}
+		}
+		rn.pnt.update(f.pre.img, f.prePix, stride)
+		f.preDirty = false
+	}
+	return f.pre
 }
