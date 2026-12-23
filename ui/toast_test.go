@@ -5,6 +5,20 @@ import (
 	"time"
 )
 
+func TestNotifyFallsBackToToast(t *testing.T) {
+	s := NewSim(Config{Root: nullView{}}, 400, 300)
+	if s.App().Notify(Notification{Title: "Session", Body: "expires soon"}) {
+		t.Fatal("the sim has no OS notifications")
+	}
+	s.Frame()
+	if !s.Has("Session: expires soon") {
+		t.Fatal("no toast fallback")
+	}
+	if notifyText(Notification{Body: "b"}) != "b" || notifyText(Notification{Title: "t"}) != "t" {
+		t.Fatal("notifyText with one part")
+	}
+}
+
 func TestToastShowsAndExpires(t *testing.T) {
 	s := NewSim(Config{Root: nullView{}}, 400, 300)
 	s.App().Toast("Saved")

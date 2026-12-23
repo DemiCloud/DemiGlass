@@ -1568,6 +1568,10 @@ func wlProbe() bool {
 
 func (b *waylandBackend) setTray(t *Tray, post func(func())) bool { return sniSet(&b.tray, t, post) }
 
+func (b *waylandBackend) notify(n Notification, post func(func()), failed func()) bool {
+	return dbusNotify(n, post, failed)
+}
+
 // hide takes the window off the screen.
 func (b *waylandBackend) hide() {
 	b.minimize() // a Wayland client cannot unmap its window and map it again

@@ -147,7 +147,9 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	row := c.RowHeight()
 	s.scroll.ContentH = 30 * row
 	c.ContextMenu(view, func() []ui.MenuItem {
-		return []ui.MenuItem{{Label: "Top", Do: func() { s.scroll.Top = 0 }}, {Label: "Toast", Do: func() { c.Toast("From the context menu") }}}
+		return []ui.MenuItem{{Label: "Top", Do: func() { s.scroll.Top = 0 }}, {Label: "Toast", Do: func() { c.Toast("From the context menu") }}, {Label: "OS notification", Do: func() {
+			c.Notify(ui.Notification{Title: "Gallery", Body: "Your session is about to expire", Urgent: true})
+		}}}
 	})
 	body := s.scroll.Draw(c, view)
 	c.Region(view, "Scrolling lines")

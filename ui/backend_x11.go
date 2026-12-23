@@ -1254,6 +1254,10 @@ func (b *x11Backend) convert(target xproto.Atom) ([]byte, bool) {
 
 func (b *x11Backend) setTray(t *Tray, post func(func())) bool { return sniSet(&b.tray, t, post) }
 
+func (b *x11Backend) notify(n Notification, post func(func()), failed func()) bool {
+	return dbusNotify(n, post, failed)
+}
+
 // hide takes the window off the screen and the taskbar.
 func (b *x11Backend) hide() {
 	b.shown = false

@@ -284,26 +284,29 @@ var (
 // win32Backend is one top-level window. The scratch fields are the structs
 // passed to the OS: they live here, on the heap, so their addresses hold.
 type win32Backend struct {
-	dropEff  atomic.Uint32  // the DropEffect an external drag would get
-	hwnd     atomic.Uintptr // 0 before open and after close; wake reads it from any goroutine
-	opts     windowOpts
-	wr       [4]int32 // scratch for GetWindowRect
-	cw, ch   int32    // client size, kept through minimize
-	startMax bool     // maximize at the first show
-	fs       bool     // fullscreen; fsStyle, fsRect and fsMax are what to go back to
-	fsStyle  uintptr
-	fsRect   [4]int32
-	fsMax    bool
-	hicon    uintptr
-	drop     *dropObj        // the OLE drop target; nil if OLE did not start
-	tray     *Tray           // the notification-area icon, or nil
-	nidKeep  *notifyIconData // the shell reads it through a bare pointer: keeping it here puts it on the heap, where the stack cannot move it
-	trayIcon uintptr
-	trayPost func(func())
-	cursor   uintptr // pointer handle over the client area; 0 is the class default
-	events   []Event
-	sizing   bool // inside the OS's move/size loop, where our own loop does not run
-	inFrame  bool // a frame is being drawn from the window procedure
+	dropEff    atomic.Uint32  // the DropEffect an external drag would get
+	hwnd       atomic.Uintptr // 0 before open and after close; wake reads it from any goroutine
+	opts       windowOpts
+	wr         [4]int32 // scratch for GetWindowRect
+	cw, ch     int32    // client size, kept through minimize
+	startMax   bool     // maximize at the first show
+	fs         bool     // fullscreen; fsStyle, fsRect and fsMax are what to go back to
+	fsStyle    uintptr
+	fsRect     [4]int32
+	fsMax      bool
+	hicon      uintptr
+	drop       *dropObj        // the OLE drop target; nil if OLE did not start
+	tray       *Tray           // the notification-area icon, or nil
+	nidKeep    *notifyIconData // the shell reads it through a bare pointer: keeping it here puts it on the heap, where the stack cannot move it
+	trayIcon   uintptr
+	trayPost   func(func())
+	toastTmp   bool // a temporary icon carries the toast (no tray icon)
+	toastGen   int
+	toastClick func()  // the click handler of the notification last shown
+	cursor     uintptr // pointer handle over the client area; 0 is the class default
+	events     []Event
+	sizing     bool // inside the OS's move/size loop, where our own loop does not run
+	inFrame    bool // a frame is being drawn from the window procedure
 
 	pending  uint16 // a high surrogate waiting for its low one
 	imeOn    bool   // the window has its input method context
@@ -496,6 +499,7 @@ func (b *win32Backend) close() {
 		winMu.Unlock()
 	}
 	b.setTray(nil, nil)
+	b.dropToastIcon(0)
 	if b.hicon != 0 {
 		call(pDestroyIcon, b.hicon)
 		b.hicon = 0
@@ -890,7 +894,7 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 			}
 		}
 	case wmTray:
-		b.trayEvent(lp)
+		b.trayEvent(wp, lp)
 		return 0
 	case wmClose:
 		b.push(Event{Kind: eventQuit})

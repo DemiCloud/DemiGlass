@@ -113,6 +113,13 @@ func (m *windowManager) setTray(t *Tray) bool {
 	return false
 }
 
+func (m *windowManager) notify(n Notification, failed func()) bool {
+	if d, is := notifierOf(m.drv); is {
+		return d.notify(n, m.post, failed)
+	}
+	return false
+}
+
 func (m *windowManager) hide() {
 	m.post(func() {
 		if d, is := trayOf(m.drv); is {

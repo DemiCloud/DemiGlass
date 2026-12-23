@@ -196,6 +196,9 @@ func (c *Canvas) Say(msg string, isErr bool) { c.a.say(msg, isErr) }
 // Toast shows text as a transient notification, see App.Toast.
 func (c *Canvas) Toast(text string) { c.a.Toast(text) }
 
+// Notify shows n as an OS notification, see App.Notify.
+func (c *Canvas) Notify(n Notification) bool { return c.a.Notify(n) }
+
 // CaptionButtons draws a borderless window's minimize, maximize (or
 // restore) and close buttons at the right of r, the title bar, and returns
 // the x where they start: HitTest should not answer HitDrag from there on.
