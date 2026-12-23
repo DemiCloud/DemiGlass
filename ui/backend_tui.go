@@ -36,6 +36,7 @@ type tuiBackend struct {
 	sigc  chan os.Signal
 	out   []Event
 	ascii bool // draw plain ASCII stand-ins for box and symbol glyphs
+	caps  termCaps
 
 	pasting bool // inside a bracketed paste
 	paste   []rune
@@ -49,6 +50,7 @@ type tuiBackend struct {
 }
 
 func (b *tuiBackend) open(o windowOpts) error {
+	b.caps = detectTermCaps() // before the screen takes the terminal over
 	scr, err := tuiScreen()
 	if err != nil {
 		return err
