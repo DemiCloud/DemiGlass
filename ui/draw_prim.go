@@ -44,6 +44,8 @@ type shapePainter interface {
 	rule(r Rect, vertical bool, c color.NRGBA)
 	// underline underlines the text whose top is ty over the span of r.
 	underline(r Rect, ty int32, c color.NRGBA)
+	// strike strikes through the text whose top is ty over the span of r.
+	strike(r Rect, ty int32, c color.NRGBA)
 	// caret marks the insertion point r (a thin rect) in a text.
 	caret(r Rect, c color.NRGBA)
 	checkBox(r Rect, on bool, border, fill, mark color.NRGBA, focus bool)
@@ -235,6 +237,15 @@ func (a *App) underline(r Rect, ty int32, c RGBA) {
 }
 
 // caret marks the insertion point at r, a thin rect.
+// strike strikes through the text whose top is ty over the span of r.
+func (a *App) strike(r Rect, ty int32, c RGBA) {
+	if sp := a.shapes(); sp != nil {
+		sp.strike(r, ty, nrgba(c))
+		return
+	}
+	a.fill(r.X, r.Y, r.W, r.H, c)
+}
+
 func (a *App) caret(r Rect, c RGBA) {
 	if sp := a.shapes(); sp != nil {
 		sp.caret(r, nrgba(c))

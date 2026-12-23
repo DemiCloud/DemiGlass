@@ -98,6 +98,9 @@ func (s *CellSim) Bg(col, row int) RGBA { return RGBA(s.Cell(col, row).bg) }
 // Reverse reports whether the cell col, row is in reverse video.
 func (s *CellSim) Reverse(col, row int) bool { return s.Cell(col, row).attr&attrRev != 0 }
 
+// Struck reports whether the cell col, row is struck through.
+func (s *CellSim) Struck(col, row int) bool { return s.Cell(col, row).attr&attrStrike != 0 }
+
 // Underlined reports whether the cell col, row is underlined.
 func (s *CellSim) Underlined(col, row int) bool { return s.Cell(col, row).attr&attrUnder != 0 }
 

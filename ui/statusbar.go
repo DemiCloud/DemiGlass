@@ -1,13 +1,20 @@
 package ui
 
+// TextRun is a piece of text in a StatusSection, optionally struck through.
+type TextRun struct {
+	Text   string
+	Strike bool
+}
+
 // StatusSection is one cell of a StatusBar.
 type StatusSection struct {
 	Text    string
-	Width   float64 // logical pixels; 0 shares what the fixed sections leave
-	Align   Align   // of the text inside the cell
-	OnClick func()  // makes the cell a button
-	Tip     string  // tooltip
-	Live    bool    // a screen reader speaks the text whenever it changes
+	Runs    []TextRun // replaces Text when set: parts of the text may be struck through
+	Width   float64   // logical pixels; 0 shares what the fixed sections leave
+	Align   Align     // of the text inside the cell
+	OnClick func()    // makes the cell a button
+	Tip     string    // tooltip
+	Live    bool      // a screen reader speaks the text whenever it changes
 }
 
 // StatusBar is a strip of sections along the bottom of the window. Draw it
@@ -64,8 +71,15 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 		cell := Rect{x, r.Y + top, w, r.H - top}
 		x += w
 		text, col := sec.Text, th.Muted
+		if len(sec.Runs) > 0 {
+			text = ""
+			for _, r := range sec.Runs {
+				text += r.Text
+			}
+		}
+		runs := sec.Runs
 		if i == 0 && a.message != "" {
-			text = a.message
+			text, runs = a.message, nil
 			if a.msgErr {
 				col = th.Error
 			}
@@ -95,6 +109,9 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 			c.Tooltip(cell, sec.Tip)
 		}
 		room := w - 2*pad
+		if len(runs) > 0 && c.TextWidth(text, 13, false) > room { // too long: plain and ellipsized
+			runs = nil
+		}
 		text = c.Ellipsize(text, room, 13, false)
 		tx := cell.X + pad
 		switch sec.Align {
@@ -103,7 +120,17 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 		case AlignCenter:
 			tx = cell.X + (w-c.TextWidth(text, 13, false))/2
 		}
-		c.Text(text, tx, cell.Y+(cell.H-c.LineHeight(13, false))/2, 13, false, col)
+		ty := cell.Y + (cell.H-c.LineHeight(13, false))/2
+		if len(runs) == 0 {
+			c.Text(text, tx, ty, 13, false, col)
+		}
+		for _, r := range runs {
+			if r.Strike {
+				tx += c.StrikeText(r.Text, tx, ty, 13, false, col)
+			} else {
+				tx += c.Text(r.Text, tx, ty, 13, false, col)
+			}
+		}
 		if i < n-1 {
 			if a.rd.cell { // a rule glyph in the section's last column
 				a.separator(Rect{cell.X + w - cellW, r.Y, cellW, r.H}, true, th.Line)

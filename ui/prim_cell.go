@@ -15,6 +15,7 @@ const (
 	attrUnder
 	attrRev
 	attrDim
+	attrStrike
 )
 
 // nearestCell is the cell v falls in when rounding to the nearest boundary,
@@ -136,6 +137,16 @@ func (p *cellPainter) underline(r Rect, ty int32, c color.NRGBA) {
 	for x := c0; x < c1; x++ {
 		if k := p.at(x, row); k != nil {
 			k.attr |= attrUnder
+		}
+	}
+}
+
+func (p *cellPainter) strike(r Rect, ty int32, c color.NRGBA) {
+	row := nearestCell(ty, cellH)
+	c0, _, c1, _ := p.span(r)
+	for x := c0; x < c1; x++ {
+		if k := p.at(x, row); k != nil {
+			k.attr |= attrStrike
 		}
 	}
 }

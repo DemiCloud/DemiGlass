@@ -206,6 +206,9 @@ func (b *tuiBackend) present() {
 			if k.attr&attrUnder != 0 {
 				st = st.Underline(true)
 			}
+			if k.attr&attrStrike != 0 {
+				st = st.StrikeThrough(true)
+			}
 			if k.attr&attrRev != 0 {
 				st = st.Reverse(true)
 			}

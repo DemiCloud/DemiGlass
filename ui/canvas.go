@@ -69,6 +69,14 @@ func (c *Canvas) Text(s string, x, y int32, size float64, bold bool, col RGBA) i
 	return c.a.text(s, x, y, size, bold, col)
 }
 
+// StrikeText draws s like Text with a line through it, and returns its width.
+func (c *Canvas) StrikeText(s string, x, y int32, size float64, bold bool, col RGBA) int32 {
+	w := c.a.text(s, x, y, size, bold, col)
+	lh := c.a.lineHeight(size, bold)
+	c.a.strike(Rect{x, y + lh/2, w, max(lh/14, 1)}, y, col)
+	return w
+}
+
 // MonoText draws s in the monospaced face and returns its width.
 func (c *Canvas) MonoText(s string, x, y int32, col RGBA) int32 { return c.a.monoText(s, x, y, col) }
 

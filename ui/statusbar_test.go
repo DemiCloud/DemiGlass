@@ -40,3 +40,30 @@ func TestStatusBar(t *testing.T) {
 		t.Fatal("a message should replace the first section")
 	}
 }
+
+type runsView struct{ b *StatusBar }
+
+func (v runsView) Draw(c *Canvas, r Rect) {
+	h := v.b.Height(c)
+	v.b.Sections = []StatusSection{{Runs: []TextRun{
+		{Text: "Listening ("}, {Text: "mDNS", Strike: true}, {Text: " · SSDP)"},
+	}}}
+	v.b.Draw(c, Rect{r.X, r.Y + r.H - h, r.W, h})
+}
+func (v runsView) Event(e Event) bool { return false }
+
+func TestStatusBarStrikeRuns(t *testing.T) {
+	s := NewCellSim(Config{Root: runsView{&StatusBar{}}, Theme: tuiPtr(DarkTheme())}, 40, 4)
+	col, row, ok := s.Find("mDNS")
+	if !ok {
+		t.Fatalf("runs not drawn:\n%s", s.Grid())
+	}
+	for i := 0; i < 4; i++ {
+		if !s.Struck(col+i, row) {
+			t.Fatalf("cell %d of mDNS not struck", i)
+		}
+	}
+	if s.Struck(col-1, row) || s.Struck(col+4, row) {
+		t.Fatal("strike spills past the run")
+	}
+}
