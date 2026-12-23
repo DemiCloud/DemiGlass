@@ -1,6 +1,9 @@
 package ui
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // cellEdit is the text field laid over a table cell being edited.
 type cellEdit struct {
@@ -17,6 +20,8 @@ type cellEdit struct {
 	openIt bool     // the list is still to be opened, at the next draw
 	pop    *popup   // the open list
 	arrow  Rect     // the arrow that opens it, set by drawChoiceEdit
+
+	dp *DatePicker // a date cell: owns the calendar and parses the text; never drawn
 }
 
 // editable reports whether the cell at row, col can be edited now.
@@ -47,6 +52,29 @@ func (t *Table) Edit(row, col int) bool {
 	if t.Choices != nil {
 		e.items, e.free = t.Choices(row, col)
 		e.openIt = len(e.items) > 0 && !e.free
+	}
+	if t.DateFormat != nil && len(e.items) == 0 {
+		if l := t.DateFormat(row, col); l != "" {
+			e.dp = &DatePicker{Format: l, app: a}
+			e.dp.OnChange = func(d time.Time) {
+				if t.ed == e {
+					e.f.Text = ""
+					if !d.IsZero() {
+						e.f.Text = d.Format(l)
+					}
+					t.commitEdit()
+				}
+			}
+			e.f.OnChange = func() {
+				if t.ed == e && e.dp.isOpen() {
+					if d, ok := e.dp.parse(e.f.Text); ok && !d.IsZero() {
+						cal := a.popup.cal
+						cal.cur, cal.mode = d, calDays
+					}
+				}
+				a.dirty = true
+			}
+		}
 	}
 	if len(e.items) > 0 {
 		e.f.OnChange = func() {
@@ -107,7 +135,9 @@ func (t *Table) endEdit() *cellEdit {
 
 // commitEdit ends the edit, reporting the text to OnEdit if it changed.
 func (t *Table) commitEdit() {
-	if e := t.endEdit(); e != nil && e.f.Text != e.orig && t.OnEdit != nil {
+	if e := t.endEdit(); e != nil && e.dp != nil {
+		t.commitDate(e)
+	} else if e != nil && e.f.Text != e.orig && t.OnEdit != nil {
 		txt, listed := e.f.Text, false
 		for _, it := range e.items { // a typed item takes the item's own spelling
 			if strings.EqualFold(it, txt) {
@@ -121,6 +151,47 @@ func (t *Table) commitEdit() {
 			t.OnEdit(e.row, e.col, txt)
 		}
 	}
+}
+
+// commitDate reports a date cell's edit: the text read in the cell's layout
+// and written back in it, so "2/3/2026" in an ISO column is "2026-03-02".
+// Text that is no date is dropped.
+func (t *Table) commitDate(e *cellEdit) {
+	if t.OnEdit == nil {
+		return
+	}
+	d, ok := e.dp.parse(e.f.Text)
+	if !ok {
+		return
+	}
+	txt := ""
+	if !d.IsZero() {
+		txt = d.Format(e.dp.layout())
+	}
+	was := strings.TrimSpace(e.orig)
+	if od, ok := e.dp.parse(was); ok && !od.IsZero() {
+		was = od.Format(e.dp.layout())
+	}
+	if txt != was {
+		t.OnEdit(e.row, e.col, txt)
+	}
+}
+
+// openCalendar opens the calendar of the edited date cell under the cell at
+// x, y, w wide, on the day the text holds, else the cell's own, else today.
+func (t *Table) openCalendar(x, y, w int32) {
+	e := t.ed
+	if e == nil || e.dp == nil || e.dp.isOpen() {
+		return
+	}
+	dp := e.dp
+	dp.rect = Rect{x, y, w, t.rowH}
+	dp.Value = time.Time{}
+	if d, ok := dp.parse(e.f.Text); ok {
+		dp.Value = d
+	}
+	dp.open()
+	t.app.dirty = true
 }
 
 // openChoices opens the drop-down of the edited cell's choices under the
@@ -279,7 +350,11 @@ func (t *Table) drawChoiceEdit(c *Canvas, e *cellEdit, x, y, w int32) {
 	a.drawFieldIn(&e.f, x, y, w-aw, t.rowH, false)
 	c.Text("▼", x+w-aw+a.ux(m.PadSmall), y+(t.rowH-c.LineHeight(9, false))/2, 9, false, th.Muted)
 	a.onClick(e.arrow.X, e.arrow.Y, e.arrow.W, e.arrow.H, func(bool) {
-		if t.ed == e && e.pop == nil {
+		switch {
+		case t.ed != e:
+		case e.dp != nil:
+			t.openCalendar(x, y, w)
+		case e.pop == nil:
 			t.openChoices(x, y, w)
 		}
 	})
@@ -296,9 +371,13 @@ func (a *App) cellEditKey(sc int32, ctrl, alt bool) bool {
 	if t == nil || t.ed == nil || a.focus != &t.ed.f || a.popup != nil || ctrl {
 		return false
 	}
-	if e := t.ed; len(e.items) > 0 && (sc == scF4 || alt && sc == scDown) {
+	if e := t.ed; (len(e.items) > 0 || e.dp != nil) && (sc == scF4 || alt && sc == scDown) {
 		if r := e.r; r.W > 0 {
-			t.openChoices(r.X, r.Y, r.W)
+			if e.dp != nil {
+				t.openCalendar(r.X, r.Y, r.W)
+			} else {
+				t.openChoices(r.X, r.Y, r.W)
+			}
 		}
 		return true
 	}

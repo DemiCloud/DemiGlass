@@ -282,3 +282,68 @@ func TestTableChoiceFree(t *testing.T) {
 		t.Fatal(*log)
 	}
 }
+
+func newDateCellSim() (*Sim, *Table, *[]editLog) {
+	var log []editLog
+	tb := &Table{
+		Columns:    []Column{{Title: "Name", Width: 100}, {Title: "Due", Width: 120}},
+		Len:        func() int { return 2 },
+		Cell:       func(r, c int) string { return [][]string{{"a", "2026-03-15"}, {"b", ""}}[r][c] },
+		Editable:   func(r, c int) bool { return c == 1 },
+		DateFormat: func(r, c int) string { return "2006-01-02" },
+		OnEdit:     func(r, c int, s string) { log = append(log, editLog{r, c, s}) },
+	}
+	return NewSim(Config{Root: tblView{tb}}, 600, 300), tb, &log
+}
+
+func TestTableDateTyped(t *testing.T) {
+	s, tb, log := newDateCellSim()
+	s.Click(150, rowY(1))
+	s.Key(KeyF2)
+	s.Type("2026-4-2")
+	s.Key(scReturn)
+	if _, _, ok := tb.Editing(); ok || !reflect.DeepEqual(*log, []editLog{{1, 1, "2026-04-02"}}) {
+		t.Fatal(*log)
+	}
+	// Text that is no date is dropped.
+	s.Key(KeyF2)
+	s.Type("nope")
+	s.Key(scReturn)
+	if len(*log) != 1 {
+		t.Fatal(*log)
+	}
+	// An empty text clears.
+	s.Click(150, rowY(0))
+	s.Key(KeyF2)
+	s.Key(scBackspace)
+	s.Key(scReturn)
+	if len(*log) != 2 || (*log)[1] != (editLog{0, 1, ""}) {
+		t.Fatal(*log)
+	}
+}
+
+func TestTableDateCalendarPick(t *testing.T) {
+	s, tb, log := newDateCellSim()
+	s.Click(150, rowY(0))
+	s.Key(KeyF2)
+	s.Key(scF4)
+	if tb.ed == nil || !tb.ed.dp.isOpen() {
+		t.Fatal("calendar not open")
+	}
+	s.Key(scRight) // 16 March
+	s.Key(scReturn)
+	if _, _, ok := tb.Editing(); ok || !reflect.DeepEqual(*log, []editLog{{0, 1, "2026-03-16"}}) {
+		t.Fatal(*log)
+	}
+	// Esc closes the calendar first, then cancels the edit.
+	s.Key(KeyF2)
+	s.Key(scF4)
+	s.Key(scEscape)
+	if _, _, ok := tb.Editing(); !ok {
+		t.Fatal("Esc on the calendar must keep the edit")
+	}
+	s.Key(scEscape)
+	if _, _, ok := tb.Editing(); ok || len(*log) != 1 {
+		t.Fatal(*log)
+	}
+}

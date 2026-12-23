@@ -72,6 +72,7 @@ type Table struct {
 	Editable    func(row, col int) bool                        // optional: which cells the user can edit in place (F2, Enter or a double click on one); col is an index into Columns
 	OnEdit      func(row, col int, text string)                // the user committed an edited cell whose text changed; the table shows Cell until the app's data changes
 	Choices     func(row, col int) (items []string, free bool) // optional: an editable cell with items edits with a text field and a drop-down of them: typing narrows the list and only an item can commit; free also commits typed text
+	DateFormat  func(row, col int) string                      // optional: an editable cell with a Go time layout (such as "2006-01-02") edits as a date: a text field with an arrow that opens a calendar; a pick or Enter commits the day in that layout, an empty text clears it, and text that is no date is dropped
 
 	fixed    map[int]bool // columns the user sized: the last one then no longer stretches
 	filter   string
