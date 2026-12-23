@@ -8,8 +8,12 @@ package ui
 // DISPLAY is set. The window is the terminal: cols*8 x rows*16 pixels, scale 1.
 
 import (
+	"bytes"
+	"fmt"
+	"image"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 	"unicode"
@@ -37,6 +41,9 @@ type tuiBackend struct {
 	out   []Event
 	ascii bool // draw plain ASCII stand-ins for box and symbol glyphs
 	caps  termCaps
+
+	sixels map[sixelKey][]byte // encoded pictures by source and pixel size
+	shown  []shownImage        // pictures on screen as of the last present
 
 	pasting bool // inside a bracketed paste
 	paste   []rune
@@ -217,6 +224,7 @@ func (b *tuiBackend) present() {
 		}
 	}
 	b.scr.Show()
+	b.showImages()
 }
 
 // translate turns one tcell event into zero or more Events.
@@ -224,6 +232,7 @@ func (b *tuiBackend) translate(ev tcell.Event) {
 	switch ev := ev.(type) {
 	case *tcell.EventResize:
 		b.scr.Sync()
+		b.shown = nil // the screen was redrawn without the pictures
 		b.out = append(b.out, Event{Kind: eventResize})
 	case *tcell.EventClipboard:
 		b.cb = string(ev.Data())
@@ -379,5 +388,69 @@ func (b *tuiBackend) mouse(ev *tcell.EventMouse) {
 		case now&m.mask == 0 && prev&m.mask != 0:
 			b.out = append(b.out, Event{Kind: EventMouseUp, X: x, Y: y, Button: m.btn, Ctrl: ctrl, Shift: shift, Alt: alt})
 		}
+	}
+}
+
+type sixelKey struct {
+	img  image.Image
+	w, h int
+}
+
+// shownImage is a picture drawn over its cells, and the signature of the cells
+// then: it stays until they are redrawn.
+type shownImage struct {
+	pl  imagePlace
+	sig uint64
+}
+
+// showImages draws the placed pictures over their placeholders where the
+// terminal speaks Sixel. A picture already on screen is left alone while its
+// cells are unchanged, as the screen only rewrites cells that changed.
+func (b *tuiBackend) showImages() {
+	if !b.caps.Sixel || b.ascii {
+		return
+	}
+	tty, ok := b.scr.Tty()
+	if !ok {
+		return
+	}
+	cw, ch := b.caps.CellW, b.caps.CellH
+	if cw <= 0 || ch <= 0 {
+		cw, ch = cellW, cellH
+	}
+	var now []shownImage
+	var buf bytes.Buffer
+	for _, pl := range b.places {
+		sig, ok := b.intact(pl)
+		if !ok {
+			continue
+		}
+		cur := shownImage{pl, sig}
+		now = append(now, cur)
+		if slices.Contains(b.shown, cur) {
+			continue
+		}
+		w, h := (pl.c1-pl.c0)*cw, (pl.r1-pl.r0)*ch
+		k := sixelKey{pl.img, w, h}
+		data, ok := b.sixels[k]
+		if !ok {
+			if len(b.sixels) >= 16 {
+				clear(b.sixels)
+			}
+			if b.sixels == nil {
+				b.sixels = map[sixelKey][]byte{}
+			}
+			data = sixel(pl.img, w, h)
+			b.sixels[k] = data
+		}
+		// Save the cursor, turn sixel scrolling off so a picture at the
+		// bottom edge does not scroll the screen, draw, and restore.
+		fmt.Fprintf(&buf, "\x1b7\x1b[?80h\x1b[%d;%dH", pl.r0+1, pl.c0+1)
+		buf.Write(data)
+		buf.WriteString("\x1b[?80l\x1b8")
+	}
+	b.shown = now
+	if buf.Len() > 0 {
+		tty.Write(buf.Bytes())
 	}
 }

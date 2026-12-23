@@ -14,5 +14,6 @@ func (b *tuiBackend) suspend() {
 	// Execution continues here after SIGCONT.
 	if b.scr.Resume() == nil {
 		b.scr.Sync()
+		b.shown = nil
 	}
 }

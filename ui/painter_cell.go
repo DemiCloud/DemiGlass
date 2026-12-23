@@ -71,7 +71,8 @@ type cellPainter struct {
 	clip       Rect
 	imgs       map[imageID]*cellImage
 	nextImg    imageID
-	ext        bool // draw extended glyphs the font may lack (DEMIGLASS_GLYPHS=extended)
+	places     []imagePlace // app images placed this frame, see placeImage
+	ext        bool         // draw extended glyphs the font may lack (DEMIGLASS_GLYPHS=extended)
 }
 
 func newCellPainter() *cellPainter {
@@ -98,6 +99,7 @@ func blend(dst, src color.NRGBA, a uint8) color.NRGBA {
 
 func (p *cellPainter) clear(c color.NRGBA) {
 	c.A = 255
+	p.places = p.places[:0]
 	for i := range p.cells {
 		p.cells[i] = cell{bg: c}
 	}

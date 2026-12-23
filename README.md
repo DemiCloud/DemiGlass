@@ -15,6 +15,7 @@ Known gaps: Wayland has no input method, horizontal wheel or raise, and a text-o
 ### Terminal notes
 
 - Plain Unicode by default. `DEMIGLASS_GLYPHS=extended` adds rounded switches, progress bars and round knobs; it needs a font with those glyphs, such as a [Nerd Font](https://www.nerdfonts.com/), or they show as boxes. `DEMIGLASS_GLYPHS=ascii` forces ASCII (automatic on the Linux console and non-UTF-8 terminals).
+- `Canvas.Image` shows a `▒` block in a terminal, or the picture itself where the terminal speaks Sixel (probed at startup, skipped under tmux and screen; `DEMIGLASS_TUI_SIXEL=0|1` overrides, `DEMIGLASS_TUI_PROBE=0` skips the probe). Tinted masks draw nothing there.
 - F10 (or `Config.MenuKey`) opens the menu bar. Ctrl+Z suspends like a shell job, except in text fields, where it is undo. SIGTERM and SIGHUP restore the terminal.
 
 ## Accessibility and input
