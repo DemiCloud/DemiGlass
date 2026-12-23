@@ -361,6 +361,9 @@ func (cb *Combo) Event(e Event) bool {
 		}
 		in := e.X >= cb.rect.X && e.X < cb.rect.X+cb.rect.W && e.Y >= cb.rect.Y && e.Y < cb.rect.Y+cb.rect.H
 		cb.focused = in
+		if in {
+			cb.kbOn = false // the click ends the Tab focus; the mouse focus is this one
+		}
 		if !in {
 			cb.commit()
 		}
