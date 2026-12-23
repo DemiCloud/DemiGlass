@@ -12,6 +12,7 @@ type windowManager struct {
 	extra float64 // Config.Scale: an extra factor on the display's scale
 
 	cursor, curSet Cursor // the shape the page asked for this frame, and the one applied
+	hideCursor     bool   // App.SetCursorVisible(false)
 
 	post     func(func()) // runs on the UI goroutine
 	onUI     func() bool  // the caller is on the UI goroutine
@@ -46,6 +47,23 @@ func (m *windowManager) applyCursor() {
 		m.drv.setCursor(m.cursor)
 		m.curSet = m.cursor
 	}
+}
+
+// setCursorVisible hides or shows the pointer over the window; it runs on the
+// UI goroutine and is kept for a window not yet open.
+func (m *windowManager) setCursorVisible(v bool) {
+	var run func()
+	run = func() {
+		if !m.onUI() {
+			m.post(run)
+			return
+		}
+		m.hideCursor = !v
+		if m.drv != nil {
+			m.drv.setCursorVisible(v)
+		}
+	}
+	run()
 }
 
 // beginFrame drops last frame's cursor request: the arrow unless a widget asks.

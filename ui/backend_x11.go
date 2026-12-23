@@ -58,6 +58,8 @@ type x11Backend struct {
 
 	cursors map[uint16]xproto.Cursor // by cursor-font glyph
 	blank   xproto.Cursor            // an invisible cursor, for a captured mouse
+	shape   xproto.Cursor            // the shape setCursor chose
+	hideCur bool                     // SetCursorVisible(false)
 	capt    bool                     // the pointer is grabbed and reported as movement
 
 	// Pixel format of the window's depth: shifts of the colour channels in a
@@ -483,7 +485,44 @@ func (b *x11Backend) setCursor(c Cursor) {
 		}
 		b.cursors[glyph] = cur
 	}
+	b.shape = cur
+	b.applyShape()
+}
+
+// applyShape puts the window's cursor: the last shape, or the blank one while
+// the pointer is hidden.
+func (b *x11Backend) applyShape() {
+	cur := b.shape
+	if b.hideCur && b.makeBlank() {
+		cur = b.blank
+	}
 	xproto.ChangeWindowAttributes(b.c, b.win, xproto.CwCursor, []uint32{uint32(cur)})
+}
+
+// setCursorVisible hides or shows the pointer over the window (a captured
+// mouse stays hidden through its own grab).
+func (b *x11Backend) setCursorVisible(v bool) {
+	b.hideCur = !v
+	if b.c != nil {
+		b.applyShape()
+	}
+}
+
+// makeBlank makes the invisible cursor once; it reports whether there is one.
+func (b *x11Backend) makeBlank() bool {
+	if b.blank != 0 {
+		return true
+	}
+	pm, err1 := xproto.NewPixmapId(b.c)
+	cur, err2 := xproto.NewCursorId(b.c)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	xproto.CreatePixmap(b.c, 1, pm, xproto.Drawable(b.win), 1, 1)
+	xproto.CreateCursor(b.c, cur, pm, pm, 0, 0, 0, 0, 0, 0, 0, 0)
+	xproto.FreePixmap(b.c, pm)
+	b.blank = cur
+	return true
 }
 
 // captureMouse grabs the pointer, hides it and reports movement as DX, DY
@@ -497,16 +536,8 @@ func (b *x11Backend) captureMouse(on bool) {
 		xproto.UngrabPointer(b.c, xproto.TimeCurrentTime)
 		return
 	}
-	if b.blank == 0 {
-		pm, err1 := xproto.NewPixmapId(b.c)
-		cur, err2 := xproto.NewCursorId(b.c)
-		if err1 != nil || err2 != nil {
-			return
-		}
-		xproto.CreatePixmap(b.c, 1, pm, xproto.Drawable(b.win), 1, 1)
-		xproto.CreateCursor(b.c, cur, pm, pm, 0, 0, 0, 0, 0, 0, 0, 0)
-		xproto.FreePixmap(b.c, pm)
-		b.blank = cur
+	if !b.makeBlank() {
+		return
 	}
 	const mask = xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion
 	r, err := xproto.GrabPointer(b.c, true, b.win, mask, xproto.GrabModeAsync, xproto.GrabModeAsync, b.win, b.blank, xproto.TimeCurrentTime).Reply()

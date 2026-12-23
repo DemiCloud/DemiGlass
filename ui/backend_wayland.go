@@ -208,6 +208,7 @@ type waylandBackend struct {
 	clicks  clickCounter
 
 	cursor    Cursor
+	hideCur   bool // SetCursorVisible(false)
 	curSurf   uint32
 	curBufs   map[Cursor]*wlBuffer
 	curBufMul int32 // the scale curBufs were drawn at
@@ -1152,6 +1153,16 @@ func (b *waylandBackend) setCursor(c Cursor) {
 	b.conn.flush()
 }
 
+// setCursorVisible hides or shows the pointer over the window.
+func (b *waylandBackend) setCursorVisible(v bool) {
+	b.hideCur = !v
+	if b.conn == nil {
+		return
+	}
+	b.applyCursor()
+	b.conn.flush()
+}
+
 // applyCursor shows the cursor over the window: a shape from the compositor
 // if it offers them, else a small bitmap on a surface of the driver's own.
 func (b *waylandBackend) applyCursor() {
@@ -1159,6 +1170,10 @@ func (b *waylandBackend) applyCursor() {
 		return
 	}
 	c := b.conn
+	if b.hideCur { // a null surface hides the pointer
+		c.send(b.pointer, wlPointerSetCursor, b.ptrSer, uint32(0), int32(0), int32(0))
+		return
+	}
 	if b.shapeDev != 0 && b.edge == HitNormal { // edges use the bitmaps: not every compositor draws the edge shapes
 		c.send(b.shapeDev, shapeSet, b.ptrSer, wlCursorShapes[b.cursor])
 		return

@@ -342,7 +342,7 @@ func (b *MenuBar) Event(e Event) bool {
 			return true
 		}
 		switch e.Key {
-		case KeyLAlt, KeyRAlt:
+		case KeyLeftAlt, KeyRightAlt:
 			b.altDown = !e.Repeat
 		default:
 			if r := scLetter(e.Key); e.Alt && r != 0 {
@@ -359,7 +359,7 @@ func (b *MenuBar) Event(e Event) bool {
 	case EventMouseDown:
 		b.altDown = false
 	case EventKeyUp:
-		if (e.Key == KeyLAlt || e.Key == KeyRAlt) && b.altDown {
+		if (e.Key == KeyLeftAlt || e.Key == KeyRightAlt) && b.altDown {
 			b.altDown = false
 			b.show(0)
 			return true

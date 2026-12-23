@@ -2,11 +2,6 @@ package ui
 
 import "strings"
 
-const (
-	scSpace = 44
-	scF4    = 61
-)
-
 // Combo is a drop-down list: a closed box showing the chosen item that opens
 // a list of Items under it. Selected is -1 when nothing is chosen, which
 // shows Placeholder.

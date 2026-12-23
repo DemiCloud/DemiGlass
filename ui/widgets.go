@@ -1158,45 +1158,6 @@ func (a *App) arrowRight(x, cy int32, c RGBA) {
 	}
 }
 
-// USB HID scancodes.
-const (
-	scA         = 4
-	scG         = 10
-	scC         = 6
-	scS         = 22
-	scN         = 17
-	scQ         = 20
-	scO         = 18
-	scB         = 5
-	scL         = 15
-	scR         = 21
-	scV         = 25
-	scX         = 27
-	scY         = 28
-	scZ         = 29
-	sc1         = 30
-	sc2         = 31
-	sc3         = 32
-	sc4         = 33
-	scReturn    = 40
-	scEscape    = 41
-	scBackspace = 42
-	scTab       = 43
-	scComma     = 54
-	scF5        = 62
-	scInsert    = 73
-	scHome      = 74
-	scPageUp    = 75
-	scDelete    = 76
-	scEnd       = 77
-	scPageDown  = 78
-	scRight     = 79
-	scLeft      = 80
-	scDown      = 81
-	scUp        = 82
-	scKPEnter   = 88
-)
-
 // Selectable text: lines drawn in a region (a dialog's message, table or
 // output) can be selected by dragging over them and copied (Ctrl+C, or a
 // right click). A line drawn as one run of text (selTextLine) selects by

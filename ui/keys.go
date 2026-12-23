@@ -1,79 +1,172 @@
 package ui
 
-// More scancodes for Event.Key (USB HID usage ids, the same on every
-// platform), beside KeyReturn, KeyEscape, KeyTab, the arrows and the others
-// in run.go: letters, digits, function keys, punctuation, Space, Insert and
-// the modifiers.
+// Key codes for Event.Key: the USB HID usage ids of the keyboard page (0x07),
+// the same on every platform. Key is the physical key, not the character it
+// makes; the digits are the top row, KP the numeric keypad, GUI the Windows,
+// Super or Command key.
 const (
-	KeyA = 4 + iota
-	KeyB
-	KeyC
-	KeyD
-	KeyE
-	KeyF
-	KeyG
-	KeyH
-	KeyI
-	KeyJ
-	KeyK
-	KeyL
-	KeyM
-	KeyN
-	KeyO
-	KeyP
-	KeyQ
-	KeyR
-	KeyS
-	KeyT
-	KeyU
-	KeyV
-	KeyW
-	KeyX
-	KeyY
-	KeyZ
-	Key1
-	Key2
-	Key3
-	Key4
-	Key5
-	Key6
-	Key7
-	Key8
-	Key9
-	Key0
+	KeyA              = 4
+	KeyB              = 5
+	KeyC              = 6
+	KeyD              = 7
+	KeyE              = 8
+	KeyF              = 9
+	KeyG              = 10
+	KeyH              = 11
+	KeyI              = 12
+	KeyJ              = 13
+	KeyK              = 14
+	KeyL              = 15
+	KeyM              = 16
+	KeyN              = 17
+	KeyO              = 18
+	KeyP              = 19
+	KeyQ              = 20
+	KeyR              = 21
+	KeyS              = 22
+	KeyT              = 23
+	KeyU              = 24
+	KeyV              = 25
+	KeyW              = 26
+	KeyX              = 27
+	KeyY              = 28
+	KeyZ              = 29
+	Key1              = 30
+	Key2              = 31
+	Key3              = 32
+	Key4              = 33
+	Key5              = 34
+	Key6              = 35
+	Key7              = 36
+	Key8              = 37
+	Key9              = 38
+	Key0              = 39
+	KeyReturn         = 40
+	KeyEscape         = 41
+	KeyBackspace      = 42
+	KeyTab            = 43
+	KeySpace          = 44
+	KeyMinus          = 45
+	KeyEqual          = 46
+	KeyLeftBracket    = 47
+	KeyRightBracket   = 48
+	KeyBackslash      = 49
+	KeyNonUSHash      = 50
+	KeySemicolon      = 51
+	KeyQuote          = 52
+	KeyGrave          = 53
+	KeyComma          = 54
+	KeyPeriod         = 55
+	KeySlash          = 56
+	KeyCapsLock       = 57
+	KeyF1             = 58
+	KeyF2             = 59
+	KeyF3             = 60
+	KeyF4             = 61
+	KeyF5             = 62
+	KeyF6             = 63
+	KeyF7             = 64
+	KeyF8             = 65
+	KeyF9             = 66
+	KeyF10            = 67
+	KeyF11            = 68
+	KeyF12            = 69
+	KeyPrintScreen    = 70
+	KeyScrollLock     = 71
+	KeyPause          = 72
+	KeyInsert         = 73
+	KeyHome           = 74
+	KeyPageUp         = 75
+	KeyDelete         = 76
+	KeyEnd            = 77
+	KeyPageDown       = 78
+	KeyRight          = 79
+	KeyLeft           = 80
+	KeyDown           = 81
+	KeyUp             = 82
+	KeyNumLock        = 83
+	KeyKPSlash        = 84
+	KeyKPMultiply     = 85
+	KeyKPMinus        = 86
+	KeyKPPlus         = 87
+	KeyKPEnter        = 88
+	KeyKP1            = 89
+	KeyKP2            = 90
+	KeyKP3            = 91
+	KeyKP4            = 92
+	KeyKP5            = 93
+	KeyKP6            = 94
+	KeyKP7            = 95
+	KeyKP8            = 96
+	KeyKP9            = 97
+	KeyKP0            = 98
+	KeyKPPeriod       = 99
+	KeyNonUSBackslash = 100
+	KeyMenu           = 101
+	KeyPower          = 102
+	KeyKPEqual        = 103
+	KeyF13            = 104
+	KeyF14            = 105
+	KeyF15            = 106
+	KeyF16            = 107
+	KeyF17            = 108
+	KeyF18            = 109
+	KeyF19            = 110
+	KeyF20            = 111
+	KeyF21            = 112
+	KeyF22            = 113
+	KeyF23            = 114
+	KeyF24            = 115
+	KeyLeftCtrl       = 224
+	KeyLeftShift      = 225
+	KeyLeftAlt        = 226
+	KeyLeftGUI        = 227
+	KeyRightCtrl      = 228
+	KeyRightShift     = 229
+	KeyRightAlt       = 230
+	KeyRightGUI       = 231
 )
 
+// Short names used inside the package.
 const (
-	KeySpace        = scSpace
-	KeyKPEnter      = scKPEnter // Enter on the numeric keypad
-	KeyMinus        = 45
-	KeyEqual        = 46
-	KeyLeftBracket  = 47
-	KeyRightBracket = 48
-	KeyBackslash    = 49
-	KeySemicolon    = 51
-	KeyQuote        = 52
-	KeyGrave        = 53
-	KeyComma        = 54
-	KeyPeriod       = 55
-	KeySlash        = 56
-	KeyInsert       = 73
-	KeyLCtrl        = 224
-	KeyLShift       = 225
-	KeyRCtrl        = 228
-	KeyRShift       = 229
-)
-
-// Function keys (KeyF5 and KeyF10 are in run.go).
-const (
-	KeyF1  = 58
-	KeyF2  = 59
-	KeyF3  = 60
-	KeyF4  = scF4
-	KeyF6  = 63
-	KeyF7  = 64
-	KeyF8  = 65
-	KeyF9  = 66
-	KeyF11 = 68
-	KeyF12 = 69
+	scA         = KeyA
+	scG         = KeyG
+	scC         = KeyC
+	scS         = KeyS
+	scN         = KeyN
+	scQ         = KeyQ
+	scO         = KeyO
+	scB         = KeyB
+	scL         = KeyL
+	scR         = KeyR
+	scV         = KeyV
+	scX         = KeyX
+	scY         = KeyY
+	scZ         = KeyZ
+	sc1         = Key1
+	sc2         = Key2
+	sc3         = Key3
+	sc4         = Key4
+	scReturn    = KeyReturn
+	scEscape    = KeyEscape
+	scBackspace = KeyBackspace
+	scTab       = KeyTab
+	scComma     = KeyComma
+	scF5        = KeyF5
+	scInsert    = KeyInsert
+	scHome      = KeyHome
+	scPageUp    = KeyPageUp
+	scDelete    = KeyDelete
+	scEnd       = KeyEnd
+	scPageDown  = KeyPageDown
+	scRight     = KeyRight
+	scLeft      = KeyLeft
+	scDown      = KeyDown
+	scUp        = KeyUp
+	scKPEnter   = KeyKPEnter
+	scSpace     = KeySpace
+	scF4        = KeyF4
+	scF10       = KeyF10
+	scLAlt      = KeyLeftAlt
+	scRAlt      = KeyRightAlt
 )

@@ -110,6 +110,9 @@ type driver interface {
 	setClipboard(s string)
 	// setCursor sets the pointer's shape over the window's client area.
 	setCursor(c Cursor)
+	// setCursorVisible hides or shows the pointer over the window, apart from
+	// a captured mouse: the pointer is hidden if either asks.
+	setCursorVisible(visible bool)
 }
 
 // windowExtras are optional driver methods; a backend without them (a

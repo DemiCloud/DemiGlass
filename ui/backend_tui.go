@@ -167,6 +167,7 @@ func (b *tuiBackend) maximized() bool            { return true }
 func (b *tuiBackend) position() (Point, bool)    { return Point{}, false }
 func (b *tuiBackend) windowHandle() uintptr      { return 0 }
 func (b *tuiBackend) setCursor(c Cursor)         {}
+func (b *tuiBackend) setCursorVisible(bool)      {}
 
 func (b *tuiBackend) presentRGBA(buf []byte, w, h, stride int) {}
 

@@ -48,6 +48,7 @@ const (
 	nsOtherMouseUp    = 26
 	nsOtherDragged    = 27
 	nsApplicationDef  = 15
+	nsAlphaShiftMask  = 1 << 16
 	nsShiftMask       = 1 << 17
 	nsControlMask     = 1 << 18
 	nsOptionMask      = 1 << 19
@@ -64,6 +65,7 @@ type cocoa struct {
 	opts                 windowOpts
 	sels                 map[string]objc.SEL
 	flags                uint // modifier flags as the last event left them
+	hidCur               bool // NSCursor hide is outstanding (SetCursorVisible)
 	cs                   uintptr
 	cgCreate             func(data unsafe.Pointer, w, h, bpc, stride uint, cs uintptr, info uint32) uintptr
 	cgImage              func(ctx uintptr) uintptr
@@ -351,6 +353,14 @@ func (d *cocoa) modifiers(ev objc.ID, flags uint, handle func(Event)) {
 	}
 	var bit uint
 	switch sc {
+	case KeyCapsLock: // the system reports each toggle once: a press and a release
+		if changed&nsAlphaShiftMask != 0 {
+			e := Event{Kind: EventKey, Key: int32(sc), Ctrl: flags&nsCommandMask != 0, Shift: flags&nsShiftMask != 0, Alt: flags&nsOptionMask != 0}
+			handle(e)
+			e.Kind = EventKeyUp
+			handle(e)
+		}
+		return
 	case 224, 228, 227, 231:
 		bit = nsCommandMask
 	case 225, 229:
@@ -583,6 +593,20 @@ func (d *cocoa) setClipboard(s string) {
 	d.send(pb, "setString:forType:", d.str(s), d.str(utf8Type))
 }
 
+// setCursorVisible hides or shows the pointer; hide and unhide calls are
+// balanced by tracking whether one is outstanding.
+func (d *cocoa) setCursorVisible(v bool) {
+	if v == !d.hidCur {
+		return
+	}
+	d.hidCur = !v
+	name := "unhide"
+	if !v {
+		name = "hide"
+	}
+	d.send(d.class("NSCursor"), name)
+}
+
 func (d *cocoa) setCursor(c Cursor) {
 	name := "arrowCursor"
 	switch c {
@@ -604,7 +628,9 @@ var macKeys = func() (t [128]uint8) {
 		45: 17, 31: 18, 35: 19, 12: 20, 15: 21, 1: 22, 17: 23, 32: 24, 9: 25, 13: 26, 7: 27, 16: 28, 6: 29,
 		18: 30, 19: 31, 20: 32, 21: 33, 23: 34, 22: 35, 26: 36, 28: 37, 25: 38, 29: 39,
 		36: 40, 53: 41, 51: 42, 48: 43, 49: 44, 27: 45, 24: 46, 33: 47, 30: 48, 42: 49,
-		41: 51, 39: 52, 50: 53, 43: 54, 47: 55, 44: 56, 57: 57,
+		41: 51, 39: 52, 50: 53, 43: 54, 47: 55, 44: 56, 57: 57, 10: 100, 110: 101,
+		105: 104, 107: 105, 113: 106, 106: 107, 64: 108, 79: 109, 80: 110, 90: 111, // F13 to F20
+		71: 83, 81: 103, // keypad Clear (NumLock), keypad =
 		122: 58, 120: 59, 99: 60, 118: 61, 96: 62, 97: 63, 98: 64, 100: 65, 101: 66, 109: 67, 103: 68, 111: 69,
 		114: 73, 115: 74, 116: 75, 117: 76, 119: 77, 121: 78, 124: 79, 123: 80, 125: 81, 126: 82,
 		75: 84, 67: 85, 78: 86, 69: 87, 76: 88,

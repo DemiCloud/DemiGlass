@@ -108,37 +108,10 @@ const (
 	EventFocusLost // the window lost the keyboard focus: release held keys and mouse buttons
 )
 
-// Scancodes for Event.Key.
-const (
-	KeyReturn    = scReturn
-	KeyEscape    = scEscape
-	KeyBackspace = scBackspace
-	KeyTab       = scTab
-	KeyF5        = scF5
-	KeyF10       = scF10
-	KeyLAlt      = scLAlt
-	KeyRAlt      = scRAlt
-	KeyDelete    = scDelete
-	KeyHome      = scHome
-	KeyEnd       = scEnd
-	KeyPageUp    = scPageUp
-	KeyPageDown  = scPageDown
-	KeyRight     = scRight
-	KeyLeft      = scLeft
-	KeyDown      = scDown
-	KeyUp        = scUp
-)
-
 type pageEntry struct {
 	name string
 	view View
 }
-
-const (
-	scF10  = 67
-	scLAlt = 226
-	scRAlt = 230
-)
 
 // New returns an app; Run opens its window.
 func New(cfg Config) *App {
@@ -409,6 +382,11 @@ func (a *App) CaptureMouse(on bool) {
 	})
 }
 
+// SetCursorVisible hides (false) or shows (true) the pointer while it is over
+// the window, whatever CaptureMouse does: the pointer is hidden if the mouse is
+// captured or the cursor is not visible. It does nothing in a terminal.
+func (a *App) SetCursorVisible(visible bool) { a.win.setCursorVisible(visible) }
+
 // CanCapture reports whether CaptureMouse works here: on Windows and X11,
 // not on Wayland, macOS or in a terminal. Call it on the UI goroutine.
 func (a *App) CanCapture() bool {
@@ -523,6 +501,9 @@ func (a *App) open() (backend, error) {
 		a.csd.on = true
 	}
 	a.win.drv, a.rd.pnt = b, b
+	if a.win.hideCursor {
+		b.setCursorVisible(false) // asked for before the window existed
+	}
 	if _, ok := b.(textPainter); ok {
 		a.rd.square, a.rd.cell = true, true // no rounded corners on a character grid
 	}

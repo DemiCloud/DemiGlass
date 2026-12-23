@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 // fakeWin is a driver that records what the window manager asks of it.
 type fakeWin struct {
@@ -19,13 +22,14 @@ func (f *fakeWin) position() (Point, bool) { return f.pos, f.hasPos }
 func (f *fakeWin) size() (int32, int32, int32, int32, float64) {
 	return f.ww, f.wh, f.pw, f.ph, f.dpi
 }
-func (f *fakeWin) wake()              { f.log = append(f.log, "wake") }
-func (f *fakeWin) show()              { f.log = append(f.log, "show") }
-func (f *fakeWin) raise()             { f.log = append(f.log, "raise") }
-func (f *fakeWin) maximize()          { f.max = true }
-func (f *fakeWin) maximized() bool    { return f.max }
-func (f *fakeWin) setCursor(c Cursor) { f.cur = c; f.log = append(f.log, "cursor") }
-func (f *fakeWin) setTitle(s string)  { f.log = append(f.log, "title:"+s) }
+func (f *fakeWin) wake()                   { f.log = append(f.log, "wake") }
+func (f *fakeWin) show()                   { f.log = append(f.log, "show") }
+func (f *fakeWin) raise()                  { f.log = append(f.log, "raise") }
+func (f *fakeWin) maximize()               { f.max = true }
+func (f *fakeWin) maximized() bool         { return f.max }
+func (f *fakeWin) setCursor(c Cursor)      { f.cur = c; f.log = append(f.log, "cursor") }
+func (f *fakeWin) setCursorVisible(v bool) { f.log = append(f.log, fmt.Sprint("visible:", v)) }
+func (f *fakeWin) setTitle(s string)       { f.log = append(f.log, "title:"+s) }
 
 func newTestWin(f *fakeWin) (*windowManager, *[]func(), *int) {
 	var posted []func()

@@ -321,12 +321,13 @@ type win32Backend struct {
 	bgra   []byte       // the last frame in BGRA, for WM_PAINT
 	fw, fh int
 
-	m    msg
-	rc   [4]int32
-	pt   point
-	capt bool // the mouse is captured: hidden, confined, reported as movement
-	ps   paintStruct
-	bih  bitmapInfoHeader
+	m       msg
+	rc      [4]int32
+	pt      point
+	hideCur bool // SetCursorVisible(false)
+	capt    bool // the mouse is captured: hidden, confined, reported as movement
+	ps      paintStruct
+	bih     bitmapInfoHeader
 }
 
 // osBackend is the Win32 backend.
@@ -572,6 +573,17 @@ func (b *win32Backend) setCursor(c Cursor) {
 	}
 	b.cursor = call(pLoadCursor, 0, id)
 	call(pSetCursor, b.cursor) // the next WM_SETCURSOR keeps it
+}
+
+// setCursorVisible hides or shows the pointer over the client area; a captured
+// mouse stays hidden through ShowCursor.
+func (b *win32Backend) setCursorVisible(v bool) {
+	b.hideCur = !v
+	if v {
+		call(pSetCursor, b.cursor)
+	} else {
+		call(pSetCursor, 0)
+	}
 }
 
 func (b *win32Backend) visible() bool { return call(pIsWindowVisible, b.hwnd.Load()) != 0 }
@@ -967,7 +979,11 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 			return def(hwnd, m, wp, ^uintptr(0))
 		}
 	case wmSetCursor:
-		if uint16(lp) == 1 && b.cursor != 0 { // HTCLIENT
+		if uint16(lp) == 1 && b.hideCur { // HTCLIENT
+			call(pSetCursor, 0)
+			return 1
+		}
+		if uint16(lp) == 1 && b.cursor != 0 {
 			call(pSetCursor, b.cursor)
 			return 1
 		}
@@ -1205,6 +1221,10 @@ var scanToHID = func() (t [0x200]uint8) {
 		t[0x47+i] = c
 	}
 	t[0x56], t[0x57], t[0x58] = 100, 68, 69 // the extra key by left Shift, F11, F12
+	t[0x54], t[0x59] = 70, 103              // Alt+PrintScreen, keypad =
+	for i, sc := range []int{0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x76} {
+		t[sc] = uint8(104 + i) // F13 to F24
+	}
 	// Extended keys.
 	for sc, c := range map[int]uint8{
 		0x11C: 88, 0x11D: 228, 0x135: 84, 0x137: 70, 0x138: 230, 0x145: 83,
