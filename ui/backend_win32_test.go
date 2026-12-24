@@ -5,6 +5,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"os"
 	"runtime"
 	"testing"
 	"time"
@@ -160,5 +161,54 @@ func TestWin32ScreenRects(t *testing.T) {
 	}
 	if !reachable(Point{rs[0].X + 10, rs[0].Y + 10}, 640, rs) {
 		t.Fatal("a window on the first monitor is unreachable")
+	}
+}
+
+// A captured mouse stays confined: the clip is put back after another program
+// clears it and follows the window when it is resized.
+func TestWin32CaptureClip(t *testing.T) {
+	if os.Getenv("DEMIGLASS_TEST_WINDOWS") == "" { // it moves the real pointer
+		t.Skip("set DEMIGLASS_TEST_WINDOWS=1 to capture the real mouse")
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	d := &win32Backend{}
+	b := newSoftBackend(d)
+	if err := b.open(windowOpts{title: "capture", size: Size{300, 200}, minSize: Size{100, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	defer b.close()
+	b.show()
+	b.wait(100*time.Millisecond, func(Event) {})
+	clip := func() [4]int32 {
+		var r [4]int32
+		call(pGetClipCursor, uintptr(unsafe.Pointer(&r)))
+		return r
+	}
+	pump := func(dur time.Duration) { // wait returns at the first event, so keep going
+		for end := time.Now().Add(dur); time.Now().Before(end); {
+			b.wait(20*time.Millisecond, func(Event) {})
+		}
+	}
+	d.captureMouse(true)
+	defer d.captureMouse(false)
+	want := d.captRect
+	if got := clip(); got != want || want[2]-want[0] <= 0 {
+		t.Fatalf("clip %v, want the client rect %v", got, want)
+	}
+	call(pClipCursor, 0) // another program clears it
+	pump(500 * time.Millisecond)
+	if got := clip(); got != want {
+		t.Fatalf("clip %v not restored to %v", got, want)
+	}
+	h := d.hwnd.Load()
+	call(pSetWindowPos, h, 0, 100, 100, 500, 400, swpNoZOrder|swpNoActivate)
+	pump(200 * time.Millisecond)
+	if got := clip(); got == want || got != d.captRect || got[2]-got[0] < 400 {
+		t.Fatalf("clip %v did not follow the resize (was %v)", got, want)
+	}
+	d.captureMouse(false)
+	if got := clip(); got == d.captRect {
+		t.Fatalf("clip %v still set after release", got)
 	}
 }
