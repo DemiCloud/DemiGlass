@@ -770,8 +770,10 @@ func (g *Graph) Draw(c *Canvas, r Rect) {
 	for i := range g.nodes {
 		g.drawNode(c, r, sc, i)
 	}
-	for i := range g.nodes {
-		g.drawLabel(c, i)
+	if c.Cells() {
+		g.drawLabelsCell(c)
+	} else {
+		g.drawLabels(c)
 	}
 	c.PopClip()
 
@@ -989,27 +991,81 @@ func (g *Graph) drawFace(c *Canvas, n *gnode, nr Rect, ink RGBA) {
 	c.Text(n.Glyph, nr.X+(nr.W-w)/2, nr.Y+(nr.H-h)/2, fs, true, ink)
 }
 
-func (g *Graph) drawLabel(c *Canvas, i int) {
-	n := &g.nodes[i]
-	if n.sr.W == 0 || n.Label == "" {
-		return
-	}
-	sel := n.ID == g.sel
-	if g.zoom < 0.5 && !sel && i != g.hover {
-		return
-	}
+// drawLabels places every label where it touches no node and no other
+// label: below its node, else above, right or left, else shorter. The
+// selected and hovered nodes go first and always get a place; the others
+// are left out when there is none.
+func (g *Graph) drawLabels(c *Canvas) {
 	th := c.a.theme
-	col := th.Text
-	if sel {
-		col = th.Accent
+	pad, lh := c.Px(3), c.Px(16)
+	var taken []Rect
+	for i := range g.nodes {
+		if r := g.nodes[i].sr; r.W > 0 {
+			taken = append(taken, Rect{r.X - pad, r.Y - pad, r.W + 2*pad, r.H + 2*pad})
+		}
 	}
-	if c.Cells() {
-		g.drawLabelCell(c, i, col)
-		return
+	free := func(r Rect) bool {
+		for _, t := range taken {
+			if r.X < t.X+t.W && t.X < r.X+r.W && r.Y < t.Y+t.H && t.Y < r.Y+r.H {
+				return false
+			}
+		}
+		return true
 	}
-	s := c.Ellipsize(n.Label, c.Px(140), 12, false)
-	w := c.TextWidth(s, 12, false)
-	c.Text(s, n.sr.X+n.sr.W/2-w/2, n.sr.Y+n.sr.H+c.Px(3), 12, false, col)
+	order := make([]int, 0, len(g.nodes))
+	for pass := 0; pass < 2; pass++ {
+		for i := range g.nodes {
+			if (g.nodes[i].ID == g.sel || i == g.hover) == (pass == 0) {
+				order = append(order, i)
+			}
+		}
+	}
+	for _, i := range order {
+		n := &g.nodes[i]
+		if n.sr.W == 0 || n.Label == "" {
+			continue
+		}
+		sel := n.ID == g.sel
+		top := sel || i == g.hover
+		if g.zoom < 0.5 && !top {
+			continue
+		}
+		col := th.Text
+		if sel {
+			col = th.Accent
+		}
+		var at Rect
+		var str string
+		found := false
+		r := n.sr
+		for _, maxW := range []int32{c.Px(140), c.Px(80)} {
+			str = c.Ellipsize(n.Label, maxW, 12, false)
+			w := c.TextWidth(str, 12, false)
+			for _, t := range [...]Rect{
+				{r.X + r.W/2 - w/2, r.Y + r.H + pad, w, lh},
+				{r.X + r.W/2 - w/2, r.Y - pad - lh, w, lh},
+				{r.X + r.W + pad, r.Y + r.H/2 - lh/2, w, lh},
+				{r.X - pad - w, r.Y + r.H/2 - lh/2, w, lh},
+			} {
+				if free(t) {
+					at, found = t, true
+					break
+				}
+			}
+			if found {
+				break
+			}
+		}
+		if !found {
+			if !top {
+				continue
+			}
+			w := c.TextWidth(str, 12, false)
+			at = Rect{r.X + r.W/2 - w/2, r.Y + r.H + pad, w, lh}
+		}
+		taken = append(taken, Rect{at.X - pad, at.Y, at.W + 2*pad, at.H})
+		c.Text(str, at.X, at.Y, 12, false, col)
+	}
 }
 
 // hitAt is the node under the pixel, or -1; later nodes are on top.

@@ -130,9 +130,80 @@ func (g *Graph) drawNodeCell(c *Canvas, r Rect, sc float64, i int) {
 	}
 }
 
-func (g *Graph) drawLabelCell(c *Canvas, i int, col RGBA) {
-	n := &g.nodes[i]
-	s := c.Ellipsize(n.Label, 24*gcw, 12, false)
-	cells := c.TextWidth(s, 12, false) / gcw
-	c.Text(s, n.sr.X+(n.sr.W/gcw-cells)/2*gcw, n.sr.Y+gch, 12, false, col)
+// drawLabelsCell places every label where it touches no node and no other
+// label: below its node, else above, right or left, else shorter. The
+// selected and hovered nodes go first and always get a place.
+func (g *Graph) drawLabelsCell(c *Canvas) {
+	th := c.a.theme
+	var taken []Rect
+	for i := range g.nodes {
+		if r := g.nodes[i].sr; r.W > 0 {
+			taken = append(taken, Rect{r.X - gcw, r.Y, r.W + 2*gcw, gch})
+		}
+	}
+	free := func(r Rect) bool {
+		for _, t := range taken {
+			if r.X < t.X+t.W && t.X < r.X+r.W && r.Y < t.Y+t.H && t.Y < r.Y+r.H {
+				return false
+			}
+		}
+		return true
+	}
+	order := make([]int, 0, len(g.nodes))
+	for i := range g.nodes {
+		if g.nodes[i].ID == g.sel || i == g.hover {
+			order = append(order, i)
+		}
+	}
+	for i := range g.nodes {
+		if g.nodes[i].ID != g.sel && i != g.hover {
+			order = append(order, i)
+		}
+	}
+	for _, i := range order {
+		n := &g.nodes[i]
+		if n.sr.W == 0 || n.Label == "" {
+			continue
+		}
+		sel := n.ID == g.sel
+		top := sel || i == g.hover
+		if g.zoom < 0.5 && !top {
+			continue
+		}
+		col := th.Text
+		if sel {
+			col = th.Accent
+		}
+		var at Rect
+		var s string
+		found := false
+		for _, maxCols := range []int32{24, 12} {
+			s = c.Ellipsize(n.Label, maxCols*gcw, 12, false)
+			w := c.TextWidth(s, 12, false) / gcw * gcw
+			mid := n.sr.X + (n.sr.W/gcw-w/gcw)/2*gcw
+			for _, r := range [...]Rect{
+				{mid, n.sr.Y + gch, w, gch},
+				{mid, n.sr.Y - gch, w, gch},
+				{n.sr.X + n.sr.W + gcw, n.sr.Y, w, gch},
+				{n.sr.X - gcw - w, n.sr.Y, w, gch},
+			} {
+				if free(r) {
+					at, found = r, true
+					break
+				}
+			}
+			if found {
+				break
+			}
+		}
+		if !found {
+			if !top {
+				continue
+			}
+			w := c.TextWidth(s, 12, false) / gcw * gcw
+			at = Rect{n.sr.X + (n.sr.W/gcw-w/gcw)/2*gcw, n.sr.Y + gch, w, gch}
+		}
+		taken = append(taken, Rect{at.X - gcw, at.Y, at.W + 2*gcw, gch})
+		c.Text(s, at.X, at.Y, 12, false, col)
+	}
 }

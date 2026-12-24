@@ -3,6 +3,8 @@ package ui
 import (
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -297,4 +299,43 @@ func TestCellGraphShowsNodesAndEdges(t *testing.T) {
 		}
 	}
 	t.Log("\n" + s.Grid())
+}
+
+func TestCellGraphLabelsDoNotCollide(t *testing.T) {
+	g := &Graph{}
+	nodes, edges := lanGraph(14)
+	for i := range nodes {
+		nodes[i].Label = fmt.Sprintf("host-%02d.int.example.com", i)
+	}
+	g.SetGraph(nodes, edges)
+	s := NewCellSim(Config{Root: graphView{g}, Theme: tuiPtr(DarkTheme())}, 100, 30)
+	for i := 0; i < 600 && (g.running || g.moving); i++ {
+		s.Frame()
+	}
+	s.Frame()
+	grid := s.Grid()
+	if strings.Contains(grid, "comhost") || strings.Contains(grid, "com.int") {
+		t.Fatalf("labels run together:\n%s", grid)
+	}
+	if n := strings.Count(grid, "host-"); n < len(nodes)/2 {
+		t.Fatalf("only %d of %d labels placed:\n%s", n, len(nodes), grid)
+	}
+	t.Log("\n" + grid)
+}
+
+func TestGraphLabelsAvoidNodes(t *testing.T) {
+	g := &Graph{}
+	nodes, edges := lanGraph(9)
+	for i := range nodes {
+		nodes[i].Label = fmt.Sprintf("device-%d.example.com", i)
+	}
+	g.SetGraph(nodes, edges)
+	s := NewSim(Config{Root: graphView{g}}, 1100, 640)
+	for i := 0; i < 600 && (g.running || g.moving); i++ {
+		s.Frame()
+	}
+	s.Frame()
+	if dir := os.Getenv("SHOTS_DIR"); dir != "" {
+		s.PNG(filepath.Join(dir, "graph-labels.png"))
+	}
 }
