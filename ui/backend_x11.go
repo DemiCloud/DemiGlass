@@ -35,6 +35,7 @@ import (
 
 // x11Atoms are the atoms the driver uses, interned at open.
 type x11Atoms struct {
+	ximXConnect, ximProtocol, ximMoreData                                               xproto.Atom
 	wmProtocols, wmDeleteWindow, wmChangeState, wmState                                 xproto.Atom
 	netWMPing, netWMName, netWMIcon, netWMState, netWMPid                               xproto.Atom
 	netWMStateMaxV, netWMStateMaxH, netWMStateFull, netWMMoveResize, netActiveWindow    xproto.Atom
@@ -89,6 +90,14 @@ type x11Backend struct {
 	perKey     int
 	keymap     []uint32
 	lastTime   xproto.Timestamp
+
+	xim      *xim // the input method connection, or nil
+	ximWin   xproto.Window
+	ximSrv   xproto.Window
+	ximBuf   []byte
+	ximProp  int
+	winFocus bool // the window has the input focus
+	imOn     bool // a text widget has the caret
 
 	lastBtn uint8
 	lastAt  time.Time
@@ -165,7 +174,7 @@ func (b *x11Backend) open(o windowOpts) (err error) {
 		"_DEMIGLASS_SEL": &a.selProp, "XdndAware": &a.xdndAware, "XdndEnter": &a.xdndEnter,
 		"XdndPosition": &a.xdndPosition, "XdndStatus": &a.xdndStatus, "XdndLeave": &a.xdndLeave,
 		"XdndDrop": &a.xdndDrop, "XdndFinished": &a.xdndFinished, "XdndSelection": &a.xdndSelection,
-		"XdndTypeList": &a.xdndTypeList, "XdndActionCopy": &a.xdndActionCopy, "XdndActionMove": &a.xdndActionMove, "text/uri-list": &a.uriList,
+		"XdndTypeList": &a.xdndTypeList, "_XIM_XCONNECT": &a.ximXConnect, "_XIM_PROTOCOL": &a.ximProtocol, "_XIM_MOREDATA": &a.ximMoreData, "XdndActionCopy": &a.xdndActionCopy, "XdndActionMove": &a.xdndActionMove, "text/uri-list": &a.uriList,
 	})
 	b.dpiScale = b.xftDPI() / 96
 	b.loadKeymap(setup)
@@ -246,6 +255,8 @@ func (b *x11Backend) open(o windowOpts) (err error) {
 			}
 		}
 	}(c, b.evch, b.done)
+	b.winFocus = true
+	b.ximStart()
 	b.live.Store(true)
 	return nil
 }
@@ -409,6 +420,7 @@ func (b *x11Backend) close() {
 	sniSet(&b.tray, nil, nil)
 	b.live.Store(false)
 	if b.c != nil {
+		b.ximClose()
 		if b.win != 0 {
 			xproto.DestroyWindow(b.c, b.win)
 		}
@@ -447,8 +459,15 @@ func (b *x11Backend) wake() {
 	}
 }
 
-func (b *x11Backend) startTextInput()            {} // key presses always make text
-func (b *x11Backend) setIME(on bool, caret Rect) {}
+func (b *x11Backend) startTextInput() {} // key presses always make text
+func (b *x11Backend) setIME(on bool, caret Rect) {
+	b.imOn = on
+	if b.xim != nil {
+		s := b.dpiScale
+		b.xim.setSpot(int16(float64(caret.X)*s), int16(float64(caret.Y+caret.H)*s))
+		b.ximFocus()
+	}
+}
 
 func (b *x11Backend) setTitle(s string) {
 	s = strings.ToValidUTF8(s, "\uFFFD")
@@ -862,8 +881,15 @@ func (b *x11Backend) wait(timeout time.Duration, handle func(Event)) {
 
 func (b *x11Backend) process(ev xgb.Event) {
 	switch ev := ev.(type) {
+	case xproto.FocusInEvent:
+		if ev.Event == b.win && ev.Mode != 1 {
+			b.winFocus = true
+			b.ximFocus()
+		}
 	case xproto.FocusOutEvent:
 		if ev.Event == b.win && ev.Mode != 1 { // 1: NotifyGrab
+			b.winFocus = false
+			b.ximFocus()
 			b.out = append(b.out, Event{Kind: EventFocusLost})
 		}
 	case xproto.ExposeEvent:
@@ -1034,6 +1060,14 @@ func (b *x11Backend) keyPress(ev xproto.KeyPressEvent, repeat bool) {
 		e.Repeat = repeat
 		b.out = append(b.out, e)
 	}
+	if b.xim != nil && b.xim.key(ev, true) {
+		return // the input method makes the text, or hands the key back
+	}
+	b.keyText(ev)
+}
+
+// keyText makes the text a key press types, from the keymap and the dead keys.
+func (b *x11Backend) keyText(ev xproto.KeyPressEvent) {
 	if ev.State&(xControl|xMod1|xMod4) != 0 || int(ev.Detail) < int(b.minKey) || b.perKey == 0 {
 		return
 	}
@@ -1059,6 +1093,9 @@ func (b *x11Backend) keyPress(ev xproto.KeyPressEvent, repeat bool) {
 
 func (b *x11Backend) keyRelease(ev xproto.KeyReleaseEvent) {
 	b.lastTime = ev.Time
+	if b.xim != nil {
+		b.xim.key(xproto.KeyPressEvent(ev), false)
+	}
 	if e, ok := b.keyEvent(ev.Detail, ev.State, false); ok {
 		b.out = append(b.out, e)
 	}
@@ -1067,6 +1104,8 @@ func (b *x11Backend) keyRelease(ev xproto.KeyReleaseEvent) {
 func (b *x11Backend) clientMessage(ev xproto.ClientMessageEvent) {
 	d := ev.Data.Data32
 	switch ev.Type {
+	case b.a.ximXConnect, b.a.ximProtocol, b.a.ximMoreData:
+		b.ximMessage(ev)
 	case b.a.wmProtocols:
 		switch xproto.Atom(d[0]) {
 		case b.a.wmDeleteWindow:

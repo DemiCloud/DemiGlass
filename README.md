@@ -10,7 +10,7 @@ Small cross-platform desktop GUI toolkit for Go. No cgo.
 
 See [Backend design](https://github.com/DemiCloud/DemiGlass/wiki/Backend-Design).
 
-Known gaps: Wayland has no horizontal wheel or raise, and the clipboard is text-only; On Linux, dead keys and the Compose key work on X11 and Wayland, with sequences read from `~/.XCompose` or the locale's system Compose file (a small built-in Latin set otherwise) and any xkb layout whose keysyms stand for characters; X11 has no input method (XIM), so no CJK entry there. Extra windows (`App.NewWindow`) are modeless and not yet positioned or owned by their parent.
+Known gaps: Wayland has no horizontal wheel or raise, and the clipboard is text-only; On Linux, dead keys and the Compose key work on X11 and Wayland, with sequences read from `~/.XCompose` or the locale's system Compose file (a small built-in Latin set otherwise) and any xkb layout whose keysyms stand for characters; X11 talks to an XIM input method server (`XMODIFIERS=@im=NAME`, as ibus, fcitx and uim provide) for CJK entry, with no dynamic event flow (trigger keys). Extra windows (`App.NewWindow`) are modeless and not yet positioned or owned by their parent.
 
 ### Terminal notes
 
@@ -30,7 +30,7 @@ Known gaps: Wayland has no horizontal wheel or raise, and the clipboard is text-
 - **Editable tables:** `Table.Editable` marks cells the user can edit in place (F2, Enter or double click; Enter, Tab and a click elsewhere commit, Esc cancels); `OnEdit` gets the new text and the app decides what to show. `Table.Choices` gives a cell a drop-down of items instead of a text field (picking one commits, Esc cancels); typing narrows the list, Enter takes the highlighted match, and only a listed item commits. With `free` the typed text commits as typed, and the list opens from the arrow, F4 or Alt+Down. `Table.DateFormat` makes a cell a date: a text field plus a calendar (arrow, F4 or Alt+Down) that commits the day in the given layout.
 - **Chip cells:** `Table.Chips` draws a cell's labels as read-only chips (`+N` when too narrow); sorting and filtering still use `Cell`'s text.
 - **Optional state binding:** widgets work on their own fields and callbacks; `Bind` ties one to a `Model` (`ui.NewValue`) so the model is the single source of truth, and `BindList` and `BindTable` show a `ListModel` (`ui.NewRows`) whose changes are reported by key, so selection stays on the same row. Models can be changed from any goroutine; subscribers run on the UI thread, once per frame.
-- **IME:** macOS (NSTextInputClient, new, awaiting testers), Wayland (text-input-v3, new, awaiting testers) and Windows show the composition inline in fields and text areas, with the candidate list at the caret.
+- **IME:** macOS (NSTextInputClient, new, awaiting testers), X11 (XIM, new, awaiting testers), Wayland (text-input-v3, new, awaiting testers) and Windows show the composition inline in fields and text areas, with the candidate list at the caret.
 
 > **Unstable.** Pre-1.0: the API changes without notice or backwards compatibility.
 
