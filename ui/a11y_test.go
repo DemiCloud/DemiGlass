@@ -7,7 +7,7 @@ type a11yView struct{ f Field }
 func (v *a11yView) Draw(c *Canvas, r Rect) {
 	c.Button("Save", 10, 10, 0, func() {})
 	c.Checkbox(10, 50, true, "Dark", func() {})
-	c.Field(&v.f, 10, 90, 200)
+	v.f.Draw(c, 10, 90, 200)
 	c.Text("Hello", 10, 140, 13, false, c.Theme().Text)
 }
 func (v *a11yView) Event(Event) bool { return false }

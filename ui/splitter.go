@@ -17,7 +17,7 @@ import "strconv"
 type Splitter struct {
 	Vertical   bool
 	Pos        float64
-	MinA, MinB int32
+	MinA, MinB float64
 
 	app     *App
 	r       Rect
@@ -55,7 +55,7 @@ func (s *Splitter) size(avail int32, p float64) int32 {
 	if minB == 0 {
 		minB = 80
 	}
-	lo, mb := a.px(float64(minA)), a.px(float64(minB))
+	lo, mb := a.px(minA), a.px(minB)
 	if avail < lo+mb { // not room for both: share it by the minimums
 		return int32(int64(avail) * int64(lo) / int64(max(lo+mb, 1)))
 	}

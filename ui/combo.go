@@ -40,7 +40,7 @@ const (
 // list.
 type Combo struct {
 	Items       []string
-	Selected    int
+	Selected    int // the chosen item; -1 for none (the zero value is item 0)
 	Placeholder string
 	Disabled    bool
 	Mode        ComboMode      // ComboPick (zero), ComboFilter or ComboEdit

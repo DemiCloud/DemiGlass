@@ -313,7 +313,7 @@ func newTUIGallery() *tuiGallery {
 func (g *tuiGallery) Draw(c *Canvas, r Rect) {
 	rest := g.tabs.Draw(c, Rect{0, 0, r.W, r.H})
 	y := rest.Y + 16
-	c.Field(g.field, 16, y, 240)
+	g.field.Draw(c, 16, y, 240)
 	y += 32
 	y += g.prog.Draw(c, 16, y, 240) + 16
 	y += g.slide.Draw(c, 16, y, 240) + 16

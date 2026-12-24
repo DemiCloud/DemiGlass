@@ -3,6 +3,7 @@ package ui
 import (
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestValueCoalescesAndNotifies(t *testing.T) {
@@ -116,5 +117,53 @@ func TestComboBindText(t *testing.T) {
 	cb.Select(2)
 	if m.Get() != "Three" {
 		t.Errorf("model %q after choosing an item", m.Get())
+	}
+}
+
+func TestBindMoreWidgets(t *testing.T) {
+	s := NewSim(Config{}, 200, 100)
+	a := s.App()
+	open := NewValue(a, false)
+	x := &Expander{Title: "x"}
+	x.Bind(open)
+	x.Set(true)
+	if !open.Get() {
+		t.Error("expander did not write back")
+	}
+	open.Set(false)
+	s.Frame()
+	if x.Open {
+		t.Error("expander missed the model's change")
+	}
+
+	tab := NewValue(a, 1)
+	tb := &Tabs{Titles: []string{"a", "b", "c"}}
+	tb.Bind(tab)
+	tb.Select(2)
+	if tab.Get() != 2 || tb.Selected != 2 {
+		t.Errorf("tabs %d, model %d", tb.Selected, tab.Get())
+	}
+
+	day := NewValue(a, time.Date(2024, 3, 5, 0, 0, 0, 0, time.UTC))
+	dp := &DatePicker{}
+	dp.Bind(day)
+	if dp.Value.IsZero() {
+		t.Error("date picker ignores the model's initial value")
+	}
+
+	vals := NewValue(a, []string{"a"})
+	mc := &MultiCombo{Items: []string{"a", "b", "c"}}
+	mc.Bind(vals)
+	if got := mc.Values(); len(got) != 1 || got[0] != "a" {
+		t.Errorf("multicombo initial %v", got)
+	}
+	mc.Add("b")
+	if got := vals.Get(); len(got) != 2 {
+		t.Errorf("multicombo did not write back: %v", got)
+	}
+	vals.Set([]string{"c"})
+	s.Frame()
+	if got := mc.Values(); len(got) != 1 || got[0] != "c" {
+		t.Errorf("multicombo missed the model's change: %v", got)
 	}
 }

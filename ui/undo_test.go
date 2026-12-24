@@ -19,8 +19,8 @@ type editView struct {
 }
 
 func (v *editView) Draw(c *Canvas, r Rect) {
-	c.Field(v.f, r.X+10, r.Y+10, 200)
-	c.TextArea(v.ta, Rect{r.X + 10, r.Y + 60, 280, 100}, false)
+	v.f.Draw(c, r.X+10, r.Y+10, 200)
+	v.ta.Draw(c, Rect{r.X + 10, r.Y + 60, 280, 100})
 	y := r.Y + 180
 	for i, l := range v.lines {
 		c.SelectableText("doc", i, l, r.X+10, y, 13, false, c.Theme().Text)

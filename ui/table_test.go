@@ -171,14 +171,14 @@ func TestTableOpenAndText(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 	s.Click(50, 13) // sort by Name; the export follows the shown order
-	if got, want := tb.TSV(true), "Name\tSize\tTag\nalice\t9\ty\nBob\t30\tz\ncarol\t1,200\tx\ndave\tn/a\tw\n"; got != want {
+	if got, want := tb.Export(ExportTSV, true), "Name\tSize\tTag\nalice\t9\ty\nBob\t30\tz\ncarol\t1,200\tx\ndave\tn/a\tw\n"; got != want {
 		t.Fatalf("%q", got)
 	}
 	tb.SetFilter("a")
-	if got, want := tb.CSV(true), "Name,Size,Tag\nalice,9,y\ncarol,\"1,200\",x\ndave,n/a,w\n"; got != want {
+	if got, want := tb.Export(ExportCSV, true), "Name,Size,Tag\nalice,9,y\ncarol,\"1,200\",x\ndave,n/a,w\n"; got != want {
 		t.Fatalf("%q", got)
 	}
-	if got, want := tb.CSV(false), "alice,9,y\ncarol,\"1,200\",x\ndave,n/a,w\n"; got != want {
+	if got, want := tb.Export(ExportCSV, false), "alice,9,y\ncarol,\"1,200\",x\ndave,n/a,w\n"; got != want {
 		t.Fatalf("%q", got)
 	}
 }
@@ -191,7 +191,7 @@ func TestTableColumns(t *testing.T) {
 	s.send(Event{Kind: EventMouseMove, X: 150, Y: 13})
 	s.send(Event{Kind: EventMouseUp, X: 150, Y: 13, Button: 1})
 	if w := tb.Columns[0].Width; w != 150 {
-		t.Fatalf("width %d", w)
+		t.Fatalf("width %v", w)
 	}
 	if c, _ := tb.SortState(); c != -1 {
 		t.Fatal("resize sorted")
@@ -224,7 +224,7 @@ func TestTableColumns(t *testing.T) {
 	if !tb.Columns[1].Hidden {
 		t.Fatal("not hidden")
 	}
-	if got, want := tb.TSV(false), "carol\tx\nalice\ty\nBob\tz\ndave\tw\n"; got != want {
+	if got, want := tb.Export(ExportTSV, false), "carol\tx\nalice\ty\nBob\tz\ndave\tw\n"; got != want {
 		t.Fatalf("%q", got)
 	}
 }
@@ -326,7 +326,7 @@ func TestTableAutosizeAndLayout(t *testing.T) {
 	}
 	tb.autosize(0)
 	if w := tb.Columns[0].Width; w < 24 || w >= 100 {
-		t.Fatalf("autosize width %d", w)
+		t.Fatalf("autosize width %v", w)
 	}
 }
 
@@ -418,7 +418,7 @@ func TestTableLastColumnResizes(t *testing.T) {
 	s.send(Event{Kind: EventMouseMove, X: 499, Y: 13})
 	s.send(Event{Kind: EventMouseUp, X: 499, Y: 13, Button: 1})
 	if w := tb.Columns[2].Width; w != 300 {
-		t.Fatalf("width %d", w)
+		t.Fatalf("width %v", w)
 	}
 	if c := tb.cols[2]; c.w != 300 {
 		t.Fatalf("still stretched: %d", c.w)

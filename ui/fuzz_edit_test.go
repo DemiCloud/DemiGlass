@@ -8,8 +8,8 @@ type fuzzEditView struct {
 }
 
 func (v *fuzzEditView) Draw(c *Canvas, r Rect) {
-	c.Field(v.f, r.X+10, r.Y+10, 200)
-	c.TextArea(v.t, Rect{X: r.X + 10, Y: r.Y + 60, W: 250, H: 120}, false)
+	v.f.Draw(c, r.X+10, r.Y+10, 200)
+	v.t.Draw(c, Rect{X: r.X + 10, Y: r.Y + 60, W: 250, H: 120})
 }
 func (v *fuzzEditView) Event(e Event) bool { return false }
 

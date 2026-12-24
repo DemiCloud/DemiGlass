@@ -132,7 +132,7 @@ type optField struct {
 
 func (v *optField) Draw(c *Canvas, r Rect) {
 	if v.show {
-		c.Field(v.f, r.X+10, r.Y+10, 120)
+		v.f.Draw(c, r.X+10, r.Y+10, 120)
 	}
 }
 func (v *optField) Event(Event) bool { return false }

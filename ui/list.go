@@ -9,7 +9,7 @@ package ui
 // typing the start of a row's text chooses it.
 type List struct {
 	Items      []string
-	Selected   int
+	Selected   int         // the chosen row; -1 for none (the zero value is row 0)
 	OnChange   func(i int) // the user (or Select) chose row i
 	OnActivate func(i int) // double click, or Enter on the chosen row
 

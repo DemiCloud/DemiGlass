@@ -6,12 +6,12 @@ type fieldPage struct {
 	f, g Field
 }
 
-func (p *fieldPage) Draw(c *Canvas, r Rect) { c.Field(&p.f, r.X+10, r.Y+10, 200) }
+func (p *fieldPage) Draw(c *Canvas, r Rect) { p.f.Draw(c, r.X+10, r.Y+10, 200) }
 func (p *fieldPage) Event(e Event) bool     { return false }
 
 type fieldBody struct{ f *Field }
 
-func (b *fieldBody) Draw(c *Canvas, r Rect) { c.Field(b.f, r.X, r.Y, 200) }
+func (b *fieldBody) Draw(c *Canvas, r Rect) { b.f.Draw(c, r.X, r.Y, 200) }
 func (b *fieldBody) Event(e Event) bool     { return false }
 
 // A field on the page under a modal takes no click; one in the dialog does.

@@ -147,9 +147,9 @@ func (b *scrollBody) size() Size {
 
 func (b *scrollBody) Draw(c *Canvas, r Rect) {
 	if c.a.focusArea == nil && c.a.focus == nil {
-		c.Focus(b.t)
+		c.App().Focus(b.t)
 	}
-	c.TextArea(b.t, r, c.Focused(b.t))
+	b.t.Draw(c, r)
 }
 
 func (b *scrollBody) Event(Event) bool { return false }

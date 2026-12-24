@@ -65,11 +65,6 @@ func LangForFile(name string) string {
 	return langs.byExt[strings.ToLower(filepath.Ext(name))]
 }
 
-// CodeBlock draws b in r.
-func (c *Canvas) CodeBlock(b *CodeBlock, r Rect) {
-	c.a.drawTextArea(&b.TextArea, r.X, r.Y, r.W, r.H, c.a.focusArea == &b.TextArea)
-}
-
 // TokenKind is what a Token is, and so what colour it takes.
 type TokenKind uint8
 

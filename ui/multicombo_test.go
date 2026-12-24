@@ -11,10 +11,10 @@ type multiView struct{ mc *MultiCombo }
 func (v multiView) Draw(c *Canvas, r Rect) { v.mc.Draw(c, r.X+10, r.Y+10, 200) }
 func (v multiView) Event(e Event) bool     { return v.mc.Event(e) }
 
-func newMultiSim(w int) (*Sim, *MultiCombo, *[][]int) {
-	var got [][]int
+func newMultiSim(w int) (*Sim, *MultiCombo, *[][]string) {
+	var got [][]string
 	mc := &MultiCombo{Items: []string{"Alpha", "Beta", "Gamma", "Delta"}, Placeholder: "Pick some",
-		OnChange: func(c []int) { got = append(got, c) }}
+		OnChange: func(c []string) { got = append(got, c) }}
 	return NewSim(Config{Root: multiView{mc}}, w, 300), mc, &got
 }
 
@@ -36,8 +36,8 @@ func TestMultiComboPickKeepsListOpen(t *testing.T) {
 	if err := s.ClickText("Delta"); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(mc.Chosen(), []int{1, 3}) || len(*got) != 2 {
-		t.Fatalf("chosen %v, callbacks %v", mc.Chosen(), *got)
+	if !reflect.DeepEqual(mc.indices(), []int{1, 3}) || len(*got) != 2 {
+		t.Fatalf("chosen %v, callbacks %v", mc.indices(), *got)
 	}
 	// the list offers only what is left
 	p := s.App().popup
@@ -48,12 +48,12 @@ func TestMultiComboPickKeepsListOpen(t *testing.T) {
 
 func TestMultiComboChipRemove(t *testing.T) {
 	s, mc, _ := newMultiSim(320)
-	mc.SetChosen([]int{0, 2})
+	mc.setIdx([]int{0, 2})
 	s.Frame()
 	x := mc.chips[0].x
 	s.Click(x.X+x.W/2-2, x.Y+x.H/2)
-	if !reflect.DeepEqual(mc.Chosen(), []int{2}) {
-		t.Fatalf("chosen %v after clicking the first chip's x", mc.Chosen())
+	if !reflect.DeepEqual(mc.indices(), []int{2}) {
+		t.Fatalf("chosen %v after clicking the first chip's x", mc.indices())
 	}
 }
 
@@ -68,17 +68,17 @@ func TestMultiComboTypeFilterAndKeys(t *testing.T) {
 	s.Key(scDown)
 	s.Key(scDown)
 	s.Key(scReturn) // the highlighted Delta
-	if !reflect.DeepEqual(mc.Chosen(), []int{3}) || mc.fld.Text != "" || !mc.isOpen() {
-		t.Fatalf("chosen %v text %q open %v", mc.Chosen(), mc.fld.Text, mc.isOpen())
+	if !reflect.DeepEqual(mc.indices(), []int{3}) || mc.fld.Text != "" || !mc.isOpen() {
+		t.Fatalf("chosen %v text %q open %v", mc.indices(), mc.fld.Text, mc.isOpen())
 	}
 	s.Type("al")
 	s.Key(scReturn) // no highlight: the first match
-	if !reflect.DeepEqual(mc.Chosen(), []int{3, 0}) {
-		t.Fatalf("chosen %v", mc.Chosen())
+	if !reflect.DeepEqual(mc.indices(), []int{3, 0}) {
+		t.Fatalf("chosen %v", mc.indices())
 	}
 	s.Key(scBackspace) // empty text: removes the last chip
-	if !reflect.DeepEqual(mc.Chosen(), []int{3}) {
-		t.Fatalf("chosen %v after backspace", mc.Chosen())
+	if !reflect.DeepEqual(mc.indices(), []int{3}) {
+		t.Fatalf("chosen %v after backspace", mc.indices())
 	}
 	s.Key(scEscape)
 	if mc.isOpen() {
@@ -89,7 +89,7 @@ func TestMultiComboTypeFilterAndKeys(t *testing.T) {
 func TestMultiComboWraps(t *testing.T) {
 	s, mc, _ := newMultiSim(320)
 	one := mc.rect.H
-	mc.SetChosen([]int{0, 1, 2, 3})
+	mc.setIdx([]int{0, 1, 2, 3})
 	s.Frame()
 	if mc.rect.H <= one {
 		t.Fatalf("box did not grow: %d then %d", one, mc.rect.H)
@@ -120,7 +120,7 @@ type fieldMultiView struct {
 }
 
 func (v fieldMultiView) Draw(c *Canvas, r Rect) {
-	c.Field(v.f, r.X+10, r.Y+10, 200)
+	v.f.Draw(c, r.X+10, r.Y+10, 200)
 	v.mc.Draw(c, r.X+10, r.Y+60, 200)
 }
 func (v fieldMultiView) Event(e Event) bool { return v.mc.Event(e) }
@@ -142,8 +142,8 @@ func TestMultiComboInDialogTakesFieldFocus(t *testing.T) {
 	if err := s.ClickText("Beta"); err != nil {
 		t.Fatal(err)
 	}
-	if !mc.Has(1) {
-		t.Fatalf("chosen %v", mc.Chosen())
+	if !mc.hasIdx(1) {
+		t.Fatalf("chosen %v", mc.indices())
 	}
 }
 
@@ -165,8 +165,8 @@ func TestMultiComboEnterPicksFilteredMatch(t *testing.T) {
 	s.Click(60, 20)
 	s.Type("idm")
 	s.Key(KeyReturn)
-	if !reflect.DeepEqual(mc.Chosen(), []int{1}) {
-		t.Fatalf("chosen %v, want [1] (idm_admins)", mc.Chosen())
+	if !reflect.DeepEqual(mc.indices(), []int{1}) {
+		t.Fatalf("chosen %v, want [1] (idm_admins)", mc.indices())
 	}
 }
 
@@ -177,8 +177,8 @@ func TestMultiComboAppFocusKeepsTextWhenListOpens(t *testing.T) {
 	s.Frame()
 	s.Type("idm")
 	s.Key(KeyReturn)
-	if !reflect.DeepEqual(mc.Chosen(), []int{1}) {
-		t.Fatalf("chosen %v, want [1] (idm_admins)", mc.Chosen())
+	if !reflect.DeepEqual(mc.indices(), []int{1}) {
+		t.Fatalf("chosen %v, want [1] (idm_admins)", mc.indices())
 	}
 }
 
@@ -208,7 +208,7 @@ func TestMultiComboListOpensAboveAndFitsWindow(t *testing.T) {
 
 func TestMultiComboPlaceholderBesideChips(t *testing.T) {
 	s, mc, _ := newMultiSim(320)
-	mc.Add(0)
+	mc.addIdx(0)
 	s.Frame()
 	if !s.Has("Pick some") {
 		t.Fatal("placeholder hidden beside a chip with room")
@@ -227,7 +227,7 @@ func TestMultiComboMarksTypedText(t *testing.T) {
 func TestMultiComboCustomEnterAndAddRow(t *testing.T) {
 	var vals [][]string
 	mc := &MultiCombo{Items: []string{"developers", "idm_admins"}, AllowCustom: true,
-		OnValues: func(v []string) { vals = append(vals, v) }}
+		OnChange: func(v []string) { vals = append(vals, v) }}
 	s := NewSim(Config{Root: multiView{mc}}, 320, 300)
 	s.Click(60, 20)
 	s.Type("admin")
@@ -240,8 +240,8 @@ func TestMultiComboCustomEnterAndAddRow(t *testing.T) {
 	if got := mc.Values(); !reflect.DeepEqual(got, []string{"admin", "developers"}) {
 		t.Fatalf("values %v", got)
 	}
-	if !reflect.DeepEqual(mc.Chosen(), []int{-1, 0}) || len(vals) != 2 {
-		t.Fatalf("chosen %v, OnValues %v", mc.Chosen(), vals)
+	if !reflect.DeepEqual(mc.indices(), []int{-1, 0}) || len(vals) != 2 {
+		t.Fatalf("chosen %v, OnValues %v", mc.indices(), vals)
 	}
 	s.Frame()
 	x := mc.chips[0].x // removing the custom chip leaves the item
@@ -256,7 +256,7 @@ func TestMultiComboCustomOffByDefault(t *testing.T) {
 	s.Click(60, 20)
 	s.Type("zzz")
 	s.Key(KeyReturn)
-	mc.AddValue("zzz")
+	mc.Add("zzz")
 	if len(mc.Values()) != 0 {
 		t.Fatalf("values %v without AllowCustom", mc.Values())
 	}
@@ -356,5 +356,22 @@ func TestMultiComboButtonCommitsPending(t *testing.T) {
 		if !reflect.DeepEqual(saved, []string{"one", "two"}) {
 			t.Errorf("invoke=%v: saved %q", invoke, saved)
 		}
+	}
+}
+func (mc *MultiCombo) hasIdx(i int) bool { return mc.at(i) >= 0 }
+
+func TestMultiComboStringAPI(t *testing.T) {
+	var got [][]string
+	mc := &MultiCombo{Items: []string{"Alpha", "Beta"}, OnChange: func(v []string) { got = append(got, v) }}
+	mc.Add("beta")
+	mc.Add("Beta")
+	mc.Add("nope")
+	if !mc.Has("BETA") || mc.Has("Alpha") || len(got) != 1 {
+		t.Fatalf("values %v, callbacks %v", mc.Values(), got)
+	}
+	mc.Remove("beta")
+	mc.Remove("beta")
+	if len(mc.Values()) != 0 || len(got) != 2 {
+		t.Fatalf("values %v, callbacks %v", mc.Values(), got)
 	}
 }

@@ -130,14 +130,6 @@ func (c *Canvas) OnTop(fn func(*Canvas)) {
 	c.a.onTop = append(c.a.onTop, fn)
 }
 
-// Field draws a single-line text field; a click focuses it.
-func (c *Canvas) Field(f *Field, x, y, w int32) { c.a.drawField(f, x, y, w) }
-
-// TextArea draws a multi-line editor; a click focuses it.
-func (c *Canvas) TextArea(t *TextArea, r Rect, focused bool) {
-	c.a.drawTextArea(t, r.X, r.Y, r.W, r.H, focused)
-}
-
 // Focusable is a *Field, *TextArea, *Combo or *MultiCombo.
 type Focusable interface{ grab(a *App) }
 
@@ -151,9 +143,6 @@ func (mc *MultiCombo) grab(a *App) {
 	a.focus, a.focusArea, a.focusKey = nil, nil, mc
 	mc.focused = true
 }
-
-// Focus gives the keyboard to t (a *Field, *TextArea, *Combo or *MultiCombo); nil takes it away.
-func (c *Canvas) Focus(t Focusable) { c.a.Focus(t) }
 
 // Focused reports whether t has the keyboard focus.
 func (c *Canvas) Focused(t Focusable) bool {
@@ -199,11 +188,6 @@ func (c *Canvas) Scrollbar(x, y, h int32, first, visible, total int) {
 	c.a.scrollbar(x, y, h, first, visible, total)
 }
 
-// OpenMenu opens a context menu at x, y.
-func (c *Canvas) OpenMenu(x, y int32, items []string, pick func(i int)) {
-	c.a.openMenu(x, y, items, pick)
-}
-
 // OpenPopup opens a dropdown list under a button at x, y, w wide.
 func (c *Canvas) OpenPopup(x, y, w int32, items []string, current int, pick func(i int)) {
 	m := c.a.metrics()
@@ -213,12 +197,6 @@ func (c *Canvas) OpenPopup(x, y, w int32, items []string, current int, pick func
 
 // Say shows msg in the status bar; an error stays until replaced.
 func (c *Canvas) Say(msg string, isErr bool) { c.a.say(msg, isErr) }
-
-// Toast shows text as a transient notification, see App.Toast.
-func (c *Canvas) Toast(text string) { c.a.Toast(text) }
-
-// Notify shows n as an OS notification, see App.Notify.
-func (c *Canvas) Notify(n Notification) bool { return c.a.Notify(n) }
 
 // CaptionButtons draws a borderless window's minimize, maximize (or
 // restore) and close buttons at the right of r, the title bar, and returns

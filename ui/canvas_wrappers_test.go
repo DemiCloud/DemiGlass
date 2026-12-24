@@ -105,10 +105,10 @@ func TestCanvasMenusAndPopup(t *testing.T) {
 	c := &Canvas{s.App()}
 
 	got := -1
-	c.OpenMenu(10, 10, []string{"Alpha", "Beta"}, func(i int) { got = i })
+	c.OpenMenuItems(10, 10, []MenuItem{{Label: "Alpha", Do: func() { got = 0 }}, {Label: "Beta", Do: func() { got = 1 }}})
 	s.Frame()
 	if err := s.ClickText("Beta"); err != nil || got != 1 {
-		t.Fatalf("OpenMenu: err %v got %d", err, got)
+		t.Fatalf("OpenMenuItems: err %v got %d", err, got)
 	}
 
 	got = -1
@@ -129,13 +129,13 @@ func TestCanvasMenusAndPopup(t *testing.T) {
 func TestCanvasToastAndNotify(t *testing.T) {
 	s := wrapSim(nil)
 	c := &Canvas{s.App()}
-	c.Toast("heads up")
+	c.App().Toast("heads up")
 	s.Frame()
 	if !s.Has("heads up") {
 		t.Fatalf("Toast: %s", s.Dump())
 	}
 	// A Sim has no OS notifier: Notify reports false and shows a toast.
-	if c.Notify(Notification{Title: "Done", Body: "all files"}) {
+	if c.App().Notify(Notification{Title: "Done", Body: "all files"}) {
 		t.Fatal("Notify without a notifier must report false")
 	}
 	s.Frame()
@@ -151,14 +151,14 @@ func TestCanvasFocusedAndTextWrappers(t *testing.T) {
 	code := NewCodeBlock("x := 1", "go")
 	all := []Focusable{f, ta, cb, mc, code}
 	for i, w := range all {
-		c.Focus(w)
+		c.App().Focus(w)
 		for j, o := range all {
 			if want := i == j; c.Focused(o) != want {
 				t.Errorf("after Focus(#%d), Focused(#%d) = %v", i, j, !want)
 			}
 		}
 	}
-	c.Focus(nil)
+	c.App().Focus(nil)
 	for i, w := range all {
 		if c.Focused(w) {
 			t.Errorf("Focus(nil) left #%d focused", i)
@@ -184,8 +184,8 @@ func TestCanvasFieldAndTextAreaDraw(t *testing.T) {
 	f.Set("field text")
 	ta.Set("area text")
 	s := wrapSim(func(c *Canvas, r Rect) {
-		c.Field(f, 10, 10, 150)
-		c.TextArea(ta, Rect{10, 60, 200, 80}, false)
+		f.Draw(c, 10, 10, 150)
+		ta.Draw(c, Rect{10, 60, 200, 80})
 	})
 	if !s.Has("field text") || !s.Has("area text") {
 		t.Fatalf("not drawn: %s", s.Dump())

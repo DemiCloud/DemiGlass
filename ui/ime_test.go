@@ -68,7 +68,7 @@ func TestPreeditCursorSnapsToRune(t *testing.T) {
 type areaView struct{ ta *TextArea }
 
 func (v *areaView) Draw(c *Canvas, r Rect) {
-	c.TextArea(v.ta, Rect{r.X + 10, r.Y + 10, 280, 100}, c.a.focusArea == v.ta)
+	v.ta.Draw(c, Rect{r.X + 10, r.Y + 10, 280, 100})
 }
 func (v *areaView) Event(Event) bool { return false }
 

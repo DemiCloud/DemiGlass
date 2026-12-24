@@ -73,7 +73,7 @@ func TestToastViaCanvas(t *testing.T) {
 	s := NewSim(Config{Root: toastView{}}, 400, 300)
 	s.Frame()
 	if !s.Has("hello") {
-		t.Fatal("Canvas.Toast did not show")
+		t.Fatal("App.Toast did not show")
 	}
 }
 
@@ -81,7 +81,7 @@ type toastView struct{}
 
 func (toastView) Draw(c *Canvas, r Rect) {
 	if len(c.a.toasts) == 0 && c.a.rd.frame < 3 {
-		c.Toast("hello")
+		c.App().Toast("hello")
 	}
 }
 func (toastView) Event(Event) bool { return false }

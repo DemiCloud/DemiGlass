@@ -46,7 +46,7 @@ func TestCodeBlockDrawsAndLangForFile(t *testing.T) {
 
 type codeView struct{ b *CodeBlock }
 
-func (v codeView) Draw(c *Canvas, r Rect) { c.CodeBlock(v.b, Rect{r.X + 10, r.Y + 10, 280, 100}) }
+func (v codeView) Draw(c *Canvas, r Rect) { v.b.Draw(c, Rect{r.X + 10, r.Y + 10, 280, 100}) }
 func (v codeView) Event(Event) bool       { return false }
 
 func TestCustomLanguageAndHighlighter(t *testing.T) {

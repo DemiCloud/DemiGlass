@@ -131,14 +131,14 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	s.date.Draw(c, in.X, in.Y, dw.Pref)
 	c.Button("Toast", in.X, in.Y+c.RowHeight()+c.Rows(16, 1), 0, func() {
 		if s.date.Value.IsZero() {
-			c.Toast("No date chosen")
+			c.App().Toast("No date chosen")
 		} else {
-			c.Toast("Booked " + s.date.Value.Format("Mon 2 Jan 2006"))
+			c.App().Toast("Booked " + s.date.Value.Format("Mon 2 Jan 2006"))
 		}
 	})
 	x, y := left[1].X, left[1].Y
 	s.sep.Draw(c, x, y, left[1].W)
-	s.link.Text, s.link.OnClick = "Project website", func() { c.Toast("Link clicked") }
+	s.link.Text, s.link.OnClick = "Project website", func() { c.App().Toast("Link clicked") }
 	s.link.Draw(c, x, y+c.Rows(8, 1))
 	s.exp.Title = "Details"
 	y += s.exp.Draw(c, x, y+c.RowHeight()+c.Rows(12, 2), left[1].W) + c.RowHeight() + c.Rows(12, 2)
@@ -149,8 +149,8 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	row := c.RowHeight()
 	s.scroll.ContentH = 30 * row
 	c.ContextMenu(view, func() []ui.MenuItem {
-		return []ui.MenuItem{{Label: "Top", Do: func() { s.scroll.Top = 0 }}, {Label: "Toast", Do: func() { c.Toast("From the context menu") }}, {Label: "OS notification", Do: func() {
-			c.Notify(ui.Notification{Title: "DemiGlass", Body: "This is an OS Toast!"})
+		return []ui.MenuItem{{Label: "Top", Do: func() { s.scroll.Top = 0 }}, {Label: "Toast", Do: func() { c.App().Toast("From the context menu") }}, {Label: "OS notification", Do: func() {
+			c.App().Notify(ui.Notification{Title: "DemiGlass", Body: "This is an OS Toast!"})
 		}}}
 	})
 	body := s.scroll.Draw(c, view)
@@ -160,7 +160,7 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	}
 	s.scroll.End(c)
 	// A stat tile and a card under the schedule.
-	tile := ui.StatTile{Icon: "▲", Label: "Open tickets", Value: "128", Delta: "+12 this week", OnClick: func() { c.Toast("Tile clicked") }}
+	tile := ui.StatTile{Icon: "▲", Label: "Open tickets", Value: "128", Delta: "+12 this week", OnClick: func() { c.App().Toast("Tile clicked") }}
 	tr := ui.Rect{X: view.X, Y: view.Y + view.H + c.Rows(12, 1), W: view.W, H: tile.Height(c)}
 	tile.Draw(c, tr)
 	card := ui.Card{Icon: "●", Title: "Release notes"}
@@ -283,9 +283,9 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	s.name.Placeholder = "Your name"
 	s.log.ReadOnly = true
 	s.log.Text = fmt.Sprintf("ticks %d, dropped %q", s.ticks, s.last)
-	st.Put(func(x, y, w int32) int32 { c.Field(&s.name, x, y, w); return c.RowHeight() })
+	st.Put(func(x, y, w int32) int32 { s.name.Draw(c, x, y, w); return c.RowHeight() })
 	st.Put(func(x, y, w int32) int32 {
-		c.Field(&s.log, x, y, w)
+		s.log.Draw(c, x, y, w)
 		// Files from the file manager, or the name dragged from the chip below.
 		c.DropZone(ui.DropZone{Rect: ui.Rect{X: x, Y: y, W: w, H: c.RowHeight()}, Kinds: ui.DropFiles | ui.DropText, Hint: "Drop here",
 			Drop: func(d ui.DragData) { s.last = strings.Join(d.Files, ", ") + d.Text }})
@@ -315,7 +315,7 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 		c.Tooltip(ui.Rect{X: x0, Y: y0, W: bw, H: h}, "About this demo")
 		place("Copy", 0, func() { s.app.SetClipboard(s.name.Text) })
 		place("Delete", ui.ButtonDanger, func() { c.Say("deleted nothing", false) })
-		place("Notify", 0, func() { c.Notify(ui.Notification{Title: "DemiGlass", Body: "This is an OS Toast!"}) })
+		place("Notify", 0, func() { c.App().Notify(ui.Notification{Title: "DemiGlass", Body: "This is an OS Toast!"}) })
 		return y + h - y0
 	})
 	if s.combo.Items == nil {
@@ -344,7 +344,7 @@ func (s *gallery) drawDoc(c *ui.Canvas, r ui.Rect) {
 	if s.doc == nil {
 		s.doc = ui.NewCodeBlock("// Drop a text file here: txt, md, toml, json, yaml, ini, csv, xml or go.\n// It opens in this code block, coloured by its type.\npackage main\n\nfunc main() {\n\tprintln(\"hello\", 42)\n}\n", "go")
 	}
-	c.CodeBlock(s.doc, r)
+	s.doc.Draw(c, r)
 	c.DropZone(ui.DropZone{Rect: r, Kinds: ui.DropFiles, Hint: "Drop a text file", Reject: "Only text files",
 		Paint: func(c *ui.Canvas, p ui.DropPaint) { // the application draws the overlay: a red cross when the drag is turned away
 			if !p.Refused {
@@ -423,7 +423,7 @@ func (s *gallery) drawTable(c *ui.Canvas, r ui.Rect) {
 		c.Fill(ui.Rect{X: bar.X, Y: bar.Y + bar.H - 1, W: bar.W, H: 1}, c.Theme().Line)
 	}
 	fs, _ := (&s.find).Measure(c)
-	c.Field(&s.find, bar.X+c.Cols(8, 1), bar.Y+c.Rows(4, 0), min(max(fs.Pref, c.Cols(240, 30)), bar.W-2*c.Cols(8, 1)))
+	s.find.Draw(c, bar.X+c.Cols(8, 1), bar.Y+c.Rows(4, 0), min(max(fs.Pref, c.Cols(240, 30)), bar.W-2*c.Cols(8, 1)))
 	s.tbl.SetFilter(s.find.Text)
 	t := rows[1]
 	if !c.Cells() { // inset and framed in pixels, so the last column's edge is not the window's

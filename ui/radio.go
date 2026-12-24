@@ -8,7 +8,7 @@ package ui
 // current one, Down and Right the one after it (no wrapping).
 type Radio struct {
 	Items    []string
-	Selected int
+	Selected int // the chosen item; -1 for none (the zero value is item 0)
 	Disabled bool
 	OnChange func(i int) // the user (or Select) chose item i
 

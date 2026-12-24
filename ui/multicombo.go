@@ -21,25 +21,21 @@ import "strings"
 // stays open); Backspace on empty text removes the last chip; Esc closes the
 // list. F4, Down, Up or Enter open it.
 //
-// OnChange runs, with the chosen indices in the order they were chosen, when
-// the user adds or removes an item, or Add or Remove does. SetChosen is
-// silent.
+// OnChange runs, with the chips' text in the order they were chosen (Values),
+// when the user adds or removes an item, or Add, Remove or Clear does.
+// SetValues is silent.
 //
 // With AllowCustom, text that is none of the Items can be a chip too: the list
 // ends in an Add "text" row, and Enter commits the typed text (an item that
 // matches it whole, ignoring case, is chosen instead of a copy). CustomSep
 // lists runes, such as " ,", that commit the text typed before them. A custom
-// chip is a negative index in Chosen and OnChange (-1 is the first one added),
-// so Items can change under it; read and set the chips as strings with Values,
-// SetValues, AddValue and OnValues, which cover the Items and the custom ones
-// alike.
+// chips are read and set as strings (Values, SetValues, Add, Remove), so Items
+// can change under them.
 type MultiCombo struct {
 	Items       []string
 	Placeholder string
 	Disabled    bool
-	OnChange    func(chosen []int)
-	// OnValues runs with Values wherever OnChange does.
-	OnValues func(values []string)
+	OnChange    func(values []string)
 	// AllowCustom lets the user add text that is none of Items as a chip.
 	AllowCustom bool
 	// CustomSep holds the runes that commit the typed text as a chip (AllowCustom
@@ -72,11 +68,22 @@ type multiChip struct {
 	k    int  // its place in chosen
 }
 
-// Chosen returns the chosen item indices, in the order they were chosen.
-func (mc *MultiCombo) Chosen() []int { return append([]int(nil), mc.chosen...) }
+// indices returns the chosen indices (negative for custom chips), in order.
+func (mc *MultiCombo) indices() []int { return append([]int(nil), mc.chosen...) }
 
-// Has reports whether item i is chosen.
-func (mc *MultiCombo) Has(i int) bool { return mc.at(i) >= 0 }
+// Has reports whether the chip s (ignoring case) is chosen.
+func (mc *MultiCombo) Has(s string) bool { return mc.find(s) >= 0 }
+
+// find is the place in chosen of the chip with text s (ignoring case), or -1.
+func (mc *MultiCombo) find(s string) int {
+	s = strings.TrimSpace(s)
+	for k, i := range mc.chosen {
+		if strings.EqualFold(mc.label(i), s) {
+			return k
+		}
+	}
+	return -1
+}
 
 // label is the text of chosen index i: an item, or a custom chip when i < 0.
 func (mc *MultiCombo) label(i int) string {
@@ -107,10 +114,10 @@ func (mc *MultiCombo) SetValues(vals []string) {
 	mc.changed(false)
 }
 
-// AddValue chooses the item with this text, or adds it as a custom chip under
+// Add chooses the item with this text, or adds it as a custom chip under
 // AllowCustom, calling OnChange; it does nothing for text already chosen, empty
 // text, or text that is no item without AllowCustom.
-func (mc *MultiCombo) AddValue(s string) {
+func (mc *MultiCombo) Add(s string) {
 	if mc.addText(s) {
 		mc.changed(true)
 	}
@@ -155,9 +162,9 @@ func (mc *MultiCombo) at(i int) int {
 	return -1
 }
 
-// SetChosen sets the chosen items without calling OnChange. Indices out of
-// range, and repeats, are dropped.
-func (mc *MultiCombo) SetChosen(idx []int) {
+// setIdx sets the chosen indices without notifying. Indices out of range, and
+// repeats, are dropped.
+func (mc *MultiCombo) setIdx(idx []int) {
 	mc.chosen = mc.chosen[:0]
 	for _, i := range idx {
 		if i >= 0 && i < len(mc.Items) && mc.at(i) < 0 || i < 0 && -i <= len(mc.extra) && mc.at(i) < 0 {
@@ -167,9 +174,9 @@ func (mc *MultiCombo) SetChosen(idx []int) {
 	mc.changed(false)
 }
 
-// Add chooses item i, calling OnChange; it does nothing if i is chosen or out
-// of range.
-func (mc *MultiCombo) Add(i int) {
+// addIdx chooses item i, calling OnChange; it does nothing if i is chosen or
+// out of range.
+func (mc *MultiCombo) addIdx(i int) {
 	if i < 0 || i >= len(mc.Items) || mc.at(i) >= 0 {
 		return
 	}
@@ -177,11 +184,20 @@ func (mc *MultiCombo) Add(i int) {
 	mc.changed(true)
 }
 
-// Remove unchooses item i, calling OnChange; it does nothing if i is not chosen.
-func (mc *MultiCombo) Remove(i int) {
+// removeIdx unchooses chosen index i, calling OnChange; it does nothing if i
+// is not chosen.
+func (mc *MultiCombo) removeIdx(i int) {
 	if k := mc.at(i); k >= 0 {
 		mc.chosen = append(mc.chosen[:k], mc.chosen[k+1:]...)
 		mc.changed(true)
+	}
+}
+
+// Remove unchooses the chip with this text (ignoring case), calling OnChange;
+// it does nothing if there is none.
+func (mc *MultiCombo) Remove(s string) {
+	if k := mc.find(s); k >= 0 {
+		mc.removeIdx(mc.chosen[k])
 	}
 }
 
@@ -203,10 +219,7 @@ func (mc *MultiCombo) changed(notify bool) {
 		}
 	}
 	if notify && mc.OnChange != nil {
-		mc.OnChange(mc.Chosen())
-	}
-	if notify && mc.OnValues != nil {
-		mc.OnValues(mc.Values())
+		mc.OnChange(mc.Values())
 	}
 }
 
@@ -216,10 +229,7 @@ func (mc *MultiCombo) Text() string {
 }
 
 func (mc *MultiCombo) style() ChipStyle {
-	st := ChipStyle{Closable: !mc.Disabled}
-	if mc.ChipWidth > 0 && mc.app != nil {
-		st.Width = mc.app.ux(mc.ChipWidth)
-	}
+	st := ChipStyle{Closable: !mc.Disabled, MaxWidth: mc.ChipWidth}
 	if mc.Disabled && mc.app != nil {
 		st.Text = mc.app.theme.Faint
 	}
@@ -241,7 +251,7 @@ func (mc *MultiCombo) blur() {
 	s := mc.fld.Text
 	mc.clearText()
 	if mc.AllowCustom && !mc.Disabled {
-		mc.AddValue(s)
+		mc.Add(s)
 	}
 }
 
@@ -466,7 +476,7 @@ func (mc *MultiCombo) commitText() {
 	mc.focused = true
 	s := mc.fld.Text
 	mc.clearText()
-	mc.AddValue(s)
+	mc.Add(s)
 	if mc.isOpen() {
 		mc.refilter()
 	}
@@ -500,7 +510,7 @@ func (mc *MultiCombo) leave() {
 func (mc *MultiCombo) pick(i int) {
 	mc.focused = true
 	mc.clearText()
-	mc.Add(i)
+	mc.addIdx(i)
 	if mc.isOpen() { // Add refiltered with the text still in; do it again with it gone
 		mc.refilter()
 	}
@@ -520,7 +530,7 @@ func (mc *MultiCombo) editKey(sc int32, ctrl bool) bool {
 	}
 	if sc == scBackspace && mc.fld.Text == "" {
 		if n := len(mc.chosen); n > 0 {
-			mc.Remove(mc.chosen[n-1])
+			mc.removeIdx(mc.chosen[n-1])
 		}
 		return true
 	}
@@ -615,7 +625,7 @@ func (mc *MultiCombo) Event(e Event) bool {
 		}
 		for _, ch := range mc.chips {
 			if e.X >= ch.x.X && e.X < ch.x.X+ch.x.W && e.Y >= ch.x.Y && e.Y < ch.x.Y+ch.x.H {
-				mc.Remove(mc.chosen[ch.k])
+				mc.removeIdx(mc.chosen[ch.k])
 				mc.refilter()
 				return true
 			}

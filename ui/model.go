@@ -1,6 +1,10 @@
 package ui
 
-import "sync"
+import (
+	"reflect"
+	"sync"
+	"time"
+)
 
 // Model is a value a widget can show and edit, owned by the app. Widgets
 // work without one; Bind makes the model the single source of truth, so
@@ -19,7 +23,7 @@ type Model[T any] interface {
 
 // Value is the standard Model: a value guarded by a mutex, whose changes
 // reach subscribers through App.Post.
-type Value[T comparable] struct {
+type Value[T any] struct {
 	app     *App
 	mu      sync.Mutex
 	v       T
@@ -29,7 +33,7 @@ type Value[T comparable] struct {
 }
 
 // NewValue makes a Value holding v. Its subscribers run on app's UI goroutine.
-func NewValue[T comparable](app *App, v T) *Value[T] {
+func NewValue[T any](app *App, v T) *Value[T] {
 	return &Value[T]{app: app, v: v, subs: map[int]func(){}}
 }
 
@@ -45,7 +49,7 @@ func (m *Value[T]) Get() T {
 // notification.
 func (m *Value[T]) Set(v T) {
 	m.mu.Lock()
-	if m.v == v {
+	if reflect.DeepEqual(m.v, v) {
 		m.mu.Unlock()
 		return
 	}
@@ -91,7 +95,7 @@ func (m *Value[T]) Subscribe(fn func()) (cancel func()) {
 // the widget's own Set does, reports it through OnChange); on is the
 // widget's OnChange, which is wrapped so a user's change goes to the model.
 // An OnChange the app set before Bind still runs.
-func bind[T comparable](m Model[T], on *func(T), set func(T)) {
+func bind[T any](m Model[T], on *func(T), set func(T)) {
 	prev := *on
 	*on = func(v T) {
 		m.Set(v)
@@ -159,3 +163,19 @@ func (cb *Combo) BindText(m Model[string]) {
 		}
 	})
 }
+
+// Bind shows m, the chosen day (the zero Time for none), in the picker and
+// writes changes back.
+func (dp *DatePicker) Bind(m Model[time.Time]) { bind(m, &dp.OnChange, dp.Set) }
+
+// Bind shows m, whether the expander is open, and writes changes back.
+func (x *Expander) Bind(m Model[bool]) { bind(m, &x.OnChange, x.Set) }
+
+// Bind shows m, the current tab, and writes changes back.
+func (t *Tabs) Bind(m Model[int]) { bind(m, &t.OnChange, t.Select) }
+
+// Bind shows m, the chosen row, in the list and writes changes back.
+func (l *VirtualList) Bind(m Model[int]) { bind(m, &l.OnChange, l.Select) }
+
+// Bind shows m, the chosen texts, in the box and writes changes back.
+func (mc *MultiCombo) Bind(m Model[[]string]) { bind(m, &mc.OnChange, mc.SetValues) }

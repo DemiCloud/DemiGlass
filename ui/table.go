@@ -23,7 +23,7 @@ const (
 // Table.Cell is asked for, whatever order the user drags the columns into.
 type Column struct {
 	Title  string
-	Width  int // logical pixels; 0 is 120
+	Width  float64 // logical pixels; 0 is 120
 	Align  Align
 	Hidden bool // the user can show it again from the header's context menu
 	NoSort bool // clicking its header does nothing
@@ -123,7 +123,7 @@ func (t *Table) init() {
 	t.sel = map[int]bool{}
 }
 
-func colWidth(c Column) int {
+func colWidth(c Column) float64 {
 	if c.Width <= 0 {
 		return 120
 	}
@@ -369,12 +369,12 @@ func (t *Table) ColumnOrder() []int {
 }
 
 type tableLayout struct {
-	Titles []string `json:"titles"`
-	Order  []int    `json:"order"`
-	Widths []int    `json:"widths"`
-	Hidden []bool   `json:"hidden"`
-	Sort   int      `json:"sort"`
-	Desc   bool     `json:"desc"`
+	Titles []string  `json:"titles"`
+	Order  []int     `json:"order"`
+	Widths []float64 `json:"widths"`
+	Hidden []bool    `json:"hidden"`
+	Sort   int       `json:"sort"`
+	Desc   bool      `json:"desc"`
 }
 
 // Layout is the column order, widths, visibility and sort as a string to
@@ -593,13 +593,24 @@ func (t *Table) Rows(selectedOnly bool) [][]string {
 	return out
 }
 
-// TSV is every shown row as tab separated lines (tabs and line breaks in a
-// cell become spaces), led by the column titles if header.
-func (t *Table) TSV(header bool) string { return t.text(t.Rows(false), header, "\t", false) }
+// ExportFormat is a text format for Table.Export.
+type ExportFormat uint8
 
-// CSV is every shown row as comma separated lines (RFC 4180: a cell with a
-// comma, quote or line break is quoted), led by the column titles if header.
-func (t *Table) CSV(header bool) string { return t.text(t.Rows(false), header, ",", true) }
+const (
+	// ExportTSV is tab separated lines; tabs and line breaks in a cell become spaces.
+	ExportTSV ExportFormat = iota
+	// ExportCSV is comma separated lines (RFC 4180: a cell with a comma, quote
+	// or line break is quoted).
+	ExportCSV
+)
+
+// Export is every shown row in format f, led by the column titles if header.
+func (t *Table) Export(f ExportFormat, header bool) string {
+	if f == ExportCSV {
+		return t.text(t.Rows(false), header, ",", true)
+	}
+	return t.text(t.Rows(false), header, "\t", false)
+}
 
 func (t *Table) text(rows [][]string, header bool, sep string, quote bool) string {
 	if header {
@@ -644,7 +655,7 @@ func (t *Table) layout() {
 		if c.Hidden {
 			continue
 		}
-		w := int32(math.Round(float64(colWidth(c)) * a.win.scale * a.rd.tscale())) // text-sized: widths grow with the text, not the window
+		w := int32(math.Round(colWidth(c) * a.win.scale * a.rd.tscale())) // text-sized: widths grow with the text, not the window
 		t.cols = append(t.cols, colPos{i, x, w})
 		x += w
 	}
@@ -1166,7 +1177,7 @@ func (t *Table) move(e Event) bool {
 		return true
 	case tblResize:
 		w := max(t.dragW+e.X-t.dragX, a.px(24))
-		t.size(t.cols[t.dragCol].idx, int(float64(w)/(a.win.scale*a.rd.tscale())+.5))
+		t.size(t.cols[t.dragCol].idx, math.Round(float64(w)/(a.win.scale*a.rd.tscale())))
 		t.layout()
 		t.clamp()
 		return true
@@ -1285,7 +1296,7 @@ func (t *Table) autosize(col int) {
 	for _, r := range t.order[:min(len(t.order), 2000)] {
 		w = max(w, c.TextWidth(t.Cell(r, col), 13, false))
 	}
-	lw := int(float64(w+2*pad)/(t.app.win.scale*t.app.rd.tscale()) + .5)
+	lw := math.Round(float64(w+2*pad) / (t.app.win.scale * t.app.rd.tscale()))
 	t.size(col, min(max(lw, 24), 600))
 	t.layout()
 	t.clamp()
@@ -1456,7 +1467,7 @@ func (t *Table) key(e Event) bool {
 }
 
 // size sets a column's width by the user's hand; from then on it keeps it.
-func (t *Table) size(col, w int) {
+func (t *Table) size(col int, w float64) {
 	if t.fixed == nil {
 		t.fixed = map[int]bool{}
 	}

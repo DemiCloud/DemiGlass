@@ -17,7 +17,7 @@ type VirtualList struct {
 	RowH       func(i int) int32              // optional: height of row i in logical pixels; 0 is Metrics.ControlH
 	FixedH     int32                          // logical height of every row when RowH is nil; 0 is Metrics.ControlH
 	Name       func(i int) string             // optional: row i as a screen reader says it
-	Selected   int                            // the chosen row, -1 for none
+	Selected   int                            // the chosen row; -1 for none (the zero value is row 0)
 	OnChange   func(i int)                    // the user (or Select) chose row i
 	OnActivate func(i int)                    // double click, or Enter on the chosen row
 	Key        func(i int) string             // optional: identity of row i, so the choice follows its row through Refresh

@@ -12,7 +12,7 @@ package ui
 // The wheel scrolls it over the viewport. Once it has the Tab focus, Up, Down,
 // PageUp, PageDown, Home and End do.
 type ScrollView struct {
-	ContentH int32 // height of the content
+	ContentH int32 // height of the content, in device pixels (the Rect unit)
 	Top      int32 // how far the content is scrolled up
 
 	app     *App

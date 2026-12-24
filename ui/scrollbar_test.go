@@ -13,7 +13,7 @@ func (v treeBox) Event(e Event) bool     { return v.t.Event(e) }
 
 type areaBox struct{ t *TextArea }
 
-func (v areaBox) Draw(c *Canvas, r Rect) { c.TextArea(v.t, Rect{r.X + 10, r.Y + 10, 280, 100}, false) }
+func (v areaBox) Draw(c *Canvas, r Rect) { v.t.Draw(c, Rect{r.X + 10, r.Y + 10, 280, 100}) }
 func (v areaBox) Event(Event) bool       { return false }
 
 // dragBar presses on a bar at x, y0 and drags to y1, returning the scroll

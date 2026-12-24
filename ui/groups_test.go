@@ -24,7 +24,7 @@ func TestGroupRows(t *testing.T) {
 func TestMultiComboGroupsAndClear(t *testing.T) {
 	s, mc, got := newMultiSim(320)
 	mc.Groups = map[int]string{0: "Core", 2: "Edge"}
-	mc.SetChosen([]int{1})
+	mc.setIdx([]int{1})
 	s.Frame()
 	s.Click(60, 20)
 	if !mc.isOpen() {
@@ -35,16 +35,16 @@ func TestMultiComboGroupsAndClear(t *testing.T) {
 	}
 	s.Key(scDown) // skips the heading
 	s.Key(scReturn)
-	if !reflect.DeepEqual(mc.Chosen(), []int{1, 0}) {
-		t.Fatalf("chosen %v", mc.Chosen())
+	if !reflect.DeepEqual(mc.indices(), []int{1, 0}) {
+		t.Fatalf("chosen %v", mc.indices())
 	}
 	if mc.clearR.W == 0 {
 		t.Fatal("no clear-all button")
 	}
 	s.Frame()
 	s.Click(mc.clearR.X+mc.clearR.W/2, mc.clearR.Y+mc.clearR.H/2)
-	if len(mc.Chosen()) != 0 || len(*got) != 2 {
-		t.Fatalf("chosen %v callbacks %v", mc.Chosen(), *got)
+	if len(mc.indices()) != 0 || len(*got) != 2 {
+		t.Fatalf("chosen %v callbacks %v", mc.indices(), *got)
 	}
 }
 
@@ -64,8 +64,8 @@ func TestChips(t *testing.T) {
 	s, _, _ := newMultiSim(320)
 	c := &Canvas{a: s.App()}
 	w1, h := c.ChipSize("a long label here", 0, ChipStyle{})
-	w2, _ := c.ChipSize("a long label here", 0, ChipStyle{Width: w1 / 2})
-	if w2 > w1/2 || h == 0 {
+	w2, _ := c.ChipSize("a long label here", 0, ChipStyle{MaxWidth: 40})
+	if w2 >= w1 || h == 0 {
 		t.Fatalf("w1 %d w2 %d h %d", w1, w2, h)
 	}
 }

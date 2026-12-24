@@ -21,7 +21,7 @@ type ximView struct {
 }
 
 func (v *ximView) Draw(c *Canvas, r Rect) {
-	c.Field(&v.f, 10, 10, 200)
+	v.f.Draw(c, 10, 10, 200)
 	v.text.Store(v.f.Text)
 }
 

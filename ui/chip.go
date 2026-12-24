@@ -3,10 +3,10 @@ package ui
 // ChipStyle styles a chip: a small rounded tag, as for a tag, a status or an
 // item chosen in a MultiCombo.
 type ChipStyle struct {
-	Closable bool  // shows a "×" at the end; ChipClose is where to hit-test it
-	Fill     RGBA  // the background; the zero value is the theme's button colour
-	Text     RGBA  // the label's colour; the zero value is the theme's text colour
-	Width    int32 // when > 0, no chip is wider than this (device px): longer labels are cut with an ellipsis
+	Closable bool    // shows a "×" at the end; ChipClose is where to hit-test it
+	Fill     RGBA    // the background; the zero value is the theme's button colour
+	Text     RGBA    // the label's colour; the zero value is the theme's text colour
+	MaxWidth float64 // when > 0, no chip is wider than this (logical px): longer labels are cut with an ellipsis
 }
 
 func (c *Canvas) chipParts(label string, maxW int32, st ChipStyle) (w, h, lw, xw int32) {
@@ -17,8 +17,8 @@ func (c *Canvas) chipParts(label string, maxW int32, st ChipStyle) (w, h, lw, xw
 	if st.Closable {
 		xw = c.TextWidth("×", 13, false)
 	}
-	if st.Width > 0 {
-		maxW = min(maxW, st.Width)
+	if st.MaxWidth > 0 {
+		maxW = min(maxW, a.ux(st.MaxWidth))
 	}
 	room := max(0, maxW-2*pad-xw)
 	if st.Closable {

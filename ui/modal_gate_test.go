@@ -8,8 +8,8 @@ type gateView struct {
 }
 
 func (g *gateView) Draw(c *Canvas, r Rect) {
-	c.Field(g.f, r.X+10, r.Y+10, 200)
-	c.TextArea(g.ta, Rect{r.X + 10, r.Y + 50, 200, 60}, c.Focused(g.ta))
+	g.f.Draw(c, r.X+10, r.Y+10, 200)
+	g.ta.Draw(c, Rect{r.X + 10, r.Y + 50, 200, 60})
 }
 func (g *gateView) Event(Event) bool { return false }
 

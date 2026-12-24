@@ -12,7 +12,7 @@ package ui
 // Tabs that do not fit share the width and cut their titles short.
 type Tabs struct {
 	Titles   []string
-	Selected int
+	Selected int         // the shown tab; -1 for none (the zero value is tab 0)
 	OnChange func(i int) // the user (or Select) changed the tab
 	// Pages, if set, are the views of the tabs: Draw draws the one at Selected
 	// in the area it returns and Event passes it the events Tabs did not use.
