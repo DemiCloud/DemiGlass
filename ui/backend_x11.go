@@ -1008,9 +1008,9 @@ func (b *x11Backend) keyEvent(code xproto.Keycode, state uint16, down bool) (Eve
 		alt = down
 	}
 	if !down {
-		return Event{Kind: EventKeyUp, Key: sc, Alt: alt}, true
+		return Event{Kind: EventKeyUp, Key: sc, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0}, true
 	}
-	return Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shift, Alt: alt}, true
+	return Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shift, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0}, true
 }
 
 func (b *x11Backend) keyPress(ev xproto.KeyPressEvent, repeat bool) {

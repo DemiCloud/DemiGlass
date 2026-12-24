@@ -83,6 +83,8 @@ type Event struct {
 	Key         int32 // USB HID scancode, EventKey only
 	Ctrl, Shift bool
 	Alt, Repeat bool     // EventKey, EventKeyUp
+	Caps, Num   bool     // EventKey, EventKeyUp: Caps Lock and Num Lock are on (X11 and Wayland assume Num Lock is Mod2; macOS has no Num Lock, the TUI reports no locks)
+	Scroll      bool     // EventKey, EventKeyUp: Scroll Lock is on (Win32 only; false elsewhere)
 	Text        string   // EventText
 	Files       []string // EventDropFile: the paths dropped; X, Y is where
 	Wheel       int32    // EventWheel
@@ -745,7 +747,10 @@ func (a *App) event(e Event) {
 		case a.popup != nil:
 			a.popupKey(sc, e.Alt)
 		case ctrl && sc == scQ:
-			a.quit = true
+			// Quit, unless the view takes Ctrl+Q for itself.
+			if !a.give(ev) {
+				a.quit = true
+			}
 		case ctrl && sc == scC && a.tsel.active:
 			a.copyText(a.selected_())
 		case a.cellEditKey(sc, ctrl, e.Alt):

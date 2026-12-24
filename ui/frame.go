@@ -89,6 +89,10 @@ type FrameOpts struct {
 	// low-resolution picture sharp without the uneven pixels of Nearest. It
 	// costs memory and a copy per update, and has no effect with Nearest.
 	Prescale bool
+	// Aspect, when positive, is the width over height the picture is
+	// displayed at, for a picture whose pixels are not square (320x200
+	// shown as 4:3 is 1.3333). Zero keeps the picture's own ratio.
+	Aspect float64
 }
 
 // maxPrescale caps the whole-number enlargement of FrameOpts.Prescale.
@@ -118,9 +122,14 @@ func (c *Canvas) Frame(f *Frame, r Rect, o FrameOpts) {
 		return
 	}
 	f.tex.used = rn.frame
-	w, h := r.W, r.W*f.h/f.w
+	// The size at which the picture is shown, before it is fitted to r.
+	dw, dh := float64(f.w), float64(f.h)
+	if o.Aspect > 0 {
+		dw = dh * o.Aspect
+	}
+	w, h := r.W, int32(float64(r.W)*dh/dw+0.5)
 	if h > r.H {
-		w, h = r.H*f.w/f.h, r.H
+		w, h = int32(float64(r.H)*dw/dh+0.5), r.H
 	}
 	dst := Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h}
 	if o.Prescale && !o.Nearest {

@@ -4,6 +4,20 @@ package ui
 
 import "testing"
 
+func TestX11LockState(t *testing.T) {
+	b := &x11Backend{}
+	for _, down := range []bool{true, false} {
+		e, ok := b.keyEvent(8+30, xLock|xMod2, down) // A
+		if !ok || !e.Caps || !e.Num || e.Scroll {
+			t.Errorf("down=%v: %+v", down, e)
+		}
+		e, _ = b.keyEvent(8+30, 0, down)
+		if e.Caps || e.Num {
+			t.Errorf("down=%v, no locks: %+v", down, e)
+		}
+	}
+}
+
 // Every key of a 105-key keyboard, its keypad and modifiers: evdev code to Key.
 // X11 and Wayland share evdevToHID.
 func TestEvdevToHIDFull(t *testing.T) {

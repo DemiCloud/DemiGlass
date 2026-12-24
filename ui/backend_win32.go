@@ -181,6 +181,9 @@ const (
 	vkShift   = 0x10
 	vkControl = 0x11
 	vkMenu    = 0x12
+	vkCapital = 0x14
+	vkNumlock = 0x90
+	vkScroll  = 0x91
 	vkSpace   = 0x20
 	vkF4      = 0x73
 	idcArrow  = 32512
@@ -897,6 +900,11 @@ func (b *win32Backend) keyDown(vk uintptr) bool {
 	return call(pGetKeyState, vk)&0x8000 != 0
 }
 
+// keyOn reports whether a toggle key (a lock) is on.
+func (b *win32Backend) keyOn(vk uintptr) bool {
+	return call(pGetKeyState, vk)&1 != 0
+}
+
 func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 	switch m {
 	case wmGetObject:
@@ -1160,11 +1168,12 @@ func (b *win32Backend) key(vk, lp uintptr, down bool) (Event, bool) {
 		return Event{}, false
 	}
 	alt := b.keyDown(vkMenu)
+	caps, num, scroll := b.keyOn(vkCapital), b.keyOn(vkNumlock), b.keyOn(vkScroll)
 	if !down {
-		return Event{Kind: EventKeyUp, Key: sc, Alt: alt}, true
+		return Event{Kind: EventKeyUp, Key: sc, Alt: alt, Caps: caps, Num: num, Scroll: scroll}, true
 	}
 	return Event{Kind: EventKey, Key: sc, Ctrl: b.keyDown(vkControl), Shift: b.keyDown(vkShift),
-		Alt: alt, Repeat: lp&(1<<30) != 0}, true
+		Alt: alt, Caps: caps, Num: num, Scroll: scroll, Repeat: lp&(1<<30) != 0}, true
 }
 
 // hitTest answers WM_NCHITTEST from the ui's HitTest.

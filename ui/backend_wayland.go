@@ -908,10 +908,10 @@ func (b *waylandBackend) key(code uint32, down, repeat bool) {
 		if b.repKey == code {
 			b.repKey = 0
 		}
-		b.out = append(b.out, Event{Kind: EventKeyUp, Key: sc, Alt: alt})
+		b.out = append(b.out, Event{Kind: EventKeyUp, Key: sc, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0})
 		return
 	}
-	b.out = append(b.out, Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shift, Alt: alt, Repeat: repeat})
+	b.out = append(b.out, Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shift, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0, Repeat: repeat})
 	if !repeat && (sc < 224 || sc > 231) && sc != 57 && sc != 83 && sc != 71 { // modifiers and locks do not repeat
 		b.repKey, b.repNext = code, time.Now().Add(b.delay)
 	}

@@ -268,7 +268,7 @@ func (d *cocoa) wait(timeout time.Duration, handle func(Event)) {
 func (d *cocoa) translate(ev objc.ID, handle func(Event)) {
 	t := objc.Send[uint](ev, d.sel("type"))
 	flags := objc.Send[uint](ev, d.sel("modifierFlags"))
-	mods := Event{Ctrl: flags&nsCommandMask != 0, Shift: flags&nsShiftMask != 0, Alt: flags&nsOptionMask != 0}
+	mods := Event{Ctrl: flags&nsCommandMask != 0, Shift: flags&nsShiftMask != 0, Alt: flags&nsOptionMask != 0, Caps: flags&nsAlphaShiftMask != 0}
 	pos := func() (int32, int32, bool) {
 		if objc.Send[objc.ID](ev, d.sel("window")) != d.win {
 			return 0, 0, false
@@ -355,7 +355,7 @@ func (d *cocoa) modifiers(ev objc.ID, flags uint, handle func(Event)) {
 	switch sc {
 	case KeyCapsLock: // the system reports each toggle once: a press and a release
 		if changed&nsAlphaShiftMask != 0 {
-			e := Event{Kind: EventKey, Key: int32(sc), Ctrl: flags&nsCommandMask != 0, Shift: flags&nsShiftMask != 0, Alt: flags&nsOptionMask != 0}
+			e := Event{Kind: EventKey, Key: int32(sc), Ctrl: flags&nsCommandMask != 0, Shift: flags&nsShiftMask != 0, Alt: flags&nsOptionMask != 0, Caps: flags&nsAlphaShiftMask != 0}
 			handle(e)
 			e.Kind = EventKeyUp
 			handle(e)
@@ -380,7 +380,7 @@ func (d *cocoa) modifiers(ev objc.ID, flags uint, handle func(Event)) {
 	if flags&bit != 0 {
 		kind = EventKey
 	}
-	handle(Event{Kind: kind, Key: int32(sc), Ctrl: flags&nsCommandMask != 0, Shift: flags&nsShiftMask != 0, Alt: flags&nsOptionMask != 0})
+	handle(Event{Kind: kind, Key: int32(sc), Ctrl: flags&nsCommandMask != 0, Shift: flags&nsShiftMask != 0, Alt: flags&nsOptionMask != 0, Caps: flags&nsAlphaShiftMask != 0})
 }
 
 func (d *cocoa) key(ev objc.ID, down bool, mods Event, flags uint, handle func(Event)) {
