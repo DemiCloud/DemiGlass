@@ -140,7 +140,7 @@ func (l *List) Bind(m Model[int]) { bind(m, &l.OnChange, l.Select) }
 func (cb *Combo) Bind(m Model[int]) { bind(m, &cb.OnChange, cb.Select) }
 
 // BindText shows m, the box's text, in the combo box and writes changes back:
-// an item's text when one is chosen, else the free text of an Editable box.
+// an item's text when one is chosen, else the free text of a ComboEdit box.
 func (cb *Combo) BindText(m Model[string]) {
 	prev := cb.OnChange
 	cb.OnChange = func(i int) {

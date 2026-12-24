@@ -5,7 +5,7 @@ import "testing"
 func TestClickKeepsFocusedComboTyping(t *testing.T) {
 	for _, frames := range []int{1, 3} {
 		s, cb, _ := newComboSim()
-		cb.Editable = true
+		cb.Mode = ComboEdit
 		cb.Items = []string{"/bin/bash", "/bin/sh"}
 		cb.Select(0)
 		s.App().Focus(cb)
@@ -44,7 +44,7 @@ func TestAppFocusCombo(t *testing.T) {
 
 func editableSim() (*Sim, *Combo) {
 	s, cb, _ := newComboSim()
-	cb.Editable = true
+	cb.Mode = ComboEdit
 	cb.Items = []string{"/bin/bash", "/bin/sh"}
 	return s, cb
 }
@@ -109,7 +109,7 @@ func (v fieldComboView) Event(e Event) bool { return v.cb.Event(e) }
 func TestComboClickTakesFocusFromField(t *testing.T) {
 	for _, arrow := range []bool{false, true} {
 		f := &Field{}
-		cb := &Combo{Items: []string{"a", "b"}, Selected: -1, Editable: true, Placeholder: "pick"}
+		cb := &Combo{Items: []string{"a", "b"}, Selected: -1, Mode: ComboEdit, Placeholder: "pick"}
 		s := NewSim(Config{Root: comboView{&Combo{}}}, 300, 200)
 		s.App().PushModal(fieldComboView{f, cb}) // a dialog: the page layer is not the top
 		s.Frame()
@@ -131,7 +131,7 @@ func TestComboClickTakesFocusFromField(t *testing.T) {
 
 func TestComboClickInDialogTakesFocusFromField(t *testing.T) {
 	f := &Field{}
-	cb := &Combo{Items: []string{"a", "b"}, Selected: -1, Editable: true, Placeholder: "pick"}
+	cb := &Combo{Items: []string{"a", "b"}, Selected: -1, Mode: ComboEdit, Placeholder: "pick"}
 	s := NewSim(Config{Root: comboView{&Combo{}}}, 400, 300)
 	d := &Dialog{Title: "t", Body: fieldComboView{f, cb}, Right: []DialogButton{{Label: "OK", Default: true}}}
 	d.Open(s.App())

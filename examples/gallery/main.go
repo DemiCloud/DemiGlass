@@ -319,7 +319,7 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 		return y + h - y0
 	})
 	if s.combo.Items == nil {
-		s.combo = ui.Combo{Items: []string{"Small", "Medium", "Large"}, Selected: -1, Placeholder: "Pick or type a size", Editable: true}
+		s.combo = ui.Combo{Items: []string{"Small", "Medium", "Large"}, Selected: -1, Placeholder: "Pick or type a size", Mode: ui.ComboEdit}
 	}
 	if s.multi.Items == nil {
 		s.multi = ui.MultiCombo{Items: []string{"Ada", "Grace", "Linus", "Margaret", "Ken", "Dennis"}, Placeholder: "Pick people"}

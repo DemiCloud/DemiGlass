@@ -103,7 +103,7 @@ func TestBindSwitchSliderRadio(t *testing.T) {
 func TestComboBindText(t *testing.T) {
 	s := NewSim(Config{}, 200, 100)
 	m := NewValue(s.App(), "Two")
-	cb := &Combo{Items: []string{"One", "Two", "Three"}, Editable: true}
+	cb := &Combo{Items: []string{"One", "Two", "Three"}, Mode: ComboEdit}
 	cb.BindText(m)
 	if cb.Selected != 1 {
 		t.Fatalf("selected %d, want the item the model names", cb.Selected)

@@ -2,6 +2,15 @@ package ui
 
 import "strings"
 
+// ComboMode is how a Combo takes typed text.
+type ComboMode uint8
+
+const (
+	ComboPick   ComboMode = iota // no typing: pick from the list
+	ComboFilter                  // typed text filters the list; only an item can be committed
+	ComboEdit                    // typed text filters the list; free text is allowed
+)
+
 // Combo is a drop-down list: a closed box showing the chosen item that opens
 // a list of Items under it. Selected is -1 when nothing is chosen, which
 // shows Placeholder.
@@ -10,7 +19,7 @@ import "strings"
 // or Enter, Space, F4 or Alt+Down once it has the keyboard, opens the list;
 // Up, Down, Home and End change the item without opening it.
 //
-// With Editable the box also takes typed text, and is edited like a Field:
+// With Mode ComboEdit the box also takes typed text, and is edited like a Field:
 // a caret that shows even when empty, click to place it, drag or double click
 // to select, Shift and arrow keys, Home, End, Delete, and the clipboard and
 // undo keys. A focused box shows its text selected, so typing replaces it.
@@ -21,12 +30,10 @@ import "strings"
 // ends the edit without committing the typed text. Leaving the box with Tab
 // commits it like Enter.
 //
-// With Filter the box filters the same way but takes no free text: only an
+// With Mode ComboFilter the box filters the same way but takes no free text: only an
 // item can be committed. Enter takes the highlighted match (the first, or the
 // one the arrow keys are on); Esc, or leaving the box with text that is not a
-// whole item, puts the chosen item back. Editable, if also set, allows free
-// text again.
-//
+// whole item, puts the chosen item back.//
 // OnChange(i) runs when the choice changes: i is the item's index, or -1
 // when the text is free text (Selected is then -1 and Text returns the
 // text). Space types a space in an editable box rather than opening the
@@ -36,8 +43,7 @@ type Combo struct {
 	Selected    int
 	Placeholder string
 	Disabled    bool
-	Editable    bool           // typed text, filtering the list; free text is allowed
-	Filter      bool           // typed text, filtering the list; only an item can be committed
+	Mode        ComboMode      // ComboPick (zero), ComboFilter or ComboEdit
 	Groups      map[int]string // Groups[i] heads a group of items starting at i, shown as a non-selectable row; "" is just a divider
 	OnChange    func(i int)    // the user (or Select) chose item i; -1 for free text
 
@@ -47,7 +53,7 @@ type Combo struct {
 	focused bool
 	kbOn    bool // had the Tab focus last frame
 
-	free    string // Editable: the free text while Selected is -1
+	free    string // ComboEdit: the free text while Selected is -1
 	editing bool
 	fresh   bool  // nothing typed yet, so the list shows every item
 	fld     Field // the text while editing: caret, selection, clipboard, undo
@@ -57,7 +63,7 @@ type Combo struct {
 }
 
 // typing reports whether the box takes typed text.
-func (cb *Combo) typing() bool { return cb.Editable || cb.Filter }
+func (cb *Combo) typing() bool { return cb.Mode != ComboPick }
 
 // Select chooses item i; -1 clears the choice.
 func (cb *Combo) Select(i int) {
@@ -74,7 +80,7 @@ func (cb *Combo) Select(i int) {
 }
 
 // Text is what the box shows: the typed text while editing, else the chosen
-// item, else the free text of an Editable box ("" when there is none).
+// item, else the free text of a ComboEdit box ("" when there is none).
 func (cb *Combo) Text() string {
 	switch {
 	case cb.editing:
@@ -90,7 +96,7 @@ func (cb *Combo) Text() string {
 func (cb *Combo) SetText(s string) {
 	cb.editing = false
 	cb.Selected, cb.free = cb.find(s), s
-	if cb.Selected >= 0 || !cb.Editable {
+	if cb.Selected >= 0 || cb.Mode != ComboEdit {
 		cb.free = ""
 	}
 }
@@ -400,7 +406,7 @@ func (cb *Combo) commit() {
 		cb.Select(i)
 		return
 	}
-	if !cb.Editable || cb.Selected < 0 && s == cb.free {
+	if cb.Mode != ComboEdit || cb.Selected < 0 && s == cb.free {
 		return
 	}
 	cb.Selected, cb.free = -1, s
@@ -441,7 +447,7 @@ func (cb *Combo) listKey(sc int32) bool {
 	case scReturn, scKPEnter:
 		if p := cb.app.popup; p.kb > 0 {
 			cb.app.choose(p, p.kb-1)
-		} else if cb.editing && !cb.Editable && p.current >= 0 {
+		} else if cb.editing && cb.Mode != ComboEdit && p.current >= 0 {
 			cb.app.choose(p, p.current)
 		} else if cb.editing {
 			cb.commit()

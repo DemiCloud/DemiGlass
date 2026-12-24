@@ -4,7 +4,7 @@ import "testing"
 
 func newEditComboSim() (*Sim, *Combo, *[]int) {
 	s, cb, got := newComboSim()
-	cb.Editable = true
+	cb.Mode = ComboEdit
 	cb.Items = []string{"Alpha", "Beta", "Gamma", "Delta"}
 	s.Frame()
 	return s, cb, got

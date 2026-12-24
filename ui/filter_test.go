@@ -7,7 +7,7 @@ import (
 
 func newFilterComboSim() (*Sim, *Combo, *[]int) {
 	s, cb, got := newComboSim()
-	cb.Filter = true
+	cb.Mode = ComboFilter
 	cb.Items = []string{"Alpha", "Beta", "Gamma", "Delta"}
 	s.Frame()
 	return s, cb, got

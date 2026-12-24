@@ -330,8 +330,8 @@ func (t *Table) SetFilter(s string) {
 	}
 }
 
-// Filter is the text set by SetFilter.
-func (t *Table) Filter() string { return t.filter }
+// FilterText is the text set by SetFilter.
+func (t *Table) FilterText() string { return t.filter }
 
 // Shown is the number of rows passing the filter.
 func (t *Table) Shown() int { return len(t.order) }
