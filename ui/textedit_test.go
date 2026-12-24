@@ -207,3 +207,16 @@ func TestCanvasLabelNamesNextNode(t *testing.T) {
 		t.Fatalf("labelled buttons: %+v %v, %+v %v", a, ok1, b, ok2)
 	}
 }
+
+func TestFieldDirectTextAssignClampsCaret(t *testing.T) {
+	f := &Field{}
+	f.set("abcdef")
+	f.Text = "" // assigned directly, so cur still points past the end
+	f.keyRaw(scBackspace, false)
+	f.Text = "ab"
+	f.cur = 9
+	f.insert("c")
+	if f.Text != "abc" || f.cur != 3 {
+		t.Errorf("got %q cur %d", f.Text, f.cur)
+	}
+}

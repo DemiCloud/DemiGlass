@@ -1025,7 +1025,7 @@ func (t *Table) Event(e Event) bool {
 			return true
 		}
 	case EventKey:
-		if t.focused {
+		if t.focused && t.app.focus == nil && t.app.focusArea == nil { // a focused text widget owns the keys
 			return t.key(e)
 		}
 	}

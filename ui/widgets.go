@@ -399,7 +399,15 @@ func (f *Field) move(to int) {
 	f.cur = to
 }
 
+// clamp pulls the caret and anchor back inside Text, which the app may have
+// assigned directly.
+func (f *Field) clamp() {
+	f.cur = max(0, min(f.cur, len(f.Text)))
+	f.anchor.col = max(0, min(f.anchor.col, len(f.Text)))
+}
+
 func (f *Field) insert(s string) {
+	f.clamp()
 	f.deleteSel()
 	s = cleanLine(s)
 	f.Text = f.Text[:f.cur] + s + f.Text[f.cur:]
@@ -438,6 +446,7 @@ func (f *Field) key(sc int32, ctrl bool) bool {
 }
 
 func (f *Field) keyRaw(sc int32, ctrl bool) bool {
+	f.clamp()
 	if f.ReadOnly && (sc == scBackspace || sc == scDelete || sc == scV && ctrl) {
 		return false
 	}

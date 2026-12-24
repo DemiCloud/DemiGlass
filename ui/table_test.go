@@ -600,3 +600,13 @@ func TestTableChips(t *testing.T) {
 		t.Fatal(tb.Shown())
 	}
 }
+
+func TestTableKeysYieldToFocusedField(t *testing.T) {
+	s, tb := newTblSim(t)
+	s.Click(50, rowY(1))
+	s.App().focus = &Field{}
+	tb.Event(Event{Kind: EventKey, Key: scA, Ctrl: true})
+	if len(tb.Selected()) != 1 {
+		t.Fatalf("Ctrl+A in a Field selected rows %v", tb.Selected())
+	}
+}
