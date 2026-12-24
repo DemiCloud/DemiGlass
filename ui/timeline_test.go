@@ -397,3 +397,27 @@ func TestTimelineZeroTimeAndSameTime(t *testing.T) {
 		t.Fatalf("events sharing one time did not draw:\n%s", s.Dump())
 	}
 }
+
+// The lanes, axis and markers are painted, not only recorded as drawn: the
+// border once repainted the inside with the surface colour.
+func TestTimelinePaintsInside(t *testing.T) {
+	var ev []TimelineEvent
+	for i := 0; i < 20; i++ {
+		ev = append(ev, TimelineEvent{Time: tlT0, Lane: []string{"Service", "mDNS"}[i%2], Label: "host"})
+	}
+	s, _, _ := newTimelineSim(ev, 600, 236)
+	s.Frame()
+	img, sf := s.Image(), s.a.theme.Surface
+	n := 0
+	for y := 3; y < 233; y++ {
+		for x := 3; x < 597; x++ {
+			r, g, b, _ := img.At(x, y).RGBA()
+			if uint8(r>>8) != sf.R || uint8(g>>8) != sf.G || uint8(b>>8) != sf.B {
+				n++
+			}
+		}
+	}
+	if n < 200 {
+		t.Fatalf("%d pixels inside the border differ from the surface: the body is not painted", n)
+	}
+}

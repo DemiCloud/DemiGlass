@@ -331,9 +331,9 @@ func (t *Timeline) Draw(c *Canvas, r Rect) {
 		shown += t.drawLane(c, lane, li, ly, laneH, size)
 		c.PopClip()
 	}
-	c.Outline(r, 0, 1, th.ControlLine.orSurface(th.Line), th.Surface)
+	tlFrame(c, r, 1, th.ControlLine.orSurface(th.Line))
 	if on {
-		c.Outline(r, 0, c.Px(2), th.Accent, th.Surface)
+		tlFrame(c, r, c.Px(2), th.Accent)
 	}
 
 	if mx, my := c.Mouse(); mx >= t.plot.X && mx < t.plot.X+t.plot.W && my >= t.plot.Y && !t.dragged {
@@ -358,6 +358,16 @@ func (t *Timeline) Draw(c *Canvas, r Rect) {
 			t.noteHit(a, h)
 		}
 	}
+}
+
+// tlFrame draws r's border, thickness t, leaving the inside as drawn.
+// Canvas.Outline paints the inside too, which would wipe the lanes.
+func tlFrame(c *Canvas, r Rect, t int32, col RGBA) {
+	t = min(t, r.W/2, r.H/2)
+	c.Fill(Rect{r.X, r.Y, r.W, t}, col)
+	c.Fill(Rect{r.X, r.Y + r.H - t, r.W, t}, col)
+	c.Fill(Rect{r.X, r.Y + t, t, r.H - 2*t}, col)
+	c.Fill(Rect{r.X + r.W - t, r.Y + t, t, r.H - 2*t}, col)
 }
 
 // orSurface is c, or fallback if c is fully transparent.

@@ -218,6 +218,7 @@ type tlSplitView struct {
 	tl   *Timeline
 	seen chan [3]int
 	txt  chan []string
+	pix  chan int
 }
 
 func (v *tlSplitView) Draw(c *Canvas, r Rect) {
@@ -225,6 +226,21 @@ func (v *tlSplitView) Draw(c *Canvas, r Rect) {
 	c.a.rd.seen = c.a.rd.seen[:0]
 	_, pb := v.sp.Draw(c, r)
 	v.tl.Draw(c, pb)
+	if sb, ok := c.a.rd.pnt.(*softBackend); ok {
+		sf, n := c.a.theme.Surface, 0
+		for y := int(pb.Y) + 2; y < int(pb.Y+pb.H)-2 && y < sb.h; y++ {
+			for x := int(pb.X) + 2; x < int(pb.X+pb.W)-2 && x < sb.w; x++ {
+				o := (y*sb.w + x) * 4
+				if sb.buf[o] != sf.R || sb.buf[o+1] != sf.G || sb.buf[o+2] != sf.B {
+					n++
+				}
+			}
+		}
+		select {
+		case v.pix <- n:
+		default:
+		}
+	}
 	var texts []string
 	for _, s := range c.a.rd.seen {
 		texts = append(texts, s.Text)
@@ -240,19 +256,31 @@ func (v *tlSplitView) Draw(c *Canvas, r Rect) {
 }
 func (v *tlSplitView) Event(e Event) bool { return v.tl.Event(e) }
 
-// A Timeline under a Splitter, in a real Windows window, draws its markers.
+// A Timeline under a Splitter, in a real Windows window, draws its lanes,
+// axis and markers, in either theme and at a larger scale.
 func TestWin32Timeline(t *testing.T) {
 	if os.Getenv("DEMIGLASS_TEST_WINDOWS") == "" {
 		t.Skip("set DEMIGLASS_TEST_WINDOWS=1 to open a real window")
 	}
+	dark, light := DarkTheme(), LightTheme()
+	for _, tc := range []struct {
+		name  string
+		theme *Theme
+		scale float64
+	}{{"default", nil, 0}, {"dark", &dark, 0}, {"light", &light, 0}, {"dark150", &dark, 1.5}} {
+		t.Run(tc.name, func(t *testing.T) { win32Timeline(t, tc.theme, tc.scale) })
+	}
+}
+
+func win32Timeline(t *testing.T, th *Theme, scale float64) {
 	t0 := time.Date(2030, 1, 2, 3, 4, 5, 0, time.Local)
 	var ev []TimelineEvent
 	for i := 0; i < 100; i++ {
 		ev = append(ev, TimelineEvent{Time: t0, Lane: []string{"Service", "mDNS"}[i%2], Label: "host"})
 	}
-	v := &tlSplitView{sp: &Splitter{Pos: .4}, tl: &Timeline{}, seen: make(chan [3]int, 1), txt: make(chan []string, 1)}
+	v := &tlSplitView{sp: &Splitter{Pos: .4}, tl: &Timeline{}, seen: make(chan [3]int, 1), txt: make(chan []string, 1), pix: make(chan int, 1)}
 	v.tl.SetEvents(ev)
-	a := New(Config{Title: "timeline", Size: Size{600, 400}, Root: v})
+	a := New(Config{Title: "timeline", Size: Size{600, 400}, Root: v, Theme: th, Scale: scale})
 	done := make(chan error, 1)
 	go func() { done <- a.Run() }()
 	defer func() {
@@ -271,9 +299,11 @@ func TestWin32Timeline(t *testing.T) {
 			t.Fatalf("no markers drawn: %v", got)
 		}
 	}
-	t.Logf("markers %d, pane %dx%d", got[0], got[1], got[2])
-	texts := <-v.txt
-	t.Logf("texts %q", texts)
+	texts, pix := <-v.txt, <-v.pix
+	t.Logf("markers %d, pane %dx%d, %d painted pixels, texts %q", got[0], got[1], got[2], pix, texts)
+	if pix < 200 {
+		t.Errorf("only %d pixels differ from the surface", pix)
+	}
 	for _, w := range []string{"Service", "mDNS"} {
 		found := false
 		for _, s := range texts {
