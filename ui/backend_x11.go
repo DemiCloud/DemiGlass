@@ -84,10 +84,11 @@ type x11Backend struct {
 	backlog []xgb.Event // events read ahead (while waiting for a selection)
 	out     []Event
 
-	minKey   xproto.Keycode
-	perKey   int
-	keymap   []uint32
-	lastTime xproto.Timestamp
+	minKey     xproto.Keycode
+	scrollTest bool // stands in for the LED when there is no connection (tests)
+	perKey     int
+	keymap     []uint32
+	lastTime   xproto.Timestamp
 
 	lastBtn uint8
 	lastAt  time.Time
@@ -990,6 +991,19 @@ func (b *x11Backend) windowHit(v int, ev xproto.ButtonPressEvent, clicks uint8) 
 	return true
 }
 
+// scrollLock reports whether the Scroll Lock LED is lit. Scroll Lock is in no
+// modifier mask on most keymaps, so the LED is the state to read (the third
+// LED, bit 2).
+func (b *x11Backend) scrollLock() bool {
+	if b.c == nil {
+		return b.scrollTest
+	}
+	r, err := xproto.GetKeyboardControl(b.c).Reply()
+	return err == nil && r.LedMask&xLEDScroll != 0
+}
+
+const xLEDScroll = 1 << 2
+
 func (b *x11Backend) keyEvent(code xproto.Keycode, state uint16, down bool) (Event, bool) {
 	sc := int32(0)
 	if code >= 8 {
@@ -1007,10 +1021,11 @@ func (b *x11Backend) keyEvent(code xproto.Keycode, state uint16, down bool) (Eve
 	case 226, 230:
 		alt = down
 	}
+	scroll := b.scrollLock()
 	if !down {
-		return Event{Kind: EventKeyUp, Key: sc, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0}, true
+		return Event{Kind: EventKeyUp, Key: sc, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0, Scroll: scroll}, true
 	}
-	return Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shift, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0}, true
+	return Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shift, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0, Scroll: scroll}, true
 }
 
 func (b *x11Backend) keyPress(ev xproto.KeyPressEvent, repeat bool) {

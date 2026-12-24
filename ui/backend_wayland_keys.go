@@ -25,6 +25,34 @@ var (
 	xkbGroupRe   = regexp.MustCompile(`(?:symbols\s*\[\s*Group(\d)\s*\]\s*=\s*)?\[([^\]]*)\]`)
 )
 
+var xkbModMapRe = regexp.MustCompile(`(?s)modifier_map\s+Mod([1-5])\s*\{(.*?)\}`)
+
+// xkbScrollMask is the modifier bit that the keymap ties to the Scroll Lock
+// key (evdev code 70): "modifier_map ModN { <SCLK> }" or "{ Scroll_Lock }".
+// Without such a line it is Mod3, where the usual keymaps put it.
+func xkbScrollMask(text string) uint32 {
+	names := map[string]bool{"Scroll_Lock": true}
+	for _, m := range xkbKeycodeRe.FindAllStringSubmatch(text, -1) {
+		if m[2] == "78" { // evdev 70 plus 8
+			names["<"+m[1]+">"] = true
+		}
+	}
+	for _, m := range xkbAliasRe.FindAllStringSubmatch(text, -1) {
+		if names["<"+m[2]+">"] {
+			names["<"+m[1]+">"] = true
+		}
+	}
+	for _, m := range xkbModMapRe.FindAllStringSubmatch(text, -1) {
+		for _, k := range strings.FieldsFunc(m[2], func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == ';' }) {
+			if names[k] {
+				n, _ := strconv.Atoi(m[1])
+				return 1 << (2 + n) // Mod1 is bit 3
+			}
+		}
+	}
+	return 1 << 5
+}
+
 // parseXKBKeymap maps evdev key codes to rows of keysyms in the layout keyRune
 // reads: group 1 levels 1 and 2, group 2 levels 1 and 2, then levels 3 and up
 // of group 1. The map is nil if the text holds no keys.

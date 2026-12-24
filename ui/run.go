@@ -84,7 +84,7 @@ type Event struct {
 	Ctrl, Shift bool
 	Alt, Repeat bool     // EventKey, EventKeyUp
 	Caps, Num   bool     // EventKey, EventKeyUp: Caps Lock and Num Lock are on (X11 and Wayland assume Num Lock is Mod2; macOS has no Num Lock, the TUI reports no locks)
-	Scroll      bool     // EventKey, EventKeyUp: Scroll Lock is on (Win32 only; false elsewhere)
+	Scroll      bool     // EventKey, EventKeyUp: Scroll Lock is on (X11 reads the LED; Wayland takes the modifier the keymap gives it; macOS and the TUI report false)
 	Text        string   // EventText
 	Files       []string // EventDropFile: the paths dropped; X, Y is where
 	Wheel       int32    // EventWheel

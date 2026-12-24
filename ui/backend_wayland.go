@@ -207,25 +207,26 @@ type waylandBackend struct {
 	axisAcc float64
 	clicks  clickCounter
 
-	cursor    Cursor
-	hideCur   bool // SetCursorVisible(false)
-	curSurf   uint32
-	curBufs   map[Cursor]*wlBuffer
-	curBufMul int32 // the scale curBufs were drawn at
-	syms      map[uint32][]uint32
-	mods      uint32
-	group     uint32
-	repKey    uint32 // the key being repeated, or 0
-	repNext   time.Time
-	rate      int32
-	delay     time.Duration
-	clipText  string
-	clipOwn   bool
-	ti        wlTextInput
-	pri       wlPrimary
-	source    uint32
-	offers    map[uint32]*wlOffer
-	sel       *wlOffer
+	cursor     Cursor
+	hideCur    bool // SetCursorVisible(false)
+	curSurf    uint32
+	curBufs    map[Cursor]*wlBuffer
+	curBufMul  int32 // the scale curBufs were drawn at
+	syms       map[uint32][]uint32
+	mods       uint32
+	scrollMask uint32 // the modifier bit that Scroll Lock sets
+	group      uint32
+	repKey     uint32 // the key being repeated, or 0
+	repNext    time.Time
+	rate       int32
+	delay      time.Duration
+	clipText   string
+	clipOwn    bool
+	ti         wlTextInput
+	pri        wlPrimary
+	source     uint32
+	offers     map[uint32]*wlOffer
+	sel        *wlOffer
 }
 
 // restoreSession asks the compositor, before the first commit, to place the
@@ -860,9 +861,11 @@ func (b *waylandBackend) keyboardEvent(op uint16, d *wlDecoder) {
 		defer unix.Close(fd)
 		if format == 1 && size > 0 && size < 16<<20 {
 			if m, err := unix.Mmap(fd, 0, int(size), unix.PROT_READ, unix.MAP_PRIVATE); err == nil {
-				if rows := parseXKBKeymap(strings.TrimRight(string(m), "\x00")); rows != nil {
+				text := strings.TrimRight(string(m), "\x00")
+				if rows := parseXKBKeymap(text); rows != nil {
 					b.syms = rows
 				}
+				b.scrollMask = xkbScrollMask(text)
 				unix.Munmap(m)
 			}
 		}
@@ -908,10 +911,10 @@ func (b *waylandBackend) key(code uint32, down, repeat bool) {
 		if b.repKey == code {
 			b.repKey = 0
 		}
-		b.out = append(b.out, Event{Kind: EventKeyUp, Key: sc, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0})
+		b.out = append(b.out, Event{Kind: EventKeyUp, Key: sc, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0, Scroll: b.mods&b.scrollMask != 0})
 		return
 	}
-	b.out = append(b.out, Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shift, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0, Repeat: repeat})
+	b.out = append(b.out, Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shift, Alt: alt, Caps: state&xLock != 0, Num: state&xMod2 != 0, Scroll: b.mods&b.scrollMask != 0, Repeat: repeat})
 	if !repeat && (sc < 224 || sc > 231) && sc != 57 && sc != 83 && sc != 71 { // modifiers and locks do not repeat
 		b.repKey, b.repNext = code, time.Now().Add(b.delay)
 	}

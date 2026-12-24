@@ -55,3 +55,12 @@ func TestEvdevToHIDFull(t *testing.T) {
 		seen[k] = ev
 	}
 }
+
+func TestX11ScrollLock(t *testing.T) {
+	b := &x11Backend{scrollTest: true}
+	for _, down := range []bool{true, false} {
+		if e, _ := b.keyEvent(8+70, 0, down); !e.Scroll {
+			t.Errorf("down=%v: Scroll Lock LED is lit, %+v", down, e)
+		}
+	}
+}

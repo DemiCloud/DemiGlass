@@ -828,3 +828,24 @@ func TestWaylandTextInput(t *testing.T) {
 		t.Errorf("requests = %q", f.reqs)
 	}
 }
+
+func TestWlScrollLock(t *testing.T) {
+	mod := func(s string) uint32 { return xkbScrollMask(s) }
+	if got := mod(`xkb_keycodes { <SCLK> = 78; }; xkb_symbols { modifier_map Mod5 { <SCLK> }; };`); got != 1<<7 {
+		t.Errorf("Mod5: %#x", got)
+	}
+	if got := mod(`xkb_keycodes { <FK14> = 78; alias <SCLK> = <FK14>; }; xkb_symbols { modifier_map Mod2 { Num_Lock }; modifier_map Mod4 { <SCLK> }; };`); got != 1<<6 {
+		t.Errorf("alias, Mod4: %#x", got)
+	}
+	if got := mod(`xkb_symbols { modifier_map Mod3 { Scroll_Lock }; };`); got != 1<<5 {
+		t.Errorf("Scroll_Lock keysym: %#x", got)
+	}
+	if got := mod(""); got != 1<<5 {
+		t.Errorf("default: %#x", got)
+	}
+	b := &waylandBackend{scrollMask: 1 << 5, mods: 1 << 5}
+	b.key(70+0, true, false)
+	if len(b.out) != 1 || !b.out[0].Scroll {
+		t.Errorf("event %+v", b.out)
+	}
+}
