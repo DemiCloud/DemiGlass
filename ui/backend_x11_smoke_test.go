@@ -90,6 +90,17 @@ func startXvfb(t *testing.T) string {
 	return ""
 }
 
+// TestX11DisplaySize reads the size of a private Xvfb (640x480).
+func TestX11DisplaySize(t *testing.T) {
+	t.Setenv("DISPLAY", startXvfb(t))
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("DEMIGLASS_BACKEND", "")
+	w, h, ok := DisplaySize()
+	if !ok || w != 640 || h != 480 {
+		t.Fatalf("DisplaySize = %d, %d, %v; want 640, 480, true", w, h, ok)
+	}
+}
+
 // TestX11Smoke runs the real X11 backend against a private Xvfb: open, draw,
 // a click and a key through XTEST, and a clean quit.
 func TestX11Smoke(t *testing.T) {
