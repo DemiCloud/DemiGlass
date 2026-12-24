@@ -1140,7 +1140,7 @@ func (g *Graph) Event(e Event) bool {
 		if !g.inRect(e.X, e.Y) || a.popup != nil {
 			return false
 		}
-		g.zoomAbout(e.X, e.Y, math.Pow(0.8, float64(e.Wheel)))
+		g.zoomAbout(e.X, e.Y, math.Pow(1.25, float64(e.Wheel)))
 		return true
 	case EventText:
 		if !g.focused || a.popup != nil {

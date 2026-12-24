@@ -176,7 +176,7 @@ func TestGraphWheelZoomsAboutPointer(t *testing.T) {
 	wx, wy := g.worldX(100), g.worldY(80)
 	z := g.zoom
 	s.send(Event{Kind: EventMouseMove, X: 100, Y: 80})
-	s.send(Event{Kind: EventWheel, X: 100, Y: 80, Wheel: -2})
+	s.send(Event{Kind: EventWheel, X: 100, Y: 80, Wheel: 2})
 	if g.zoom <= z {
 		t.Fatalf("zoom %v -> %v", z, g.zoom)
 	}
