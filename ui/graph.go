@@ -507,7 +507,8 @@ func (g *Graph) force() float64 {
 		if d < 1e-6 {
 			continue
 		}
-		f := 0.1 * (d - gSpring) / d
+		rest := gSpring + (a.size()+b.size())/2 - gDefaultSize // big nodes need room for labels
+		f := 0.1 * (d - rest) / d
 		fx[e.a] += ox * f
 		fy[e.a] += oy * f
 		fx[e.b] -= ox * f
@@ -1058,7 +1059,8 @@ func (g *Graph) drawLabels(c *Canvas) {
 		var str string
 		found := false
 		r := n.sr
-		for _, maxW := range []int32{c.Px(140), c.Px(80)} {
+		full := min(c.TextWidth(n.Label, 12, false), c.Px(280)) // follows the font scale
+		for _, maxW := range []int32{full, full * 3 / 4, full / 2, c.Px(60)} {
 			str = c.Ellipsize(n.Label, maxW, 12, false)
 			w := c.TextWidth(str, 12, false)
 			for _, t := range [...]Rect{
