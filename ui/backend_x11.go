@@ -724,6 +724,12 @@ func (b *x11Backend) windowHandle() uintptr { return uintptr(b.win) }
 // presentRGBA converts the RGBA frame to the server's pixel format in a buffer
 // kept between frames, then sends it.
 func (b *x11Backend) presentRGBA(buf []byte, w, h, stride int) {
+	b.presentBand(buf, w, h, stride, 0, h)
+}
+
+// presentBand is presentRGBA for a frame that differs from the last one only
+// in rows y0 to y1; the rest of the kept buffer is still right.
+func (b *x11Backend) presentBand(buf []byte, w, h, stride, y0, y1 int) {
 	if w <= 0 || h <= 0 || b.win == 0 || len(buf) < (h-1)*stride+w*4 {
 		return
 	}
@@ -731,10 +737,14 @@ func (b *x11Backend) presentRGBA(buf []byte, w, h, stride int) {
 	if cap(b.img) < n {
 		b.img = make([]byte, n)
 	}
+	if b.fw != w || b.fh != h || len(b.img) != n {
+		y0, y1 = 0, h
+	}
+	y0, y1 = max(y0, 0), min(y1, h)
 	b.img, b.fw, b.fh = b.img[:n], w, h
 	fast := !b.msb && b.rs == 16 && b.gs == 8 && b.bs == 0 &&
 		stride%4 == 0 && uintptr(unsafe.Pointer(&buf[0]))%4 == 0 && uintptr(unsafe.Pointer(&b.img[0]))%4 == 0
-	for y := 0; y < h; y++ {
+	for y := y0; y < y1; y++ {
 		if fast {
 			s := unsafe.Slice((*uint32)(unsafe.Pointer(&buf[y*stride])), w)
 			d := unsafe.Slice((*uint32)(unsafe.Pointer(&b.img[y*w*4])), w)
@@ -753,7 +763,7 @@ func (b *x11Backend) presentRGBA(buf []byte, w, h, stride int) {
 			}
 		}
 	}
-	b.blit(0, h)
+	b.blit(y0, y1)
 }
 
 // blit sends rows y0 to y1 of the last frame, in requests under the server's

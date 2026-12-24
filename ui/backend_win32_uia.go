@@ -369,6 +369,14 @@ func initVtables() {
 					}
 				case 30012, 30024: // ClassName, FrameworkId
 					setVariant(ret, vtBSTR, comBstr("DemiGlass"))
+				case 30152, 30153: // PositionInSet, SizeOfSet
+					if !root && n.Of > 0 {
+						v := n.Pos
+						if int32(id) == 30153 {
+							v = n.Of
+						}
+						setVariant(ret, vtI4, uintptr(v))
+					}
 				case 30016, 30017: // IsControlElement, IsContentElement
 					setVariant(ret, vtBool, b2v(true))
 				}

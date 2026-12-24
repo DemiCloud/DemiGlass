@@ -24,6 +24,7 @@ type notifier interface {
 // was sent; on Linux that is "a session bus is there", and a daemon that then
 // fails still gets the Toast. Call it on the UI goroutine (see Post).
 func (a *App) Notify(n Notification) bool {
+	a.assertUI("Notify")
 	failed := func() { a.Toast(notifyText(n)) }
 	if a.win.notify(n, failed) {
 		return true

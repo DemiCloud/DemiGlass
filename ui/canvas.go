@@ -165,6 +165,7 @@ func (c *Canvas) Focused(t Focusable) bool {
 // Call it on the UI goroutine: from an event handler or callback, or from
 // inside App.Post. The next frame shows the caret.
 func (a *App) Focus(t Focusable) {
+	a.assertUI("Focus")
 	if t == nil {
 		a.focus, a.focusArea, a.focusKey = nil, nil, nil
 	} else {

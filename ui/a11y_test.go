@@ -105,6 +105,11 @@ func TestA11yListRows(t *testing.T) {
 	if got != 2 {
 		t.Fatalf("want 2 list rows, got %d: %+v", got, n)
 	}
+	for _, x := range n {
+		if x.Name == "Bob" && (x.Pos != 2 || x.Of != 2) {
+			t.Errorf("Bob is %d of %d, want 2 of 2", x.Pos, x.Of)
+		}
+	}
 }
 
 func TestAnnounce(t *testing.T) {

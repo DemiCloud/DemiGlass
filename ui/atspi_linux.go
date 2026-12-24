@@ -448,6 +448,9 @@ func (s *atspi) getAttributes(m dbus.Message) (map[string]string, *dbus.Error) {
 	out := map[string]string{"toolkit": "DemiGlass"}
 	if o.kind == atNode {
 		out["id"] = uiaID(o.n, o.idx)
+		if o.n.Of > 0 {
+			out["posinset"], out["setsize"] = strconv.Itoa(o.n.Pos), strconv.Itoa(o.n.Of)
+		}
 	}
 	return out, nil
 }

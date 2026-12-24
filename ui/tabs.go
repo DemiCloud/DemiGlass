@@ -109,7 +109,7 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 			break
 		}
 		i := i
-		a.note(Node{Role: RoleTab, Name: s, R: tr, Focused: t.kbOn && i == t.Selected, Selected: i == t.Selected, Invoke: func() { t.Select(i) }})
+		a.note(Node{Role: RoleTab, Name: s, Pos: i + 1, Of: len(t.Titles), R: tr, Focused: t.kbOn && i == t.Selected, Selected: i == t.Selected, Invoke: func() { t.Select(i) }})
 		col := th.Muted
 		switch {
 		case i == t.Selected:

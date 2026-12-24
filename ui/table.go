@@ -862,7 +862,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 				parts = append(parts, t.Cell(row, cp.idx))
 			}
 			row := row
-			a.note(Node{Role: RoleListItem, Name: strings.Join(parts, ", "), R: rr, Focused: t.kbOn && row == t.cur, Selected: t.sel[row], Invoke: func() { t.Select(row) }})
+			a.note(Node{Role: RoleListItem, Name: strings.Join(parts, ", "), Pos: di + 1, Of: len(t.order), R: rr, Focused: t.kbOn && row == t.cur, Selected: t.sel[row], Invoke: func() { t.Select(row) }})
 		}
 		for _, cp := range t.cols {
 			x := r.X + cp.x - t.scrollX

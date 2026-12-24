@@ -12,6 +12,7 @@ package ui
 // alpha = a*mod.A/255, each rounded.
 
 import (
+	"bytes"
 	"image/color"
 )
 
@@ -288,9 +289,16 @@ func taps(m []tapAt, from, to, sn, dn int32, smooth bool) []tapAt {
 type softBackend struct {
 	driver
 	*softPainter
+	prev []byte // the frame as last presented, to find what changed
 }
 
-func newSoftBackend(d driver) backend { return &softBackend{d, newSoftPainter()} }
+// bandPresenter is a driver that can show a frame of which only rows y0 to y1
+// changed since the last presentRGBA or presentBand.
+type bandPresenter interface {
+	presentBand(buf []byte, w, h, stride, y0, y1 int)
+}
+
+func newSoftBackend(d driver) backend { return &softBackend{driver: d, softPainter: newSoftPainter()} }
 
 // size follows the driver's, and keeps the frame the window's pixel size.
 func (s *softBackend) size() (winW, winH, pixW, pixH int32, dpi float64) {
@@ -301,4 +309,30 @@ func (s *softBackend) size() (winW, winH, pixW, pixH int32, dpi float64) {
 	return
 }
 
-func (s *softBackend) present() { s.driver.presentRGBA(s.buf, s.w, s.h, s.w*4) }
+// present shows the frame. A driver that takes bands gets only the rows that
+// differ from the last frame, and nothing when none do.
+func (s *softBackend) present() {
+	bp, ok := s.driver.(bandPresenter)
+	if !ok {
+		s.driver.presentRGBA(s.buf, s.w, s.h, s.w*4)
+		return
+	}
+	row := s.w * 4
+	if len(s.prev) != len(s.buf) || row == 0 {
+		s.prev = append(s.prev[:0], s.buf...)
+		bp.presentBand(s.buf, s.w, s.h, row, 0, s.h)
+		return
+	}
+	y0, y1 := 0, s.h
+	for y0 < y1 && bytes.Equal(s.buf[y0*row:(y0+1)*row], s.prev[y0*row:(y0+1)*row]) {
+		y0++
+	}
+	for y1 > y0 && bytes.Equal(s.buf[(y1-1)*row:y1*row], s.prev[(y1-1)*row:y1*row]) {
+		y1--
+	}
+	if y0 == y1 {
+		return
+	}
+	copy(s.prev[y0*row:y1*row], s.buf[y0*row:y1*row])
+	bp.presentBand(s.buf, s.w, s.h, row, y0, y1)
+}

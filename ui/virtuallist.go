@@ -213,7 +213,7 @@ func (l *VirtualList) Draw(c *Canvas, r Rect) {
 			name = l.Name(i)
 		}
 		i := i
-		a.note(Node{Role: RoleListItem, Name: name, R: row, Focused: l.kbOn && i == l.Selected, Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
+		a.note(Node{Role: RoleListItem, Name: name, Pos: i + 1, Of: n, R: row, Focused: l.kbOn && i == l.Selected, Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
 		if l.Row != nil {
 			c.PushClip(row)
 			l.Row(c, i, row)

@@ -16,6 +16,7 @@ type toast struct {
 // the status bar, for about three seconds. Up to three stack, newest at the
 // bottom. Call it on the UI goroutine (see Post).
 func (a *App) Toast(text string) {
+	a.assertUI("Toast")
 	a.toasts = append(a.toasts, toast{text, a.now()})
 	if len(a.toasts) > toastMax {
 		a.toasts = a.toasts[len(a.toasts)-toastMax:]

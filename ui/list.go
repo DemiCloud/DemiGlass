@@ -117,7 +117,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 			c.Fill(row, th.SurfaceHover)
 		}
 		i := i
-		a.note(Node{Role: RoleListItem, Name: l.Items[i], R: row, Focused: l.kbOn && i == l.Selected, Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
+		a.note(Node{Role: RoleListItem, Name: l.Items[i], Pos: i + 1, Of: len(l.Items), R: row, Focused: l.kbOn && i == l.Selected, Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
 		s := c.Ellipsize(l.Items[i], room, 13, false)
 		c.Text(s, in.X+pad, y+(l.rowH-c.LineHeight(13, false))/2, 13, false, th.Text)
 	}

@@ -180,7 +180,10 @@ func (a *App) AddPage(name string, v View) { a.pages = append(a.pages, pageEntry
 
 // SetTheme changes the theme; call it on the UI goroutine (see Post).
 // An explicit theme ends FollowSystem.
-func (a *App) SetTheme(t Theme) { a.theme, a.dirty, a.follow = t, true, false }
+func (a *App) SetTheme(t Theme) {
+	a.assertUI("SetTheme")
+	a.theme, a.dirty, a.follow = t, true, false
+}
 
 // FollowSystem uses dark or light as the OS is set to, now and whenever it
 // changes. Where the OS doesn't say, it uses dark. It also follows the OS's
@@ -282,6 +285,7 @@ func (a *App) Raise() {
 
 // SetTitle sets the window's title.
 func (a *App) SetTitle(s string) {
+	a.assertUI("SetTitle")
 	a.cfg.Title = s
 	a.win.command(func(d driver) { d.setTitle(s) })
 }
@@ -618,6 +622,7 @@ func luminance(c RGBA) float64 {
 
 // drain runs the posted functions.
 func (a *App) drain() {
+	a.markUI()
 	for _, fn := range a.posts.take() {
 		fn()
 		a.dirty = true

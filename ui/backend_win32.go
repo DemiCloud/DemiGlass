@@ -813,6 +813,12 @@ func (b *win32Backend) windowHandle() uintptr { return b.hwnd.Load() }
 // presentRGBA swizzles the RGBA frame into BGRA (a DIB's order) in a buffer
 // kept between frames, then blits it.
 func (b *win32Backend) presentRGBA(buf []byte, w, h, stride int) {
+	b.presentBand(buf, w, h, stride, 0, h)
+}
+
+// presentBand is presentRGBA for a frame that differs from the last one only
+// in rows y0 to y1; the rest of the kept buffer is still right.
+func (b *win32Backend) presentBand(buf []byte, w, h, stride, y0, y1 int) {
 	hw := b.hwnd.Load()
 	if w <= 0 || h <= 0 || hw == 0 {
 		return
@@ -821,9 +827,13 @@ func (b *win32Backend) presentRGBA(buf []byte, w, h, stride int) {
 	if cap(b.bgra) < n {
 		b.bgra = make([]byte, n)
 	}
+	if b.fw != w || b.fh != h || len(b.bgra) != n {
+		y0, y1 = 0, h
+	}
+	y0, y1 = max(y0, 0), min(y1, h)
 	b.bgra, b.fw, b.fh = b.bgra[:n], w, h
 	if stride%4 == 0 && uintptr(unsafe.Pointer(&buf[0]))%4 == 0 && uintptr(unsafe.Pointer(&b.bgra[0]))%4 == 0 {
-		for y := 0; y < h; y++ {
+		for y := y0; y < y1; y++ {
 			s := unsafe.Slice((*uint32)(unsafe.Pointer(&buf[y*stride])), w)
 			d := unsafe.Slice((*uint32)(unsafe.Pointer(&b.bgra[y*w*4])), w)
 			for x, v := range s { // little-endian: R,G,B,A bytes are A<<24|B<<16|G<<8|R
@@ -831,7 +841,7 @@ func (b *win32Backend) presentRGBA(buf []byte, w, h, stride int) {
 			}
 		}
 	} else {
-		for y := 0; y < h; y++ {
+		for y := y0; y < y1; y++ {
 			s, d := buf[y*stride:y*stride+w*4], b.bgra[y*w*4:(y+1)*w*4]
 			for i := 0; i < len(d); i += 4 {
 				d[i], d[i+1], d[i+2], d[i+3] = s[i+2], s[i+1], s[i], s[i+3]

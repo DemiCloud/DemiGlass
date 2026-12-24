@@ -37,6 +37,7 @@ type Node struct {
 	Selected   bool
 	Expandable bool // has a disclosed state; Expanded says which
 	Expanded   bool
+	Pos, Of    int    // 1-based place in a set of Of siblings (tab 2 of 5); 0 if none
 	Invoke     func() // default action, run on the UI goroutine; nil if none
 }
 

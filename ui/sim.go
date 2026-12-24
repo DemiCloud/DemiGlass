@@ -29,6 +29,7 @@ type Sim struct {
 // NewSim makes an app from cfg (set Root, or call App().AddPage) in a w x h
 // pixel frame at scale 1, and draws the first frame.
 func NewSim(cfg Config, w, h int) *Sim {
+	checkThread.Store(true)
 	a := New(cfg)
 	p := newSoftPainter()
 	p.resize(w, h)

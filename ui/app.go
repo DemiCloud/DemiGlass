@@ -4,6 +4,7 @@ package ui
 
 import (
 	"strconv"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,6 +27,7 @@ type App struct {
 
 	pages []pageEntry
 	posts postQueue
+	uiG   atomic.Uint64 // the UI goroutine, while checkThread is on
 
 	windowState
 	win windowManager
