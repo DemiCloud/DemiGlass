@@ -217,11 +217,22 @@ type tlSplitView struct {
 	sp   *Splitter
 	tl   *Timeline
 	seen chan [3]int
+	txt  chan []string
 }
 
 func (v *tlSplitView) Draw(c *Canvas, r Rect) {
+	c.a.rd.rec = true
+	c.a.rd.seen = c.a.rd.seen[:0]
 	_, pb := v.sp.Draw(c, r)
 	v.tl.Draw(c, pb)
+	var texts []string
+	for _, s := range c.a.rd.seen {
+		texts = append(texts, s.Text)
+	}
+	select {
+	case v.txt <- texts:
+	default:
+	}
 	select {
 	case v.seen <- [3]int{len(v.tl.hits), int(pb.W), int(pb.H)}:
 	default:
@@ -239,7 +250,7 @@ func TestWin32Timeline(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		ev = append(ev, TimelineEvent{Time: t0, Lane: []string{"Service", "mDNS"}[i%2], Label: "host"})
 	}
-	v := &tlSplitView{sp: &Splitter{Pos: .4}, tl: &Timeline{}, seen: make(chan [3]int, 1)}
+	v := &tlSplitView{sp: &Splitter{Pos: .4}, tl: &Timeline{}, seen: make(chan [3]int, 1), txt: make(chan []string, 1)}
 	v.tl.SetEvents(ev)
 	a := New(Config{Title: "timeline", Size: Size{600, 400}, Root: v})
 	done := make(chan error, 1)
@@ -261,4 +272,15 @@ func TestWin32Timeline(t *testing.T) {
 		}
 	}
 	t.Logf("markers %d, pane %dx%d", got[0], got[1], got[2])
+	texts := <-v.txt
+	t.Logf("texts %q", texts)
+	for _, w := range []string{"Service", "mDNS"} {
+		found := false
+		for _, s := range texts {
+			found = found || s == w
+		}
+		if !found {
+			t.Errorf("lane label %q not drawn", w)
+		}
+	}
 }
