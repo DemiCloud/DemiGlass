@@ -204,7 +204,8 @@ func (f *fakeCompositor) display(op uint16, d *wlDecoder) {
 			name string
 			ver  uint32
 		}{{"wl_compositor", 4}, {"wl_shm", 1}, {"xdg_wm_base", 2}, {"wl_seat", 5}, {"wl_output", 3},
-			{"wl_data_device_manager", 3}, {"wp_viewporter", 1}, {"wp_fractional_scale_manager_v1", 1}, {"xdg_session_manager_v1", 1}, {"zxdg_decoration_manager_v1", 1}, {"zwp_text_input_manager_v3", 1}} {
+			{"wl_data_device_manager", 3}, {"wp_viewporter", 1}, {"wp_fractional_scale_manager_v1", 1}, {"xdg_session_manager_v1", 1}, {"zxdg_decoration_manager_v1", 1}, {"zwp_text_input_manager_v3", 1},
+			{"zwp_relative_pointer_manager_v1", 1}, {"zwp_pointer_constraints_v1", 1}} {
 			if i >= 5 && !slices.Contains(f.extra, g.name) {
 				continue
 			}
@@ -303,6 +304,28 @@ func (f *fakeCompositor) registry(op uint16, d *wlDecoder) {
 			}
 			if name == "" {
 				f.c.send(sid, 0, "new-session")
+			}
+		}
+	case "zwp_relative_pointer_manager_v1":
+		f.c.objs[id] = func(op uint16, d *wlDecoder) {
+			if op == 1 { // get_relative_pointer: report one move at once
+				rid := d.newObject()
+				f.c.objs[rid] = func(uint16, *wlDecoder) {}
+				f.c.send(rid, 0, uint32(0), uint32(0), wlFixed(0), wlFixed(0), wlFixed(4*256), wlFixed(-2*256))
+			}
+		}
+	case "zwp_pointer_constraints_v1":
+		f.c.objs[id] = func(op uint16, d *wlDecoder) {
+			if op == 1 { // lock_pointer
+				lid := d.newObject()
+				f.c.objs[lid] = func(op uint16, d *wlDecoder) {
+					f.mu.Lock()
+					f.reqs = append(f.reqs, "unlock")
+					f.mu.Unlock()
+				}
+				f.mu.Lock()
+				f.reqs = append(f.reqs, "lock_pointer")
+				f.mu.Unlock()
 			}
 		}
 	case "wl_output":
@@ -847,5 +870,52 @@ func TestWlScrollLock(t *testing.T) {
 	b.key(70+0, true, false)
 	if len(b.out) != 1 || !b.out[0].Scroll {
 		t.Errorf("event %+v", b.out)
+	}
+}
+
+func TestWaylandCaptureMouse(t *testing.T) {
+	sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := startFakeCompositor(t, sv[1], 80, 40, "zwp_relative_pointer_manager_v1", "zwp_pointer_constraints_v1")
+	b := &waylandBackend{dial: func() (*wlConn, error) { return newWlConn(sv[0]), nil }}
+	if err := b.open(windowOpts{title: "fake", size: Size{200, 100}, minSize: Size{50, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		b.close()
+		<-f.done
+	}()
+	if !b.canCapture() {
+		t.Fatal("cannot capture")
+	}
+	b.show()
+	b.wait(time.Second, func(Event) {})
+	b.captureMouse(true)
+	var got []Event
+	for range 20 {
+		b.wait(100*time.Millisecond, func(e Event) { got = append(got, e) })
+		if len(got) > 0 {
+			break
+		}
+	}
+	var moved bool
+	for _, e := range got {
+		if e.Kind == EventMouseMove && e.DX == 8 && e.DY == -4 && e.X == 80 && e.Y == 40 { // scale 2
+			moved = true
+		}
+	}
+	if !moved {
+		t.Errorf("no relative move in %+v", got)
+	}
+	b.captureMouse(false)
+	b.conn.flush()
+	time.Sleep(100 * time.Millisecond)
+	f.mu.Lock()
+	reqs := append([]string(nil), f.reqs...)
+	f.mu.Unlock()
+	if len(reqs) != 2 || reqs[0] != "lock_pointer" || reqs[1] != "unlock" {
+		t.Errorf("requests = %q", reqs)
 	}
 }

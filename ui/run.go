@@ -375,7 +375,8 @@ func (a *App) Center() {
 // CaptureMouse hides the pointer and keeps it in the window while on: mouse
 // moves then arrive with DX, DY, the movement since the last one. Turn it off
 // to get the pointer back; also on EventFocusLost. It does nothing in a
-// terminal, on Wayland and on macOS for now.
+// terminal and on macOS for now, and on Wayland only where the compositor
+// offers pointer locking.
 func (a *App) CaptureMouse(on bool) {
 	a.win.command(func(d driver) {
 		if c, ok := d.(interface{ captureMouse(bool) }); ok {
@@ -389,9 +390,12 @@ func (a *App) CaptureMouse(on bool) {
 // captured or the cursor is not visible. It does nothing in a terminal.
 func (a *App) SetCursorVisible(visible bool) { a.win.setCursorVisible(visible) }
 
-// CanCapture reports whether CaptureMouse works here: on Windows and X11,
-// not on Wayland, macOS or in a terminal. Call it on the UI goroutine.
+// CanCapture reports whether CaptureMouse works here: on Windows, X11 and
+// most Wayland compositors, not on macOS or in a terminal. Call it on the UI goroutine.
 func (a *App) CanCapture() bool {
+	if c, ok := a.win.drv.(interface{ canCapture() bool }); ok {
+		return c.canCapture()
+	}
 	_, ok := a.win.drv.(interface{ captureMouse(bool) })
 	return ok
 }

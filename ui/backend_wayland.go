@@ -168,6 +168,10 @@ type waylandBackend struct {
 	compVer                                                                 uint32
 	outputs                                                                 []*wlOutput
 
+	// Mouse capture: pointer constraints plus relative pointer motion.
+	constraints, relMgr, lock, rel uint32
+	capt                           bool
+
 	surface, xsurf, top, pointer, keyboard, dataDev, shapeDev uint32
 
 	// Fractional scale: with both globals the surface gets a viewport and the
@@ -577,6 +581,10 @@ func (b *waylandBackend) bind(name uint32, iface string, ver uint32) {
 		b.decoMgr = bindAs(1, nil)
 	case iface == "wp_cursor_shape_manager_v1" && b.shapeMgr == 0:
 		b.shapeMgr = bindAs(1, nil)
+	case iface == "zwp_pointer_constraints_v1" && b.constraints == 0:
+		b.constraints = bindAs(1, nil)
+	case iface == "zwp_relative_pointer_manager_v1" && b.relMgr == 0:
+		b.relMgr = bindAs(1, nil)
 	case iface == "xdg_session_manager_v1" && b.sessionMgr == 0:
 		b.sessionMgr = bindAs(1, nil)
 	case iface == "wl_output":
@@ -736,6 +744,9 @@ func (b *waylandBackend) pointerEvent(op uint16, d *wlDecoder) {
 		b.ptrIn = false
 	case 2: // motion
 		d.u32()
+		if b.capt {
+			return
+		}
 		b.movePointer(d.fixed(), d.fixed())
 	case 3: // button
 		serial, _, code, state := d.u32(), d.u32(), d.u32(), d.u32()
@@ -1175,7 +1186,7 @@ func (b *waylandBackend) applyCursor() {
 		return
 	}
 	c := b.conn
-	if b.hideCur { // a null surface hides the pointer
+	if b.hideCur || b.capt { // a null surface hides the pointer
 		c.send(b.pointer, wlPointerSetCursor, b.ptrSer, uint32(0), int32(0), int32(0))
 		return
 	}
@@ -1639,4 +1650,58 @@ func (b *waylandBackend) setDropEffect(e DropEffect) {
 		act = 0
 	}
 	b.conn.send(b.drag.id, wlOfferSetActions, act, act)
+}
+
+// canCapture reports whether the compositor offers pointer locking and
+// relative motion.
+func (b *waylandBackend) canCapture() bool { return b.constraints != 0 && b.relMgr != 0 }
+
+// captureMouse locks the pointer to the window and hides it; movement arrives
+// as DX, DY from the compositor's relative pointer.
+func (b *waylandBackend) captureMouse(on bool) {
+	if b.conn == nil || on == b.capt || (on && (!b.canCapture() || b.pointer == 0 || !b.shown)) {
+		return
+	}
+	c := b.conn
+	b.capt = on
+	if on {
+		b.rel = c.newID(b.relativeEvent)
+		c.send(b.relMgr, 1, b.rel, b.pointer) // get_relative_pointer
+		b.lock = c.newID(nil)
+		// lock_pointer(id, surface, pointer, region none, lifetime persistent)
+		c.send(b.constraints, 1, b.lock, b.surface, b.pointer, uint32(0), uint32(2))
+	} else {
+		c.send(b.lock, 0) // destroy
+		c.send(b.rel, 0)
+		b.lock, b.rel = 0, 0
+	}
+	b.applyCursor()
+	c.flush()
+}
+
+// relativeEvent handles zwp_relative_pointer_v1.relative_motion: the
+// unaccelerated movement, in logical pixels.
+func (b *waylandBackend) relativeEvent(op uint16, d *wlDecoder) {
+	if op != 0 || !b.capt {
+		return
+	}
+	d.u32()
+	d.u32()
+	d.fixed()
+	d.fixed()
+	s := float64(b.scale120()) / 120
+	dx := int32(math.Round(d.fixed().float() * s))
+	dy := int32(math.Round(d.fixed().float() * s))
+	if dx == 0 && dy == 0 {
+		return
+	}
+	w, h, _, _, _ := b.size()
+	e := Event{Kind: EventMouseMove, X: w / 2, Y: h / 2, DX: dx, DY: dy}
+	if n := len(b.out); n > 0 && b.out[n-1].Kind == EventMouseMove && b.out[n-1].DX|b.out[n-1].DY != 0 {
+		e.DX += b.out[n-1].DX
+		e.DY += b.out[n-1].DY
+		b.out[n-1] = e
+		return
+	}
+	b.out = append(b.out, e)
 }
