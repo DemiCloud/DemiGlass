@@ -139,8 +139,8 @@ func (c *Canvas) TextArea(t *TextArea, r Rect, focused bool) {
 // Focusable is a *Field, *TextArea, *Combo or *MultiCombo.
 type Focusable interface{ grab(a *App) }
 
-func (t *TextArea) grab(a *App) { a.focusArea, a.focus = t, nil }
-func (f *Field) grab(a *App)    { a.focus, a.focusArea = f, nil }
+func (t *TextArea) grab(a *App) { a.focusArea, a.focus, a.focusKey = t, nil, nil }
+func (f *Field) grab(a *App)    { a.focus, a.focusArea, a.focusKey = f, nil, nil }
 func (cb *Combo) grab(a *App) {
 	a.focus, a.focusArea, a.focusKey = nil, nil, cb
 	cb.focused = true
