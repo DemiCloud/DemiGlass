@@ -60,7 +60,9 @@ func TestPartialReadAccounting(t *testing.T) {
 		t.Fatalf("queued %d", q.Queued())
 	}
 	p = make([]byte, 50)
-	q.Read(p)
+	if n, _ := q.Read(p); n != 28 {
+		t.Fatal("short read should return only queued bytes", n)
+	}
 	if !bytes.Equal(p[:28], in[12:]) || !bytes.Equal(p[28:], make([]byte, 22)) {
 		t.Fatal("tail/silence wrong")
 	}
@@ -103,7 +105,7 @@ func TestUnderrunDoesNotBlock(t *testing.T) {
 	go func() {
 		p := frames(100, 0xff)
 		n, err := q.Read(p)
-		if n != len(p) || err != nil || !bytes.Equal(p, make([]byte, len(p))) {
+		if n != 0 || err != nil || !bytes.Equal(p, make([]byte, len(p))) {
 			t.Error("bad underrun read", n, err)
 		}
 		close(done)

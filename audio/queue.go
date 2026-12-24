@@ -68,14 +68,16 @@ func (q *pcmQueue) SetMax(n int) {
 	q.mu.Unlock()
 }
 
-// Read always fills p completely (a trailing partial frame is zeroed), using
-// silence on underrun or while paused. It never blocks and never fails.
+// Read returns only whole frames that are actually queued, and 0 bytes on
+// underrun or while paused. It never blocks and never fails. It must not pad
+// with silence: oto reads ahead into its own buffer whenever it has room, so
+// padding bakes gaps into the stream and the audio chops.
 func (q *pcmQueue) Read(p []byte) (int, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	clear(p)
 	if q.paused || len(q.buf) == 0 {
-		return len(p), nil
+		return 0, nil
 	}
 	fs := q.frame
 	ch := fs / 2
@@ -86,12 +88,13 @@ func (q *pcmQueue) Read(p []byte) (int, error) {
 		n := min(out, have)
 		copy(p, q.buf[:n*fs])
 		q.consume(n)
-		return len(p), nil
+		return n * fs, nil
 	}
 
 	step := float64(q.callerRate) / float64(q.devRate)
 	pos := q.pos
-	for i := 0; i < out; i++ {
+	i := 0
+	for ; i < out; i++ {
 		i0 := int(pos)
 		if i0+1 >= have {
 			break // need the next frame to interpolate; wait for more data
@@ -112,7 +115,7 @@ func (q *pcmQueue) Read(p []byte) (int, error) {
 	used := int(pos)
 	q.pos = pos - float64(used)
 	q.consume(used)
-	return len(p), nil
+	return i * fs, nil
 }
 
 // consume drops n frames from the front. Caller holds the lock.
