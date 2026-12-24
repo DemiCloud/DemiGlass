@@ -212,3 +212,53 @@ func TestWin32CaptureClip(t *testing.T) {
 		t.Fatalf("clip %v still set after release", got)
 	}
 }
+
+type tlSplitView struct {
+	sp   *Splitter
+	tl   *Timeline
+	seen chan [3]int
+}
+
+func (v *tlSplitView) Draw(c *Canvas, r Rect) {
+	_, pb := v.sp.Draw(c, r)
+	v.tl.Draw(c, pb)
+	select {
+	case v.seen <- [3]int{len(v.tl.hits), int(pb.W), int(pb.H)}:
+	default:
+	}
+}
+func (v *tlSplitView) Event(e Event) bool { return v.tl.Event(e) }
+
+// A Timeline under a Splitter, in a real Windows window, draws its markers.
+func TestWin32Timeline(t *testing.T) {
+	if os.Getenv("DEMIGLASS_TEST_WINDOWS") == "" {
+		t.Skip("set DEMIGLASS_TEST_WINDOWS=1 to open a real window")
+	}
+	t0 := time.Date(2030, 1, 2, 3, 4, 5, 0, time.Local)
+	var ev []TimelineEvent
+	for i := 0; i < 100; i++ {
+		ev = append(ev, TimelineEvent{Time: t0, Lane: []string{"Service", "mDNS"}[i%2], Label: "host"})
+	}
+	v := &tlSplitView{sp: &Splitter{Pos: .4}, tl: &Timeline{}, seen: make(chan [3]int, 1)}
+	v.tl.SetEvents(ev)
+	a := New(Config{Title: "timeline", Size: Size{600, 400}, Root: v})
+	done := make(chan error, 1)
+	go func() { done <- a.Run() }()
+	defer func() {
+		a.Quit()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+		}
+	}()
+	var got [3]int
+	deadline := time.After(3 * time.Second)
+	for got[0] == 0 {
+		select {
+		case got = <-v.seen:
+		case <-deadline:
+			t.Fatalf("no markers drawn: %v", got)
+		}
+	}
+	t.Logf("markers %d, pane %dx%d", got[0], got[1], got[2])
+}
