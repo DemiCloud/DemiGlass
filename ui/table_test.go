@@ -104,6 +104,20 @@ func TestTableFilter(t *testing.T) {
 	}
 }
 
+// TestTableKeep: Keep narrows the rows together with the text filter.
+func TestTableKeep(t *testing.T) {
+	_, tb := newTblSim(t)
+	tb.Keep = func(r int) bool { return tblData[r][2] != "y" } // not alice
+	tb.Refresh()
+	if got := tb.order; !reflect.DeepEqual(got, []int{0, 2, 3}) {
+		t.Fatalf("keep %v", got)
+	}
+	tb.SetFilter("a") // carol, dave
+	if got := tb.order; !reflect.DeepEqual(got, []int{0, 3}) {
+		t.Fatalf("keep+filter %v", got)
+	}
+}
+
 func TestTableSelect(t *testing.T) {
 	s, tb := newTblSim(t)
 	s.Click(50, rowY(1))
