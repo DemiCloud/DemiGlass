@@ -41,6 +41,7 @@ type gallery struct {
 	hint   ui.Label
 	radio  ui.Radio
 	slider ui.Slider
+	tl     ui.Timeline
 	prog   ui.Progress
 	list   ui.List
 	vlist  ui.VirtualList
@@ -239,7 +240,7 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	s.menu.Draw(c, menuBar)
 
 	if s.page == 2 {
-		s.tabs.Titles = []string{"Overview", "Details", "A much longer tab title", "Settings"}
+		s.tabs.Titles = []string{"Overview", "Details", "A much longer tab title", "Settings", "Timeline"}
 		page := s.tabs.Draw(c, body)
 		if s.tabs.Selected == 1 {
 			s.drawTable(c, page)
@@ -452,6 +453,9 @@ func (s *gallery) Event(e ui.Event) bool {
 	if s.page == 2 && s.tabs.Selected == 2 && (s.split.Event(e) || s.tree.Event(e) || s.spin.Event(e) || s.sw.Event(e)) {
 		return true
 	}
+	if s.page == 2 && s.tabs.Selected == 4 && s.tl.Event(e) {
+		return true
+	}
 	if s.page == 2 && s.tabs.Selected == 3 && (s.radio.Event(e) || s.slider.Event(e) || s.list.Event(e) || s.vlist.Event(e)) {
 		return true
 	}
@@ -536,4 +540,33 @@ func main() {
 	if err := s.app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// drawTimeline shows a Timeline of made-up network events on the last tab.
+func (s *gallery) drawTimeline(c *ui.Canvas, r ui.Rect) {
+	s.tlEvents()
+	s.tl.Draw(c, ui.Rect{X: r.X + 8, Y: r.Y + 8, W: r.W - 16, H: r.H - 16})
+	s.status = "Wheel zooms, drag pans, 0 fits, click a count to zoom in"
+}
+
+var galleryEvents []ui.TimelineEvent
+
+// tlEvents fills the timeline once: a steady trickle and a burst of lookups.
+func (s *gallery) tlEvents() []ui.TimelineEvent {
+	if galleryEvents != nil {
+		return galleryEvents
+	}
+	t0 := time.Now().Add(-10 * time.Minute)
+	for i := range 120 {
+		at := t0.Add(time.Duration(i) * 5 * time.Second)
+		lane := []string{"dns", "http", "tls"}[i%3]
+		host := fmt.Sprintf("host%d.example.com", i%17)
+		galleryEvents = append(galleryEvents, ui.TimelineEvent{Time: at, Lane: lane, Label: host, Detail: lane + " to " + host})
+	}
+	for i := range 40 {
+		galleryEvents = append(galleryEvents, ui.TimelineEvent{Time: t0.Add(5*time.Minute + time.Duration(i)*25*time.Millisecond),
+			Lane: "dns", Label: fmt.Sprintf("burst%d.example.org", i), Detail: "lookup in a burst"})
+	}
+	s.tl.SetEvents(galleryEvents)
+	return galleryEvents
 }

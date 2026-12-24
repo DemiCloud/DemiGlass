@@ -39,7 +39,7 @@ Used by (or planned for): AproPoEs, doszer, net-scope.
 
 ## Widgets
 
-Buttons, fields and text areas (undo, selection, edit menu), combo boxes (optionally editable), date pickers, spin boxes, radios, sliders, switches, progress bars, lists, tables, trees, tabs, splitters, group boxes, scroll views, expanders, links, labels, menus, toasts, tooltips and status bars. The [gallery example](examples/gallery) shows them, here in dark and light.
+Buttons, fields and text areas (undo, selection, edit menu), combo boxes (optionally editable), date pickers, spin boxes, radios, sliders, switches, progress bars, lists, tables, trees, a timeline of events on lanes, tabs, splitters, group boxes, scroll views, expanders, links, labels, menus, toasts, tooltips and status bars. The [gallery example](examples/gallery) shows them, here in dark and light.
 
 Lists, trees and closed combo boxes choose by typing the start of an item.
 
