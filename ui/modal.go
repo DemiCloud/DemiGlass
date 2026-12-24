@@ -13,6 +13,7 @@ type overlayState struct {
 	modals []modalEntry
 	menuAt func()
 	onTop  []func(*Canvas) // Canvas.OnTop work, drawn after the modals
+	panelState
 }
 
 // PushModal shows v over the window, full size, on a dimmed backdrop. Only
@@ -68,7 +69,8 @@ type Dialog struct {
 	Center      bool   // the title is centred, not at the left
 	OnClose     func() // runs once the dialog has closed, however it closed
 
-	a *App
+	a    *App
+	text string // everything drawn last frame, for Ctrl+C
 }
 
 // Open shows the dialog as a modal.
@@ -115,6 +117,9 @@ func (d *Dialog) find(f func(DialogButton) bool) (DialogButton, bool) {
 // Draw implements View; r is the whole window.
 func (d *Dialog) Draw(c *Canvas, r Rect) {
 	a := c.a
+	prev, got := a.capture, []capText(nil)
+	a.capture = &got
+	defer func() { a.capture, d.text = prev, capString(got) }()
 	bs := d.BodySize
 	if bs.W == 0 || bs.H == 0 {
 		bs = Size{360, 120}
@@ -211,6 +216,10 @@ func (d *Dialog) Event(e Event) bool {
 	}
 	if e.Kind != EventKey {
 		return false
+	}
+	if e.Ctrl && !e.Shift && !e.Alt && e.Key == scC && d.a != nil && d.a.focus == nil && d.a.focusArea == nil && d.text != "" {
+		d.a.copyText(d.text) // nothing selected: copy the whole dialog
+		return true
 	}
 	switch e.Key {
 	case KeyReturn, scKPEnter:

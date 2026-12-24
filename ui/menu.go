@@ -93,7 +93,7 @@ type MenuItem struct {
 	Checked         bool
 	CheckedFn       func() bool // if set, asked on every draw instead of Checked: bind it to the app's own state
 	Radio           bool        // Checked shows a dot, not a tick: one of a group, the app keeps the choice
-	Dot             RGBA        // if A > 0, a dot in this colour in the check column (a status light); a check or radio dot takes its place. Its meaning is the app's: also say it in the Label for those who cannot see colour
+	Dot             RGBA        // if A > 0, a dot in this colour in the check column (a status light); on a Checked item it colours the check mark (or radio dot) instead. Its meaning is the app's: also say it in the Label for those who cannot see colour
 	KeepOpen        bool        // the menu stays open after the item is chosen (default: it closes); Esc or a click outside still closes it
 	Sub             []MenuItem  // a submenu
 	Do              func()

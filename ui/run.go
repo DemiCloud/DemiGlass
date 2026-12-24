@@ -662,7 +662,22 @@ func (a *App) refocus() {
 }
 
 // give offers e to the current page; true if it handled it.
-func (a *App) give(e Event) bool { return a.view().Event(e) }
+func (a *App) give(e Event) bool {
+	if p := a.active; p != nil && p.Body != nil && len(a.modals) == 0 {
+		in := true
+		switch e.Kind {
+		case EventKey, EventKeyUp, EventText:
+		case EventWheel, EventMouseMove, EventMouseUp:
+			in = p.r.has(e.X, e.Y)
+		default:
+			in = false
+		}
+		if in && p.Body.Event(e) {
+			return true
+		}
+	}
+	return a.view().Event(e)
+}
 
 func (a *App) event(e Event) {
 	a.dirty = true
@@ -785,6 +800,9 @@ func (a *App) event(e Event) {
 		a.give(Event{Kind: EventWheel, X: a.mx, Y: a.my, Wheel: e.Wheel})
 	case EventMouseMove:
 		a.mx, a.my = int32(float64(e.X)*a.win.ratio), int32(float64(e.Y)*a.win.ratio)
+		if a.panelMove() {
+			break
+		}
 		a.selDrag()
 		a.dragSel()
 		if t := a.dragBar; t != nil {
@@ -796,6 +814,10 @@ func (a *App) event(e Event) {
 		}
 		a.give(Event{Kind: EventMouseMove, X: a.mx, Y: a.my, DX: int32(float64(e.DX) * a.win.ratio), DY: int32(float64(e.DY) * a.win.ratio)})
 	case EventMouseUp:
+		if e.Button == 1 && a.pdrag.p != nil {
+			a.pdrag, a.held = panelDrag{}, false
+			break
+		}
 		if e.Button == 1 {
 			a.held = false
 			if a.pressOn {
@@ -831,6 +853,9 @@ func (a *App) event(e Event) {
 		through := popped && a.popup.through
 		switch e.Button {
 		case 1:
+			if a.panelPress() {
+				break
+			}
 			if h := a.selAt(); h != nil && a.popup == nil {
 				a.selStart(h, e.Clicks)
 				break
@@ -879,6 +904,10 @@ func (a *App) render() {
 	a.beginSelect()
 	a.layer = layerPage
 	a.onTop = a.onTop[:0]
+	a.cover = a.cover[:0]
+	for _, p := range a.panels {
+		a.cover = append(a.cover, p.r)
+	}
 	a.rd.pnt.clear(color.NRGBA(a.theme.Background))
 
 	a.csd.h = a.csdHeight()
@@ -917,6 +946,8 @@ func (a *App) render() {
 		a.text(msg, a.padX()+a.ux(a.metrics().PadSmall), sy+a.uy(a.metrics().PadSmall)*3/2, 13, false, col)
 	}
 	a.status = ""
+
+	a.drawPanels()
 
 	// Modals over a dim backdrop; only the top one takes input.
 	dim := a.theme.Backdrop

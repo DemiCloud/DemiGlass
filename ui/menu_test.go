@@ -116,3 +116,12 @@ func TestFitMnemonic(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckedItemKeepsDotColour(t *testing.T) {
+	a := &App{}
+	green := RGBA{0, 160, 0, 255}
+	p := a.itemsPopup([]MenuItem{{Label: "Elevated", Checked: true, Dot: green}})
+	if c, ok := p.dot[0]; !ok || c != green || !p.isChecked(0) {
+		t.Fatalf("dot=%v ok=%v checked=%v", c, ok, p.isChecked(0))
+	}
+}

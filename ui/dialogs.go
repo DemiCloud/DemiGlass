@@ -120,8 +120,8 @@ func (b *textBody) size() Size {
 
 func (b *textBody) Draw(c *Canvas, r Rect) {
 	y := r.Y
-	for _, l := range b.lines {
-		c.Text(l, r.X, y, dialogTextSize, false, c.a.theme.Text)
+	for i, l := range b.lines {
+		c.SelectableText("dialog", i, l, r.X, y, dialogTextSize, false, c.a.theme.Text)
 		y += c.a.pitch()
 	}
 }

@@ -47,7 +47,7 @@ func (a *App) top() int {
 // hovered reports whether the mouse is over the rectangle, on a layer
 // that can be hovered.
 func (a *App) hovered(x, y, w, h int32) bool {
-	return a.layer >= a.top() && a.mx >= x && a.mx < x+w && a.my >= y && a.my < y+h && a.inClip(a.mx, a.my)
+	return a.layer >= a.top() && !a.covered() && a.mx >= x && a.mx < x+w && a.my >= y && a.my < y+h && a.inClip(a.mx, a.my)
 }
 
 // btnKey and chkKey identify a button or checkbox stop by its label.
@@ -1095,7 +1095,7 @@ func (a *App) drawPopupLevel(p *popup) {
 			a.noteMenuItem(p, label, Rect{x, iy, w, ih}, p.kb == i+1, false, inv, p.isChecked(i))
 		}
 		if hover || p.kb == i+1 || (hasSub && p.childOf == i) {
-			a.highlight(x+a.deco(4), iy, w-a.deco(8), ih, a.deco(3), a.theme.Highlight)
+			a.menuRow(x, iy, w, ih)
 			if hasSub && p.childOf == i { // open: run the highlight into the submenu
 				a.fill(x+w-a.deco(8), iy, a.deco(8)-b, ih, a.theme.Highlight)
 			}
@@ -1115,13 +1115,20 @@ func (a *App) drawPopupLevel(p *popup) {
 		dotCol, hasDot := p.dot[i]
 		if p.isChecked(i) {
 			dotCol, hasDot = a.theme.Accent, p.radio[i]
+			if c, ok := p.dot[i]; ok && hasDot {
+				dotCol = c
+			}
 		}
 		if hasDot {
 			d := a.either(7, cellW) // a dot, a little larger than the bullet glyph
 			a.glyph(glyphDot, Rect{x + a.either(14, 12) - d/2, iy + (ih-d)/2, d, d}, dotCol)
 		} else if p.isChecked(i) {
 			s := a.ux(mt.CheckSize)
-			a.glyph(glyphCheck, Rect{x + a.deco(4), iy + (ih-s)/2, s, s}, a.theme.Accent)
+			tick := a.theme.Accent
+			if c, ok := p.dot[i]; ok { // a Dot on a checked item colours its tick
+				tick = c
+			}
+			a.glyph(glyphCheck, Rect{x + a.deco(4), iy + (ih-s)/2, s, s}, tick)
 		}
 		label, keys, _ := strings.Cut(it, "\t")
 		a.itemText(p, label, x+indent, iy+(ih-lh)/2, a.theme.Text)
@@ -1448,4 +1455,9 @@ func (a *App) settling(fn func()) func() {
 		}
 		fn()
 	}
+}
+
+// menuRow is the highlight under a menu item the pointer or keys are on.
+func (a *App) menuRow(x, y, w, h int32) {
+	a.highlight(x+a.deco(4), y, w-a.deco(8), h, a.deco(3), a.theme.Highlight)
 }

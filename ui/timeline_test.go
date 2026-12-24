@@ -140,8 +140,8 @@ func TestTimelineClickSelects(t *testing.T) {
 		t.Fatalf("picked %v selected %d", *picked, tl.Selected())
 	}
 	tl.Select(1)
-	if tl.Selected() != 1 || len(*picked) != 1 {
-		t.Fatal("Select must not call OnChange")
+	if tl.Selected() != 1 || len(*picked) != 2 || (*picked)[1] != 1 {
+		t.Fatal("Select must call OnChange once when the selection changes")
 	}
 	tl.Select(-1)
 	if tl.Selected() != -1 {

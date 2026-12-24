@@ -73,3 +73,23 @@ func TestAlertLongTextScrolls(t *testing.T) {
 		t.Fatal("Enter did not close the long alert")
 	}
 }
+
+func TestDialogCtrlCCopiesAllText(t *testing.T) {
+	old := sys
+	t.Cleanup(func() { sys = old })
+	sys = &memClipDrv{}
+	s := NewSim(Config{}, 640, 400)
+	a := s.App()
+	a.Confirm("Sensor Status", "Alice is running.\nBob is idle.", "Close", func() {})
+	s.Frame()
+	s.Key(scC, "ctrl")
+	got := a.Clipboard()
+	for _, want := range []string{"Sensor Status\n", "Alice is running.\nBob is idle.\n", "Close"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("copy lacks %q:\n%q", want, got)
+		}
+	}
+	if !strings.Contains(got, "Cancel\tClose") && !strings.Contains(got, "Close\tCancel") {
+		t.Fatalf("buttons should share a line, tab separated:\n%q", got)
+	}
+}

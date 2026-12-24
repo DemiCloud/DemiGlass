@@ -21,7 +21,8 @@ type frameState struct {
 type App struct {
 	cfg Config
 	themeState
-	skew time.Duration // Sim.Advance: time added to now()
+	skew    time.Duration // Sim.Advance: time added to now()
+	capture *[]capText    // while a Dialog draws: the text it draws
 
 	pages []pageEntry
 	posts postQueue

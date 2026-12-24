@@ -2,6 +2,8 @@ package ui
 
 import (
 	"image"
+	"sort"
+	"strings"
 	"time"
 
 	"golang.org/x/image/font"
@@ -108,10 +110,43 @@ func (a *App) selDrag() { a.selectState.selDrag(a.mx, a.my, a.top(), a.colAt) }
 // text is renderer.text, also noting the text for accessibility.
 func (a *App) text(s string, x, y int32, size float64, bold bool, c RGBA) int32 {
 	w := a.rd.text(s, x, y, size, bold, c)
+	if s != "" && a.capture != nil {
+		*a.capture = append(*a.capture, capText{x, y, s})
+	}
 	if s != "" && a.ax.on {
 		a.note(Node{Role: RoleText, Name: s, R: Rect{X: x, Y: y, W: w, H: a.rd.lineHeight(size, bold)}})
 	}
 	return w
+}
+
+// capText is a piece of drawn text, kept while a Dialog draws so that Ctrl+C
+// can copy the whole dialog as text.
+type capText struct {
+	x, y int32
+	s    string
+}
+
+// capString joins pieces into lines, top to bottom, those on one row
+// separated by a tab (the buttons of a dialog), as a Win32 message box does.
+func capString(p []capText) string {
+	sort.SliceStable(p, func(i, j int) bool {
+		if d := p[i].y - p[j].y; d > 3 || d < -3 {
+			return p[i].y < p[j].y
+		}
+		return p[i].x < p[j].x
+	})
+	var sb strings.Builder
+	for i, t := range p {
+		switch {
+		case i == 0:
+		case t.y-p[i-1].y > 3 || p[i-1].y-t.y > 3:
+			sb.WriteByte('\n')
+		default:
+			sb.WriteByte('\t')
+		}
+		sb.WriteString(t.s)
+	}
+	return sb.String()
 }
 
 // textRight draws s ending at x.
