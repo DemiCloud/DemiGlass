@@ -217,7 +217,7 @@ func TestAppEdgeHit(t *testing.T) {
 	a := NewSim(Config{Borderless: true}, 400, 300).App()
 	for _, c := range []struct {
 		x, y int32
-		want int
+		want HitRegion
 	}{
 		{0, 0, HitResizeTopLeft}, {10, 2, HitResizeTopLeft}, {2, 10, HitResizeTopLeft},
 		{399, 0, HitResizeTopRight}, {0, 299, HitResizeBottomLeft}, {399, 299, HitResizeBottomRight},

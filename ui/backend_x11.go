@@ -997,7 +997,7 @@ func (b *x11Backend) buttonPress(ev xproto.ButtonPressEvent) {
 
 // windowHit lets the window manager move or size the window for a press on a
 // HitTest region; it reports whether the press was taken.
-func (b *x11Backend) windowHit(v int, ev xproto.ButtonPressEvent, clicks uint8) bool {
+func (b *x11Backend) windowHit(v HitRegion, ev xproto.ButtonPressEvent, clicks uint8) bool {
 	if v < HitDrag || v > HitResizeLeft {
 		return false
 	}

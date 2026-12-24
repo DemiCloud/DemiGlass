@@ -94,7 +94,7 @@ func (b *win32Backend) imeComposition(hwnd, lp uintptr) {
 		n := min(int(call(pImmGetCompString, himc, gcsCursorPos, 0, 0)&0xFFFF), len(u))
 		cur = len(string(utf16.Decode(u[:n])))
 	}
-	b.push(Event{Kind: EventPreedit, Text: s, Cursor: int32(cur)})
+	b.push(Event{Kind: EventPreedit, Text: s, CaretPos: int32(cur)})
 }
 
 // setIME turns the IME on for a text widget and puts its candidate list by the

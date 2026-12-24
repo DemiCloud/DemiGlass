@@ -76,7 +76,7 @@ func (b *waylandBackend) textInputEvent(op uint16, d *wlDecoder) {
 		switch {
 		case t.pre != "":
 			t.composing = true
-			b.out = append(b.out, Event{Kind: EventPreedit, Text: t.pre, Cursor: t.preCur})
+			b.out = append(b.out, Event{Kind: EventPreedit, Text: t.pre, CaretPos: t.preCur})
 		default:
 			b.endPreedit()
 		}

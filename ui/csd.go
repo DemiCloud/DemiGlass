@@ -45,7 +45,7 @@ func (a *App) drawChrome() int32 {
 }
 
 // chromeHit is Config.HitTest for the title bar.
-func (a *App) chromeHit(x, y int32) int {
+func (a *App) chromeHit(x, y int32) HitRegion {
 	if a.csd.on && y < a.csd.h && x < a.csd.capX && a.csd.capX > 0 {
 		return HitDrag
 	}

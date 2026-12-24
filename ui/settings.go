@@ -140,12 +140,12 @@ func (s Settings) Resolve(base Theme) (Theme, []error) {
 func settingsTheme(s Settings) (*Theme, []error) {
 	switch strings.ToLower(s.Theme) {
 	case "dark", "light", "high-contrast":
-		t, w := s.Resolve(DefaultTheme())
+		t, w := s.Resolve(DarkTheme())
 		return &t, w
 	case "", "system":
-		_, w := Settings{Colors: s.Colors}.Resolve(DefaultTheme())
+		_, w := Settings{Colors: s.Colors}.Resolve(DarkTheme())
 		return nil, w
 	}
-	_, w := s.Resolve(DefaultTheme())
+	_, w := s.Resolve(DarkTheme())
 	return nil, w
 }

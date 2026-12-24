@@ -14,13 +14,13 @@ import (
 )
 
 // Fg is the foreground colour of the cell col, row.
-func (s *CellSim) Fg(col, row int) RGBA { return RGBA(s.Cell(col, row).fg) }
+func (s *CellSim) Fg(col, row int) RGBA { return RGBA(s.cellAt(col, row).fg) }
 
 // Bold reports whether the cell col, row is bold.
-func (s *CellSim) Bold(col, row int) bool { return s.Cell(col, row).attr&attrBold != 0 }
+func (s *CellSim) Bold(col, row int) bool { return s.cellAt(col, row).attr&attrBold != 0 }
 
 // Dim reports whether the cell col, row is dim.
-func (s *CellSim) Dim(col, row int) bool { return s.Cell(col, row).attr&attrDim != 0 }
+func (s *CellSim) Dim(col, row int) bool { return s.cellAt(col, row).attr&attrDim != 0 }
 
 // Image renders the grid as a terminal would show it: colours, bold, dim,
 // underline, strike, reverse, box-drawing and block glyphs, and app images.

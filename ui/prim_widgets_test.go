@@ -20,7 +20,7 @@ func widgetSim(fn func(c *Canvas, r Rect)) *CellSim {
 func rowText(s *CellSim, row int) string {
 	var b strings.Builder
 	for col := 0; col < 60; col++ {
-		if r := s.Cell(col, row).r; r > 0 {
+		if r := s.cellAt(col, row).r; r > 0 {
 			b.WriteRune(r)
 		} else {
 			b.WriteByte(' ')
@@ -48,13 +48,13 @@ func TestCellFocusKeepsRunes(t *testing.T) {
 	f := &Field{Text: "hello"}
 	s := widgetSim(func(c *Canvas, r Rect) { c.a.drawField(f, 0, 0, 160) })
 	before := rowText(s, 0)
-	bg := s.Cell(1, 0).bg
+	bg := s.cellAt(1, 0).bg
 	s.a.focus = f
 	s.Frame()
 	if after := rowText(s, 0); after != before {
 		t.Errorf("focus changed the text: %q -> %q", before, after)
 	}
-	if s.Cell(1, 0).bg == bg {
+	if s.cellAt(1, 0).bg == bg {
 		t.Error("focus left the field background as it was")
 	}
 }
@@ -101,7 +101,7 @@ func TestCellExtendedProgressCaps(t *testing.T) {
 func TestCellProgressDrawn(t *testing.T) {
 	p := &Progress{Value: .5}
 	s := widgetSim(func(c *Canvas, r Rect) { p.Draw(c, 0, 0, 160) })
-	if s.Cell(2, 0).bg == s.Cell(17, 0).bg {
+	if s.cellAt(2, 0).bg == s.cellAt(17, 0).bg {
 		t.Error("progress fill and track look the same")
 	}
 }
@@ -114,10 +114,10 @@ func TestCellTabsMarkSelected(t *testing.T) {
 	if !ok || row != 0 {
 		t.Fatalf("Details at %d,%d (%v)", col, row, ok)
 	}
-	if s.Cell(col, row).attr&attrUnder == 0 {
+	if s.cellAt(col, row).attr&attrUnder == 0 {
 		t.Error("selected tab title is not marked")
 	}
-	if c, _, _ := s.Find("One"); s.Cell(c, 0).attr&attrUnder != 0 {
+	if c, _, _ := s.Find("One"); s.cellAt(c, 0).attr&attrUnder != 0 {
 		t.Error("an unselected tab is marked")
 	}
 	if strings.ContainsAny(rowText(s, 0), "─│—") {

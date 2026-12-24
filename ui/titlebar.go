@@ -57,7 +57,7 @@ func (t *TitleBar) Draw(c *Canvas, r Rect) {
 // bar's empty space (and its icon, unless it has a Tip) moves the window; menus
 // and buttons do not. A drag area gets no pointer motion from the OS, so the
 // icon with a Tip is HitNormal for its hover text to show.
-func (t *TitleBar) HitTest(x, y int32) int {
+func (t *TitleBar) HitTest(x, y int32) HitRegion {
 	b := t.bar
 	if b.W == 0 || y < b.Y || y >= b.Y+b.H || x < b.X || x >= t.capX {
 		return HitNormal

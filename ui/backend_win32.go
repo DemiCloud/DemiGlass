@@ -1260,7 +1260,7 @@ func (b *win32Backend) hitTest(hwnd, m, wp, lp uintptr) uintptr {
 	b.pt = point{int32(int16(lp)), int32(int16(lp >> 16))}
 	call(pScreenToClient, hwnd, uintptr(unsafe.Pointer(&b.pt)))
 	v := b.opts.hitTest(b.pt.x, b.pt.y)
-	if v < 0 || v >= len(hitCodes) {
+	if v < 0 || int(v) >= len(hitCodes) {
 		return r
 	}
 	if v >= HitResizeTopLeft && call(pIsZoomed, hwnd) != 0 {

@@ -32,9 +32,6 @@ type Theme struct {
 	HighContrast             bool    // set by HighContrastTheme
 }
 
-// DefaultTheme is the dark palette with one accent.
-func DefaultTheme() Theme { return DarkTheme() }
-
 // DarkTheme is the dark palette with one accent.
 func DarkTheme() Theme {
 	return Theme{

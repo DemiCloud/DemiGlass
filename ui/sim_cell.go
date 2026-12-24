@@ -86,23 +86,23 @@ func (s *CellSim) Type(text string) { s.send(Event{Kind: EventText, Text: text})
 // Grid is the screen as text, one line per row, trailing blanks trimmed.
 func (s *CellSim) Grid() string { return s.p.dump() }
 
-// Cell is the cell at col, row.
-func (s *CellSim) Cell(col, row int) cell { return s.p.cells[row*s.p.cols+col] }
+// cellAt is the cell at col, row.
+func (s *CellSim) cellAt(col, row int) cell { return s.p.cells[row*s.p.cols+col] }
 
 // Rune is the rune in the cell col, row, or 0 for a blank.
-func (s *CellSim) Rune(col, row int) rune { return max(s.Cell(col, row).r, 0) }
+func (s *CellSim) Rune(col, row int) rune { return max(s.cellAt(col, row).r, 0) }
 
 // Bg is the background colour of the cell col, row.
-func (s *CellSim) Bg(col, row int) RGBA { return RGBA(s.Cell(col, row).bg) }
+func (s *CellSim) Bg(col, row int) RGBA { return RGBA(s.cellAt(col, row).bg) }
 
 // Reverse reports whether the cell col, row is in reverse video.
-func (s *CellSim) Reverse(col, row int) bool { return s.Cell(col, row).attr&attrRev != 0 }
+func (s *CellSim) Reverse(col, row int) bool { return s.cellAt(col, row).attr&attrRev != 0 }
 
 // Struck reports whether the cell col, row is struck through.
-func (s *CellSim) Struck(col, row int) bool { return s.Cell(col, row).attr&attrStrike != 0 }
+func (s *CellSim) Struck(col, row int) bool { return s.cellAt(col, row).attr&attrStrike != 0 }
 
 // Underlined reports whether the cell col, row is underlined.
-func (s *CellSim) Underlined(col, row int) bool { return s.Cell(col, row).attr&attrUnder != 0 }
+func (s *CellSim) Underlined(col, row int) bool { return s.cellAt(col, row).attr&attrUnder != 0 }
 
 // Line is row as text, trailing blanks trimmed.
 func (s *CellSim) Line(row int) string {

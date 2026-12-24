@@ -36,7 +36,7 @@ func TestTitleBarHitTest(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		x, y int32
-		want int
+		want HitRegion
 	}{
 		{"icon", tb.menuX0 - 2, h / 2, HitDrag},
 		{"menu label", tb.menuX0 + 4, h / 2, HitNormal},

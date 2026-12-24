@@ -1,5 +1,5 @@
-// Package ui is the seed of DemiGlass's widget toolkit (UNSTABLE, see README).
-// Ported from doszer internal/gui via AproPoEs; the exported API is not designed yet (docs/DESIGN.md).
+// Package ui is DemiGlass's widget toolkit: pure Go, one widget tree for Windows, Linux (Wayland and X11), macOS and the terminal.
+// Pre-1.0: the API is still being settled (see .wiki/Design.md).
 package ui
 
 import (

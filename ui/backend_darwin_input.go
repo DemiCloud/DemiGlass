@@ -106,7 +106,7 @@ func (d *cocoa) setMarked(str objc.ID, sel nsRange) {
 		}
 		cur = len(string(utf16.Decode(u[:n])))
 	}
-	d.emitIn(Event{Kind: EventPreedit, Text: s, Cursor: int32(cur)})
+	d.emitIn(Event{Kind: EventPreedit, Text: s, CaretPos: int32(cur)})
 }
 
 func (d *cocoa) endMarked() {

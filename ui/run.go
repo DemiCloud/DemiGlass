@@ -16,7 +16,7 @@ import (
 type Config struct {
 	Title string
 	Size  Size    // logical pixels; zero is 900x680
-	Theme *Theme  // nil is DefaultTheme
+	Theme *Theme  // nil is DarkTheme
 	Scale float64 // extra UI scale on top of the display's (Settings.Scale); 0 is 1
 
 	// Settings is the app's decoded [gui] table. It sets Theme (when Theme is
@@ -37,8 +37,8 @@ type Config struct {
 	// Root is one View owning the whole window: no pages, toolbar or
 	// status bar (Say and Status then show nothing). AddPage is not needed.
 	Root       View
-	Borderless bool                 // no title bar or frame: draw your own and set HitTest; ignored on macOS, which keeps its native frame (see App.Borderless)
-	HitTest    func(x, y int32) int // a borderless window's regions at x, y in pixels, inside the resize edges the toolkit adds: HitDrag, HitResize*; nil is HitNormal
+	Borderless bool                       // no title bar or frame: draw your own and set HitTest; ignored on macOS, which keeps its native frame (see App.Borderless)
+	HitTest    func(x, y int32) HitRegion // a borderless window's regions at x, y in pixels, inside the resize edges the toolkit adds: HitDrag, HitResize*; nil is HitNormal
 	Icon       image.Image
 	MinSize    Size            // logical pixels; zero is half of Size
 	Hidden     bool            // stay hidden until App.Show
@@ -60,10 +60,13 @@ type Config struct {
 	OnResize       func(Size) // called after the window's size changed, with its logical size
 }
 
+// HitRegion is what Config.HitTest says a point of a borderless window is.
+type HitRegion int
+
 // Results for Config.HitTest.
 const (
-	HitNormal = iota
-	HitDrag   // moves the window
+	HitNormal HitRegion = iota
+	HitDrag             // moves the window
 	HitResizeTopLeft
 	HitResizeTop
 	HitResizeTopRight
@@ -89,7 +92,7 @@ type Event struct {
 	Files       []string // EventDropFile: the paths dropped; X, Y is where
 	Wheel       int32    // EventWheel
 	DX, DY      int32    // EventMouseMove while the mouse is captured: movement since the last event; X, Y is then the window centre
-	Cursor      int32    // EventPreedit: the IME cursor's byte offset in Text
+	CaretPos    int32    // EventPreedit: the IME cursor's byte offset in Text
 	drop        DropKind // eventDragOver: what the drag from another application carries
 }
 
@@ -140,7 +143,7 @@ func New(cfg Config) *App {
 			cfg.Theme, warn = settingsTheme(*s)
 		}
 	}
-	a := &App{cfg: cfg, themeState: themeState{theme: DefaultTheme()}, windowState: windowState{dirty: true}}
+	a := &App{cfg: cfg, themeState: themeState{theme: DarkTheme()}, windowState: windowState{dirty: true}}
 	a.win = windowManager{ratio: 1, extra: cfg.Scale, post: a.Post, onUI: a.onUI, rescaled: a.rescale}
 	a.rd.osText = a.osTextScale
 	if s := cfg.Settings; s != nil && s.Rounded != nil && !*s.Rounded {
@@ -285,7 +288,7 @@ func (a *App) SetTitle(s string) {
 
 // edgeHit is the resize region of a borderless window at x, y: a band
 // 4 logical pixels wide inside its edges, with 16-pixel corners.
-func (a *App) edgeHit(x, y int32) int {
+func (a *App) edgeHit(x, y int32) HitRegion {
 	e, c := a.px(4), a.px(16)
 	left, right, top, bottom := x < e, x >= a.win.w-e, y < e, y >= a.win.h-e
 	nearL, nearR, nearT, nearB := x < c, x >= a.win.w-c, y < c, y >= a.win.h-c
@@ -482,7 +485,7 @@ func (a *App) open() (backend, error) {
 	}
 	if a.cfg.Borderless { // edges resize, as a framed window's do; HitTest decides the rest
 		f := a.cfg.HitTest
-		opts.hitTest = func(x, y int32) int {
+		opts.hitTest = func(x, y int32) HitRegion {
 			x, y = int32(float64(x)*a.win.ratio), int32(float64(y)*a.win.ratio)
 			if a.win.drv == nil || !a.win.drv.maximized() {
 				if v := a.edgeHit(x, y); v != HitNormal {
@@ -496,7 +499,7 @@ func (a *App) open() (backend, error) {
 		}
 	}
 	if _, ok := b.(clientDecorator); ok && !a.cfg.Borderless { // only a driver that may need the bar; others keep their native frame
-		opts.hitTest = func(x, y int32) int {
+		opts.hitTest = func(x, y int32) HitRegion {
 			return a.chromeHit(int32(float64(x)*a.win.ratio), int32(float64(y)*a.win.ratio))
 		}
 	}
@@ -718,7 +721,7 @@ func (a *App) event(e Event) {
 		shiftHeld, ctrlHeld, a.held = false, false, false
 		a.give(Event{Kind: EventFocusLost})
 	case EventPreedit:
-		a.setPreedit(e.Text, int(e.Cursor))
+		a.setPreedit(e.Text, int(e.CaretPos))
 	case EventText:
 		a.ime.pre = preedit{}
 		s := e.Text

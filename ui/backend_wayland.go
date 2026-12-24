@@ -185,12 +185,12 @@ type waylandBackend struct {
 	dragX, dragY                           int32    // where the drag is over the window
 	comp                                   composer // a dead-key or Compose sequence in progress
 
-	lw, lh         int32 // the window's logical size
-	scale          int32 // applied buffer scale
-	setScale       int32 // the scale the surface was last given
-	normW, normH   int32 // the size before maximizing
-	edge           int   // HitResize* under the pointer, else 0
-	pendW          int32 // from xdg_toplevel.configure, applied by xdg_surface.configure
+	lw, lh         int32     // the window's logical size
+	scale          int32     // applied buffer scale
+	setScale       int32     // the scale the surface was last given
+	normW, normH   int32     // the size before maximizing
+	edge           HitRegion // HitResize* under the pointer, else 0
+	pendW          int32     // from xdg_toplevel.configure, applied by xdg_surface.configure
 	pendH          int32
 	pendMax        bool
 	pendFull, full bool
@@ -811,7 +811,7 @@ func (b *waylandBackend) clientDeco() bool { return b.csd }
 // edgeAt is the resize edge at a point: a thin band inside the window, for
 // compositors whose frame gives none (GNOME draws no frame at all, and WSLg's
 // offers no edges). Borderless windows get theirs from HitTest.
-func (b *waylandBackend) edgeAt(x, y int32) int {
+func (b *waylandBackend) edgeAt(x, y int32) HitRegion {
 	if b.opts.borderless || b.max {
 		return HitNormal
 	}
@@ -840,7 +840,7 @@ func (b *waylandBackend) edgeAt(x, y int32) int {
 
 // windowHit lets the compositor move or size the window for a press on a
 // HitTest region; it reports whether the press was taken.
-func (b *waylandBackend) windowHit(v int, clicks uint8) bool {
+func (b *waylandBackend) windowHit(v HitRegion, clicks uint8) bool {
 	if v < HitDrag || v > HitResizeLeft {
 		return false
 	}

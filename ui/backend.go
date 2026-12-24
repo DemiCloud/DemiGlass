@@ -53,10 +53,10 @@ type windowOpts struct {
 	borderless bool
 	capH       int32 // logical pixels the app draws a title bar in, if the window has none of its own
 	maximized  bool
-	pos        *Point               // screen pixels of the window's top-left; nil lets the OS place it
-	icon       image.Image          // nil for none
-	hitTest    func(x, y int32) int // Hit* for a point in window coordinates; nil for none
-	dark       bool                 // the theme is dark: a native title bar may follow
+	pos        *Point                     // screen pixels of the window's top-left; nil lets the OS place it
+	icon       image.Image                // nil for none
+	hitTest    func(x, y int32) HitRegion // Hit* for a point in window coordinates; nil for none
+	dark       bool                       // the theme is dark: a native title bar may follow
 	// frame lays out and draws one frame now. A driver whose OS runs its own
 	// loop during a resize may call it from there; nil for none.
 	frame func()

@@ -453,7 +453,7 @@ func TestTimelineMarkerSize(t *testing.T) {
 			break
 		}
 	}
-	if y1 < 0 || dy < 0 || abs32(y1-y0) >= abs32(dy) {
+	if y1 < 0 || dy < 0 || max(y1-y0, y0-y1) >= dy {
 		t.Fatalf("lane pitch with MarkerSize %d, default %d: lanes did not shrink", y1-y0, dy)
 	}
 }

@@ -70,7 +70,9 @@ func (b *x11Backend) ximStart() {
 	}
 	b.ximWin, b.ximSrv = id, own.Owner
 	b.xim = newXIM(ximLocale(), uint32(b.win), b.ximSend)
-	b.xim.preedit = func(s string, cur int) { b.out = append(b.out, Event{Kind: EventPreedit, Text: s, Cursor: int32(cur)}) }
+	b.xim.preedit = func(s string, cur int) {
+		b.out = append(b.out, Event{Kind: EventPreedit, Text: s, CaretPos: int32(cur)})
+	}
 	b.xim.commit = func(s string) { b.out = append(b.out, Event{Kind: EventText, Text: s}) }
 	b.xim.passed = b.keyText
 	b.xim.focus = b.winFocus && b.imOn

@@ -42,6 +42,7 @@ type gallery struct {
 	radio  ui.Radio
 	slider ui.Slider
 	tl     ui.Timeline
+	gr     ui.Graph
 	prog   ui.Progress
 	list   ui.List
 	vlist  ui.VirtualList
@@ -240,7 +241,7 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	s.menu.Draw(c, menuBar)
 
 	if s.page == 2 {
-		s.tabs.Titles = []string{"Overview", "Details", "A much longer tab title", "Settings", "Timeline"}
+		s.tabs.Titles = []string{"Overview", "Details", "A much longer tab title", "Settings", "Timeline", "Map"}
 		page := s.tabs.Draw(c, body)
 		if s.tabs.Selected == 1 {
 			s.drawTable(c, page)
@@ -253,6 +254,14 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 		}
 		if s.tabs.Selected == 3 {
 			s.drawControls(c, page)
+			return
+		}
+		if s.tabs.Selected == 4 {
+			s.drawTimeline(c, page)
+			return
+		}
+		if s.tabs.Selected == 5 {
+			s.drawMap(c, page)
 			return
 		}
 		s.drawOverview(c, page)
@@ -456,6 +465,9 @@ func (s *gallery) Event(e ui.Event) bool {
 	if s.page == 2 && s.tabs.Selected == 4 && s.tl.Event(e) {
 		return true
 	}
+	if s.page == 2 && s.tabs.Selected == 5 && s.gr.Event(e) {
+		return true
+	}
 	if s.page == 2 && s.tabs.Selected == 3 && (s.radio.Event(e) || s.slider.Event(e) || s.list.Event(e) || s.vlist.Event(e)) {
 		return true
 	}
@@ -504,7 +516,7 @@ func main() {
 		Root:       s,
 		Borderless: true,
 		Hidden:     true,
-		HitTest: func(x, y int32) int {
+		HitTest: func(x, y int32) ui.HitRegion {
 			if y < int32(float64(barH)*s.app.Scale()) && x < s.capX {
 				return ui.HitDrag
 			}
@@ -547,6 +559,33 @@ func (s *gallery) drawTimeline(c *ui.Canvas, r ui.Rect) {
 	s.tlEvents()
 	s.tl.Draw(c, ui.Rect{X: r.X + 8, Y: r.Y + 8, W: r.W - 16, H: r.H - 16})
 	s.status = "Wheel zooms, drag pans, 0 fits, click a count to zoom in"
+}
+
+// drawMap shows a Graph of a made-up LAN on the Map tab.
+func (s *gallery) drawMap(c *ui.Canvas, r ui.Rect) {
+	if s.gr.Selected() == "" && len(s.gr.Root) == 0 {
+		s.gr.Root = "gateway"
+		green, red := ui.RGBA{R: 60, G: 190, B: 90, A: 255}, ui.RGBA{R: 220, G: 70, B: 70, A: 255}
+		nodes := []ui.GraphNode{{ID: "gateway", Label: "gateway", Glyph: "G", Size: 40, Color: ui.RGBA{R: 70, G: 110, B: 200, A: 255}}}
+		var edges []ui.GraphEdge
+		for i, seg := range []string{"lan", "iot", "guest"} {
+			nodes = append(nodes, ui.GraphNode{ID: seg, Label: seg, Glyph: "S", Size: 32, Color: ui.RGBA{R: 150, G: 100, B: 190, A: 255}})
+			edges = append(edges, ui.GraphEdge{From: "gateway", To: seg})
+			for j := range 4 + i*2 {
+				id := fmt.Sprintf("%s-%d", seg, j)
+				n := ui.GraphNode{ID: id, Label: id, Glyph: "H", Color: ui.RGBA{R: 90, G: 150, B: 150, A: 255}, Dashed: j%3 == 0, Badge: green}
+				if j%4 == 3 {
+					n.Badge = red
+				}
+				nodes = append(nodes, n)
+				edges = append(edges, ui.GraphEdge{From: seg, To: id})
+			}
+		}
+		s.gr.SetGraph(nodes, edges)
+		s.gr.Layout = ui.GraphRadial
+	}
+	s.gr.Draw(c, ui.Rect{X: r.X + 8, Y: r.Y + 8, W: r.W - 16, H: r.H - 16})
+	s.status = "Wheel zooms, drag pans or moves a node, arrows select, 0 fits"
 }
 
 var galleryEvents []ui.TimelineEvent

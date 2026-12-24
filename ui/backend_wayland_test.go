@@ -834,7 +834,7 @@ func TestWaylandTextInput(t *testing.T) {
 	for _, e := range got {
 		switch e.Kind {
 		case EventPreedit:
-			kinds = append(kinds, fmt.Sprintf("preedit %q %d", e.Text, e.Cursor))
+			kinds = append(kinds, fmt.Sprintf("preedit %q %d", e.Text, e.CaretPos))
 		case EventText:
 			if e.Text != "a" { // the fake seat's own key press
 				kinds = append(kinds, "text "+e.Text)

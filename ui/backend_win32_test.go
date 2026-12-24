@@ -78,7 +78,7 @@ func TestWin32BorderlessCaption(t *testing.T) {
 	defer runtime.UnlockOSThread()
 	d := &win32Backend{}
 	b := newSoftBackend(d)
-	hit := func(x, y int32) int { return HitDrag }
+	hit := func(x, y int32) HitRegion { return HitDrag }
 	if err := b.open(windowOpts{title: "caption", size: Size{300, 200}, minSize: Size{100, 50}, borderless: true, hitTest: hit}); err != nil {
 		t.Fatal(err)
 	}
