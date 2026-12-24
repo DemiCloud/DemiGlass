@@ -380,3 +380,20 @@ func BenchmarkTimelineDraw5000(b *testing.B) {
 		s.Frame()
 	}
 }
+
+func TestTimelineZeroTimeAndSameTime(t *testing.T) {
+	ev := tlEvents(10)
+	ev = append(ev, TimelineEvent{Lane: "dns", Label: "undated"})
+	s, _, _ := newTimelineSim(ev, 800, 200)
+	if !s.Has("03:04:") {
+		t.Fatalf("a zero-time event broke the axis:\n%s", s.Dump())
+	}
+	same := make([]TimelineEvent, 100)
+	for i := range same {
+		same[i] = TimelineEvent{Time: tlT0, Lane: []string{"Service", "mDNS"}[i%2], Label: "x"}
+	}
+	s, _, _ = newTimelineSim(same, 800, 200)
+	if !s.Has("Service") || !s.Has("mDNS") || !s.Has("03:04:05") {
+		t.Fatalf("events sharing one time did not draw:\n%s", s.Dump())
+	}
+}

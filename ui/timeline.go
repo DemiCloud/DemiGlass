@@ -29,6 +29,8 @@ type TimelineEvent struct {
 // Right select the previous and next event, Home and End the first and last,
 // + and - zoom, and 0 fits all events.
 //
+// Events with a zero Time have no place on the axis and are not shown.
+//
 // Until the user zooms or pans, the view fits all events, also as they are
 // appended. After that the view stays put, except with Follow set: then
 // appended events scroll into view as long as the newest event was in view
@@ -147,6 +149,9 @@ func (t *Timeline) touch() {
 func (t *Timeline) rebuild() {
 	t.ord = t.ord[:0]
 	for i := range t.ev {
+		if t.ev[i].Time.IsZero() { // UnixNano is undefined there and would wreck the axis
+			continue
+		}
 		t.ord = append(t.ord, i)
 	}
 	slices.SortStableFunc(t.ord, func(a, b int) int { return t.ev[a].Time.Compare(t.ev[b].Time) })
