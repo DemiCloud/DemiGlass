@@ -51,6 +51,9 @@ var (
 	pGetSystemMetricsDpi = user32.NewProc("GetSystemMetricsForDpi")
 	pEnumDisplayMonitors = user32.NewProc("EnumDisplayMonitors")
 	pGetClientRect       = user32.NewProc("GetClientRect")
+	pGetClipCursor       = user32.NewProc("GetClipCursor")
+	pSetTimer            = user32.NewProc("SetTimer")
+	pKillTimer           = user32.NewProc("KillTimer")
 	pSetWindowPos        = user32.NewProc("SetWindowPos")
 	pGetWindowLongPtr    = user32.NewProc("GetWindowLongPtrW")
 	pSetWindowLongPtr    = user32.NewProc("SetWindowLongPtrW")
@@ -117,6 +120,9 @@ const (
 	wmSetCursor     = 0x0020
 	wmNCActivate    = 0x0086
 	wmKillFocus     = 0x0008
+	wmSetFocus      = 0x0007
+	wmTimer         = 0x0113
+	wmMove          = 0x0003
 	wmKeyDown       = 0x0100
 	wmKeyUp         = 0x0101
 	wmChar          = 0x0102
@@ -324,13 +330,15 @@ type win32Backend struct {
 	bgra   []byte       // the last frame in BGRA, for WM_PAINT
 	fw, fh int
 
-	m       msg
-	rc      [4]int32
-	pt      point
-	hideCur bool // SetCursorVisible(false)
-	capt    bool // the mouse is captured: hidden, confined, reported as movement
-	ps      paintStruct
-	bih     bitmapInfoHeader
+	m        msg
+	rc       [4]int32
+	pt       point
+	hideCur  bool     // SetCursorVisible(false)
+	capt     bool     // the mouse is captured: hidden, confined, reported as movement
+	captRect [4]int32 // the clip captApply set, to notice another program changing it
+	captOn   bool     // the clip and the hidden pointer are in force (off while the window lacks focus)
+	ps       paintStruct
+	bih      bitmapInfoHeader
 }
 
 // osBackend is the Win32 backend.
@@ -495,6 +503,10 @@ func (b *win32Backend) setIcon(src image.Image) {
 }
 
 func (b *win32Backend) close() {
+	if b.capt {
+		b.captRelease()
+		b.capt = false
+	}
 	if h := b.hwnd.Swap(0); h != 0 {
 		b.revokeDrop(h)
 		call(pDestroyWindow, h)
@@ -720,8 +732,18 @@ func (b *win32Backend) captureMouse(on bool) {
 	}
 	b.capt = on
 	if !on {
-		call(pClipCursor, 0)
-		call(pShowCursor, 1)
+		b.captRelease()
+		return
+	}
+	b.captApply()
+}
+
+// captApply confines the pointer to the client area as it is now and hides
+// it, and puts it at the centre. It is called again whenever the window moves,
+// resizes or regains the focus, since Windows drops or outdates the clip then.
+func (b *win32Backend) captApply() {
+	h := b.hwnd.Load()
+	if h == 0 || !b.capt || call(pIsIconic, h) != 0 {
 		return
 	}
 	var r [4]int32
@@ -730,9 +752,41 @@ func (b *win32Backend) captureMouse(on bool) {
 	call(pClientToScreen, h, uintptr(unsafe.Pointer(&tl)))
 	call(pClientToScreen, h, uintptr(unsafe.Pointer(&br)))
 	clip := [4]int32{tl.x, tl.y, br.x, br.y}
+	b.captRect = clip
 	call(pClipCursor, uintptr(unsafe.Pointer(&clip)))
-	call(pShowCursor, 0)
+	if !b.captOn {
+		call(pShowCursor, 0)
+		call(pSetTimer, h, captTimer, 200, 0)
+		b.captOn = true
+	}
 	b.recenter()
+}
+
+// captRelease frees the pointer and shows it again, keeping b.capt so that
+// captApply can resume when the focus returns; the hide count stays balanced.
+func (b *win32Backend) captRelease() {
+	call(pClipCursor, 0)
+	if b.captOn {
+		call(pShowCursor, 1)
+		call(pKillTimer, b.hwnd.Load(), captTimer)
+		b.captOn = false
+	}
+}
+
+// captTimer is the timer that checks the clip is still ours: another program
+// or a system popup can replace it without the window losing the focus.
+const captTimer = 0xD6C1
+
+// captCheck re-applies the clip if it is no longer the one captApply set.
+func (b *win32Backend) captCheck() {
+	if !b.capt || !b.captOn {
+		return
+	}
+	var cur [4]int32
+	call(pGetClipCursor, uintptr(unsafe.Pointer(&cur)))
+	if cur != b.captRect {
+		b.captApply()
+	}
 }
 
 func (b *win32Backend) minimize() { call(pShowWindow, b.hwnd.Load(), swMinimize) }
@@ -935,6 +989,7 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 		if wp != sizeMinimize {
 			b.cw, b.ch = int32(lp&0xFFFF), int32(lp>>16&0xFFFF)
 			b.push(Event{Kind: eventResize})
+			b.captApply()
 			b.liveFrame()
 		}
 		return 0
@@ -943,12 +998,23 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 		return 0
 	case wmExitSizeMove:
 		b.sizing = false
+		b.captApply()
 		return 0
+	case wmTimer:
+		if wp == captTimer {
+			b.captCheck()
+			return 0
+		}
+	case wmMove:
+		b.captApply()
+	case wmSetFocus:
+		b.captApply()
 	case wmDpiChanged:
 		r := (*[4]int32)(ptr(lp)) // the suggested window rectangle
 		call(pSetWindowPos, hwnd, 0, uintptr(r[0]), uintptr(r[1]), uintptr(r[2]-r[0]), uintptr(r[3]-r[1]),
 			swpNoZOrder|swpNoActivate)
 		b.push(Event{Kind: eventResize})
+		b.captApply()
 		return 0
 	case wmGetMinMaxInfo:
 		mi := (*minMaxInfo)(ptr(lp))
@@ -981,6 +1047,9 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 		}
 		return 0
 	case wmKillFocus:
+		if b.capt {
+			b.captRelease()
+		}
 		b.push(Event{Kind: EventFocusLost})
 	case wmNCActivate:
 		if b.opts.borderless { // -1: do not paint the hidden frame (the white border)
@@ -1000,6 +1069,7 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 	case wmMouseMove:
 		x, y := int32(int16(lp)), int32(int16(lp>>16))
 		if b.capt {
+			b.captCheck()
 			cx, cy := b.cw/2, b.ch/2
 			if x != cx || y != cy {
 				b.recenter()
