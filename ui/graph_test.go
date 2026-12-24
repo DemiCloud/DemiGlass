@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -266,4 +267,34 @@ func TestGraphSetNodeIsCheap(t *testing.T) {
 	if d := time.Since(start); d > 2*time.Second {
 		t.Fatalf("2000 SetNode+SetEdge took %v", d)
 	}
+}
+
+func TestCellGraphShowsNodesAndEdges(t *testing.T) {
+	g := &Graph{}
+	g.SetGraph(lanGraph(3))
+	s := NewCellSim(Config{Root: graphView{g}, Theme: tuiPtr(DarkTheme())}, 80, 24)
+	for i := 0; i < 600 && (g.running || g.moving); i++ {
+		s.Frame()
+	}
+	s.Frame()
+	for _, l := range []string{"gateway", "seg1", "seg2", "host h0"} {
+		if _, _, ok := s.Find(l); !ok {
+			t.Fatalf("label %q not on the grid:\n%s", l, s.Grid())
+		}
+	}
+	lines := 0
+	for _, r := range s.Grid() {
+		if strings.ContainsRune("─│╲╱", r) {
+			lines++
+		}
+	}
+	if lines < 10 {
+		t.Fatalf("edges drawn as %d line glyphs, want a visible line:\n%s", lines, s.Grid())
+	}
+	for _, n := range g.nodes {
+		if n.sr.W%gcw != 0 || n.sr.X%gcw != 0 || n.sr.H != gch {
+			t.Fatalf("node %s rect %v is not whole cells", n.ID, n.sr)
+		}
+	}
+	t.Log("\n" + s.Grid())
 }

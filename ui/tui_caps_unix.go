@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
 
@@ -35,9 +36,17 @@ func probeTerminal() (c termCaps) {
 	deadline := time.Now().Add(probeTimeout)
 	var buf []byte
 	tmp := make([]byte, 256)
-	for time.Now().Before(deadline) {
-		if tty.SetReadDeadline(deadline) != nil {
-			return c // not pollable: skip rather than risk a stuck read
+	for {
+		left := time.Until(deadline)
+		if left <= 0 {
+			break
+		}
+		// A read on the tty can ignore its deadline, so wait with poll first.
+		fds := []unix.PollFd{{Fd: int32(tty.Fd()), Events: unix.POLLIN}}
+		if n, err := unix.Poll(fds, int(left/time.Millisecond)+1); err != nil && err != unix.EINTR {
+			break
+		} else if n <= 0 {
+			continue
 		}
 		n, err := tty.Read(tmp)
 		buf = append(buf, tmp[:n]...)

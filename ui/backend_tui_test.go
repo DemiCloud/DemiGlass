@@ -4,6 +4,7 @@ package ui
 
 import (
 	"fmt"
+	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -338,4 +339,26 @@ func TestTUIGalleryAndTyping(t *testing.T) {
 	}
 	r.has("hi!")
 	r.lacks("type here")
+}
+
+func TestTUIAttachRunsAndRepaints(t *testing.T) {
+	scr := tcell.NewSimulationScreen("UTF-8")
+	old := tuiScreen
+	tuiScreen = func() (tcell.Screen, error) { return scr, nil }
+	defer func() { tuiScreen = old }()
+	b := newTUIBackend().(*tuiBackend)
+	if err := b.open(windowOpts{title: "T"}); err != nil {
+		t.Fatal(err)
+	}
+	defer b.close()
+	b.shown = []shownImage{{}}
+	if err := b.attach(exec.Command("true")); err != nil {
+		t.Fatal(err)
+	}
+	if b.shown != nil {
+		t.Fatal("screen not marked for a full repaint")
+	}
+	if err := b.attach(exec.Command("false")); err == nil {
+		t.Fatal("exit status 1 not reported")
+	}
 }

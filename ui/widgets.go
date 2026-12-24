@@ -209,6 +209,13 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 	case btnDanger:
 		col = a.theme.ButtonDanger
 	}
+	if a.rd.cell && style == btnNormal && fn != nil { // a cell has no border: set the face apart from the surface
+		if luminance(a.theme.Surface) < 0.5 {
+			col = lighten(col, 0.16)
+		} else {
+			col = darken(col, 0.1)
+		}
+	}
 	if fn == nil {
 		tc = a.theme.Faint
 		if style == btnAccent || style == btnDanger {

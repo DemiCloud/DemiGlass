@@ -817,6 +817,10 @@ func (n *gnode) name() string {
 }
 
 func (g *Graph) drawEdges(c *Canvas, r Rect, sc float64) {
+	if c.Cells() {
+		g.drawEdgesCell(c, r, sc)
+		return
+	}
 	th := c.a.theme
 	line := th.ControlLine.orSurface(th.Line)
 	for _, e := range g.edges {
@@ -905,6 +909,10 @@ func gContrast(col RGBA) RGBA {
 }
 
 func (g *Graph) drawNode(c *Canvas, r Rect, sc float64, i int) {
+	if c.Cells() {
+		g.drawNodeCell(c, r, sc, i)
+		return
+	}
 	n := &g.nodes[i]
 	th := c.a.theme
 	d := max(int32(math.Round(n.size()*sc)), 4)
@@ -991,12 +999,16 @@ func (g *Graph) drawLabel(c *Canvas, i int) {
 		return
 	}
 	th := c.a.theme
-	s := c.Ellipsize(n.Label, c.Px(140), 12, false)
-	w := c.TextWidth(s, 12, false)
 	col := th.Text
 	if sel {
 		col = th.Accent
 	}
+	if c.Cells() {
+		g.drawLabelCell(c, i, col)
+		return
+	}
+	s := c.Ellipsize(n.Label, c.Px(140), 12, false)
+	w := c.TextWidth(s, 12, false)
 	c.Text(s, n.sr.X+n.sr.W/2-w/2, n.sr.Y+n.sr.H+c.Px(3), 12, false, col)
 }
 
@@ -1005,6 +1017,12 @@ func (g *Graph) hitAt(x, y int32) int {
 	for i := len(g.nodes) - 1; i >= 0; i-- {
 		r := g.nodes[i].sr
 		if r.W == 0 {
+			continue
+		}
+		if g.app != nil && g.app.rd.cell {
+			if x >= r.X-gcw && x < r.X+r.W+gcw && y >= r.Y && y < r.Y+r.H {
+				return i
+			}
 			continue
 		}
 		dx, dy := float64(x-r.X)-float64(r.W)/2, float64(y-r.Y)-float64(r.H)/2

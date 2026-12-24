@@ -73,7 +73,7 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 	want := make([]int32, len(t.Titles))
 	var total int32
 	for i, s := range t.Titles {
-		want[i] = max(c.TextWidth(s, 13, false)+2*pad, a.px(80))
+		want[i] = max(c.TextWidth(s, 13, false)+2*pad, a.either(80, 0)) // in a terminal a tab is its title and padding
 		total += want[i]
 	}
 	t.rects = t.rects[:0]
@@ -82,6 +82,9 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 		w := want[i]
 		if total > r.W { // share the width, but keep each tab usable
 			w = max(int32(int64(w)*int64(r.W)/int64(total)), min(a.px(48), want[i]))
+		}
+		if a.rd.cell {
+			w = w / cellW * cellW // whole columns
 		}
 		w = max(min(w, r.X+r.W-x), 0) // never past the edge
 		t.rects = append(t.rects, Rect{x, r.Y, w, h})

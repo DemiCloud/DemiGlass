@@ -45,25 +45,31 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 	if n == 0 {
 		return
 	}
+	snap := func(v int32) int32 { // a section ends on a cell edge in a terminal
+		if a.rd.cell {
+			return (v + cellW/2) / cellW * cellW
+		}
+		return v
+	}
 	var fixed int32
 	flex := 0
 	for _, sec := range s.Sections {
 		if sec.Width > 0 {
-			fixed += a.px(sec.Width)
+			fixed += snap(a.px(sec.Width))
 		} else {
 			flex++
 		}
 	}
 	share := int32(0)
 	if flex > 0 {
-		share = max(r.W-fixed, 0) / int32(flex)
+		share = snap(max(r.W-fixed, 0) / int32(flex))
 	}
 	pad := a.either(12, cellW)
 	x := r.X
 	for i, sec := range s.Sections {
 		w := share
 		if sec.Width > 0 {
-			w = a.px(sec.Width)
+			w = snap(a.px(sec.Width))
 		}
 		if i == n-1 && sec.Width == 0 { // rounding leaves the last flexible cell the remainder
 			w = max(r.X+r.W-x, 0)

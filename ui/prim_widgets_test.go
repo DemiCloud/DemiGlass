@@ -199,3 +199,30 @@ func TestCellNoCaptionButtons(t *testing.T) {
 		t.Errorf("caption buttons drawn: x=%d\n%s", x, s.Grid())
 	}
 }
+
+func TestCellButtonStandsOutFromSurface(t *testing.T) {
+	s := widgetSim(func(c *Canvas, r Rect) {
+		c.Fill(r, c.Theme().Surface)
+		c.Button("Elevate", 16, 16, 0, func() {})
+	})
+	col, row, ok := s.Find("Elevate")
+	if !ok {
+		t.Fatal("button label not drawn")
+	}
+	face, around := s.Bg(col, row), s.Bg(col, row+3)
+	if d := int(face.R) - int(around.R); d < 12 && d > -12 {
+		t.Fatalf("button face %v is lost against the surface %v", face, around)
+	}
+}
+
+func TestCellStatusBarSectionsOnCellEdges(t *testing.T) {
+	bar := &StatusBar{Sections: []StatusSection{{Text: "Ready", Width: 75}, {Text: "mid"}, {Text: "end", Width: 61}}}
+	s := widgetSim(func(c *Canvas, r Rect) { bar.Draw(c, Rect{0, 15 * cellH, r.W, cellH}) })
+	// 75 px is 9.4 cells: the first section is 9 cells, its rule in column 8.
+	if r := s.Rune(8, 15); r == 0 || r == ' ' {
+		t.Fatalf("no rule in column 8: %q", rowText(s, 15))
+	}
+	if r := s.Rune(9, 15); r == '│' {
+		t.Fatalf("rule one column late: %q", rowText(s, 15))
+	}
+}

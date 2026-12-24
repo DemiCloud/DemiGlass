@@ -17,7 +17,7 @@ Known gaps: Wayland has no horizontal wheel or raise, and the clipboard is text-
 - Plain Unicode by default. `DEMIGLASS_GLYPHS=extended` adds rounded switches, progress bars and round knobs; it needs a font with those glyphs, such as a [Nerd Font](https://www.nerdfonts.com/), or they show as boxes. `DEMIGLASS_GLYPHS=ascii` forces ASCII (automatic on the Linux console and non-UTF-8 terminals).
 - `Canvas.Image` shows a `▒` block in a terminal, or the picture itself where the terminal speaks Sixel (probed at startup, skipped under tmux and screen; `DEMIGLASS_TUI_SIXEL=0|1` overrides, `DEMIGLASS_TUI_PROBE=0` skips the probe). Tinted masks draw nothing there.
 - Dragging between `DragSource` and `DropZone` inside the window works with the mouse. A file dropped on the terminal arrives as a pasted path (quoted, escaped or a `file://` link); if every pasted path exists, a `DropZone` under the pointer takes it as files, else it is pasted text as before.
-- F10 (or `Config.MenuKey`) opens the menu bar. Ctrl+Z suspends like a shell job, except in text fields, where it is undo. SIGTERM and SIGHUP restore the terminal.
+- F10 (or `Config.MenuKey`) opens the menu bar. Ctrl+Z suspends like a shell job, except in text fields, where it is undo. SIGTERM and SIGHUP restore the terminal. `App.RunAttached` gives the terminal to a command (a password prompt) and takes it back.
 
 ## Accessibility and input
 

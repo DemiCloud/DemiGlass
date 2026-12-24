@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"os/exec"
 	"os/signal"
 	"slices"
 	"syscall"
@@ -113,6 +114,21 @@ func (b *tuiBackend) close() {
 	close(b.quit)
 	b.scr.Fini()
 	b.scr = nil
+}
+
+// attach gives the terminal to cmd until it exits, then takes it back and
+// repaints everything.
+func (b *tuiBackend) attach(cmd *exec.Cmd) error {
+	if err := b.scr.Suspend(); err != nil {
+		return err
+	}
+	runErr := cmd.Run()
+	if err := b.scr.Resume(); err != nil {
+		return err
+	}
+	b.scr.Sync()
+	b.shown = nil
+	return runErr
 }
 
 func (b *tuiBackend) size() (winW, winH, pixW, pixH int32, dpi float64) {
