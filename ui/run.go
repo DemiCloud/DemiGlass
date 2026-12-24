@@ -922,9 +922,9 @@ func (a *App) render() {
 		a.fill(0, oy, a.win.w, a.toolbarH(), a.theme.Bar)
 		x := a.padX() + a.ux(a.metrics().PadSmall)
 		for i, pg := range a.pages {
-			style := btnNormal
+			style := ButtonNormal
 			if int(a.page) == i {
-				style = btnOn
+				style = ButtonOn
 			}
 			i := page(i)
 			x += a.button(pg.name, x, oy+a.uy(2*a.metrics().PadSmall), style, func() { a.page = i }) + a.ux(a.metrics().Gap)

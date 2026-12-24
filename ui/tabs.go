@@ -1,7 +1,8 @@
 package ui
 
-// Tabs is a strip of page tabs. The app owns the pages: it draws the one at
-// Selected inside the rectangle Draw returns, and passes events to Event.
+// Tabs is a strip of page tabs. By default the app owns the pages: it draws
+// the one at Selected inside the rectangle Draw returns, and passes events to
+// Event. Set Pages and Tabs does that itself.
 //
 //	body := t.Draw(c, r)
 //	switch t.Selected { case 0: ... }

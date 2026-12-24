@@ -147,15 +147,6 @@ func (a *App) clipHit(x, y, w, h int32, fn func(bool)) {
 	a.onClick(x, y, w, h, fn)
 }
 
-// Button styles.
-const (
-	btnNormal = iota
-	btnOn     // a selected tab or toggle
-	btnAccent // the main action
-	btnGhost  // no background until hovered
-	btnDanger // a destructive action
-)
-
 // darken mixes c toward black by f.
 func darken(c RGBA, f float64) RGBA {
 	m := func(v uint8) uint8 { return uint8(float64(v) * (1 - f)) }
@@ -185,13 +176,13 @@ func (a *App) buttonPad(arrow bool) int32 {
 
 // button draws a button whose label may end in " ▼" (a dropdown), runs fn
 // when clicked, and returns its width.
-func (a *App) button(label string, x, y int32, style int, fn func()) int32 {
+func (a *App) button(label string, x, y int32, style ButtonStyle, fn func()) int32 {
 	return a.buttonMax(label, x, y, style, fn, 0)
 }
 
 // buttonMax is button, no wider than maxW (0: no limit); a label that does
 // not fit is ellipsized.
-func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int32) int32 {
+func (a *App) buttonMax(label string, x, y int32, style ButtonStyle, fn func(), maxW int32) int32 {
 	w, h := a.buttonW(label), a.uy(a.metrics().ControlH)
 	label, arrow := strings.CutSuffix(label, " ▼")
 	if maxW > 0 && w > maxW {
@@ -200,16 +191,16 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 	}
 	col, tc := a.theme.Button, a.theme.Text
 	switch style {
-	case btnOn:
+	case ButtonOn:
 		col = a.theme.ButtonOn
-	case btnAccent:
+	case ButtonAccent:
 		col = a.theme.ButtonAccent
-	case btnGhost:
+	case ButtonGhost:
 		col = RGBA{}
-	case btnDanger:
+	case ButtonDanger:
 		col = a.theme.ButtonDanger
 	}
-	if a.rd.cell && style == btnNormal && fn != nil { // a cell has no border: set the face apart from the surface
+	if a.rd.cell && style == ButtonNormal && fn != nil { // a cell has no border: set the face apart from the surface
 		if luminance(a.theme.Surface) < 0.5 {
 			col = lighten(col, 0.16)
 		} else {
@@ -218,22 +209,22 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 	}
 	if fn == nil {
 		tc = a.theme.Faint
-		if style == btnAccent || style == btnDanger {
+		if style == ButtonAccent || style == ButtonDanger {
 			col = a.theme.Button
 		}
 	} else if a.hovered(x, y, w, h) {
 		col = a.theme.Highlight
 		switch style {
-		case btnAccent:
+		case ButtonAccent:
 			col = a.theme.Accent
-		case btnDanger:
+		case ButtonDanger:
 			col = lighten(a.theme.ButtonDanger, 0.18)
 		}
 		if a.pressOn && a.press == (Rect{X: x, Y: y, W: w, H: h}) { // pressed here, and still over it: a shade down from hovered
 			col = darken(col, 0.15)
 		}
 	}
-	if style == btnDanger && fn != nil {
+	if style == ButtonDanger && fn != nil {
 		tc = a.onAccent()
 	}
 	rad := a.deco(6) // the same corner as a field's
@@ -244,7 +235,7 @@ func (a *App) buttonMax(label string, x, y int32, style int, fn func(), maxW int
 		}
 		col = darken(col, 0.15)
 	}
-	a.note(Node{Role: RoleButton, Name: label, R: Rect{X: x, Y: y, W: w, H: h}, Focused: foc, Disabled: fn == nil, Selected: style == btnOn, Invoke: a.settling(fn)})
+	a.note(Node{Role: RoleButton, Name: label, R: Rect{X: x, Y: y, W: w, H: h}, Focused: foc, Disabled: fn == nil, Selected: style == ButtonOn, Invoke: a.settling(fn)})
 	if foc {
 		g := a.px(2)
 		a.round(x-g, y-g, w+2*g, h+2*g, rad+g, a.theme.Accent)

@@ -9,7 +9,7 @@ type focusView struct {
 }
 
 func (v *focusView) Draw(c *Canvas, r Rect) {
-	c.Button("Go", r.X+10, r.Y+10, btnNormal, func() { v.pressed++ })
+	c.Button("Go", r.X+10, r.Y+10, ButtonNormal, func() { v.pressed++ })
 	c.Checkbox(r.X+10, r.Y+60, v.on, "Check", func() { v.on = !v.on })
 	c.Field(v.f, r.X+10, r.Y+110, 200)
 }

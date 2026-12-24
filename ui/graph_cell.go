@@ -1,6 +1,9 @@
 package ui
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // Graph on a character grid: nodes are one-row blocks, edges are line glyphs
 // walked cell by cell, and the pixel scale only decides which cell a node
@@ -159,6 +162,11 @@ func (g *Graph) drawLabelsCell(c *Canvas) {
 		if g.nodes[i].ID != g.sel && i != g.hover {
 			order = append(order, i)
 		}
+	}
+	if k := countTop(g); k < len(order) {
+		slices.SortStableFunc(order[k:], func(a, b int) int {
+			return int(g.nodes[b].size()*10) - int(g.nodes[a].size()*10)
+		})
 	}
 	for _, i := range order {
 		n := &g.nodes[i]

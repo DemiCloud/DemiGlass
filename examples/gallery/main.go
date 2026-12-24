@@ -302,7 +302,7 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 		gap := c.Cols(10, 1)
 		x0, y0, h := x, y, c.RowHeight()
 		// place wraps to the next line when a button would pass the pane's edge.
-		place := func(label string, style int, fn func()) int32 {
+		place := func(label string, style ui.ButtonStyle, fn func()) int32 {
 			bw, _ := c.ButtonSpan(label)
 			if x > x0 && x+bw.Min > x0+w {
 				x, y = x0, y+h+gap

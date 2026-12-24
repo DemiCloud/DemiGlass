@@ -6,7 +6,8 @@ import (
 )
 
 // Slider picks a number between Min and Max by dragging a thumb along a
-// track. Step, when above zero, is what Value snaps to (counted from Min).
+// track. With Max not above Min (the zero value) Value stays at Min and the
+// thumb sits at the start. Step, when above zero, is what Value snaps to (counted from Min).
 //
 // Call Draw from the View's Draw and Event from its Event. Once it has the
 // keyboard, Left and Right move by Step (1% of the range if Step is 0),

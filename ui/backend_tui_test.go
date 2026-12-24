@@ -39,7 +39,7 @@ func newTUIForm() *tuiForm {
 
 func (f *tuiForm) Draw(c *Canvas, r Rect) {
 	f.lbl.Draw(c, 16, 16, 300)
-	c.Button("Create", 16, 48, btnNormal, func() { f.clicked.Add(1) })
+	c.Button("Create", 16, 48, ButtonNormal, func() { f.clicked.Add(1) })
 	f.list.Draw(c, Rect{16, 80, 200, 160})
 	f.tbl.Draw(c, Rect{16, 272, 360, 140})
 }

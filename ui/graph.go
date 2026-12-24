@@ -486,6 +486,9 @@ func (g *Graph) force() float64 {
 						continue
 					}
 					f := 0.05 * gSpring * gSpring / d2 // force over distance
+					if gap := (a.size()+b.size())/2 + 14; d2 < gap*gap {
+						f += 0.4 * (gap/math.Sqrt(d2) - 1) // the nodes must not touch
+					}
 					fx[i] += ox * f
 					fy[i] += oy * f
 					fx[j] -= ox * f
@@ -683,7 +686,7 @@ func (g *Graph) fit(r Rect, ppd float64) {
 	bw, bh := (x1-x0)+2*pad, (y1-y0)+2*pad+16
 	g.vx, g.vy = (x0+x1)/2, (y0+y1)/2+8
 	w, h := float64(r.W)/ppd, float64(r.H)/ppd
-	g.zoom = min(max(min(w/bw, h/bh), gMinZoom), 1.5)
+	g.zoom = min(max(min(w/bw, h/bh), gMinZoom), 2.5)
 }
 
 func (n *gnode) size() float64 {
@@ -991,6 +994,17 @@ func (g *Graph) drawFace(c *Canvas, n *gnode, nr Rect, ink RGBA) {
 	c.Text(n.Glyph, nr.X+(nr.W-w)/2, nr.Y+(nr.H-h)/2, fs, true, ink)
 }
 
+// countTop is how many nodes are selected or hovered.
+func countTop(g *Graph) int {
+	k := 0
+	for i := range g.nodes {
+		if g.nodes[i].ID == g.sel || i == g.hover {
+			k++
+		}
+	}
+	return k
+}
+
 // drawLabels places every label where it touches no node and no other
 // label: below its node, else above, right or left, else shorter. The
 // selected and hovered nodes go first and always get a place; the others
@@ -1019,6 +1033,12 @@ func (g *Graph) drawLabels(c *Canvas) {
 				order = append(order, i)
 			}
 		}
+	}
+	// after those, the big nodes (hubs) first: they matter most
+	if k := countTop(g); k < len(order) {
+		slices.SortStableFunc(order[k:], func(a, b int) int {
+			return int(g.nodes[b].size()*10) - int(g.nodes[a].size()*10)
+		})
 	}
 	for _, i := range order {
 		n := &g.nodes[i]

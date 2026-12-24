@@ -9,13 +9,15 @@ type Size struct{ W, H int32 }
 // Point is a position in pixels.
 type Point struct{ X, Y int32 }
 
-// Button styles.
+// ButtonStyle is how Canvas.Button looks.
+type ButtonStyle int
+
 const (
-	ButtonNormal = btnNormal
-	ButtonOn     = btnOn     // a selected tab or toggle
-	ButtonAccent = btnAccent // the main action
-	ButtonGhost  = btnGhost  // no background until hovered
-	ButtonDanger = btnDanger // a destructive action: delete, discard
+	ButtonNormal ButtonStyle = iota
+	ButtonOn                 // a selected tab or toggle
+	ButtonAccent             // the main action
+	ButtonGhost              // no background until hovered
+	ButtonDanger             // a destructive action: delete, discard
 )
 
 // View is a page's content.
@@ -104,7 +106,7 @@ func (c *Canvas) Ellipsize(s string, width int32, size float64, bold bool) strin
 
 // Button draws a button (a label ending in " ▼" is a dropdown), runs fn
 // when clicked (nil greys it) and returns its width.
-func (c *Canvas) Button(label string, x, y int32, style int, fn func()) int32 {
+func (c *Canvas) Button(label string, x, y int32, style ButtonStyle, fn func()) int32 {
 	return c.a.button(label, x, y, style, fn)
 }
 

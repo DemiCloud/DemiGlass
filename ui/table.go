@@ -58,11 +58,11 @@ type CellStyle struct{ Fg, Bg, Dot RGBA }
 // whenever the data changes (a change of Len is noticed by itself).
 type Table struct {
 	Columns        []Column
-	Len            func() int                                     // number of rows
-	Cell           func(row, col int) string                      // the text of a cell
+	Len            func() int                                     // number of rows (nil: none)
+	Cell           func(row, col int) string                      // the text of a cell; required once Len is above 0
 	Chips          func(row, col int) []string                    // optional: a cell with labels here shows them as read-only chips ("+N" when too narrow) instead of its text; Cell should still give them joined, for sorting, filtering and copying
 	Less           func(col, a, b int) bool                       // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
-	OnChange       func()                                         // the selection changed
+	OnChange       func()                                         // the selection changed (nil: ignored)
 	OnActivate     func(row int)                                  // double click, or Enter on the cursor row
 	OnActivateCell func(row, col int)                             // the same, with the column (an index into Columns): the one double clicked, or for Enter the last one clicked (the first shown if none)
 	OnMenu         func(row int) []MenuItem                       // right click on a row (-1 for empty space): the items to show

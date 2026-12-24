@@ -96,7 +96,7 @@ type MenuItem struct {
 	Dot             RGBA        // if A > 0, a dot in this colour in the check column (a status light); on a Checked item it colours the check mark (or radio dot) instead. Its meaning is the app's: also say it in the Label for those who cannot see colour
 	KeepOpen        bool        // the menu stays open after the item is chosen (default: it closes); Esc or a click outside still closes it
 	Sub             []MenuItem  // a submenu
-	Do              func()
+	Do              func()      // called when the item is chosen (nil: choosing only closes the menu)
 }
 
 // openItems opens items as a menu at x, y; owner is the menu bar it

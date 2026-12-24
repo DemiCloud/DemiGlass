@@ -4,7 +4,7 @@ package ui
 // is over it.
 //
 // Call Draw from the View's Draw and Event from its Event. A click, or Enter
-// or Space once it has the keyboard, calls OnClick.
+// or Space once it has the keyboard, calls OnClick (nil: nothing happens).
 type Link struct {
 	Text     string
 	OnClick  func()

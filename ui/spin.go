@@ -21,6 +21,7 @@ import (
 // invisible slider: one Step per six logical pixels, ten times as fast with
 // Shift held. The drag goes on if the pointer leaves the box. A press that
 // does not move starts editing.
+// With Max not above Min (the zero value) Value stays at Min.
 type Spin struct {
 	Min, Max, Step float64
 	Value          float64

@@ -198,14 +198,14 @@ func (d *Dialog) Draw(c *Canvas, r Rect) {
 	}
 }
 
-func (b DialogButton) style() int {
+func (b DialogButton) style() ButtonStyle {
 	switch {
 	case b.Danger:
-		return btnDanger
+		return ButtonDanger
 	case b.Default:
-		return btnAccent
+		return ButtonAccent
 	}
-	return btnNormal
+	return ButtonNormal
 }
 
 // Event implements View: the body first, then Enter for the default button
