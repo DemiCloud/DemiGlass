@@ -50,12 +50,69 @@ type composer struct {
 	multi    bool   // Compose was pressed
 	first    rune   // the first key after Compose
 	hasFirst bool
+
+	node *composeNode // the place in the Compose file's sequences, nil outside one
+	seq  []composeKey // the keys of that sequence so far
+}
+
+// composeKey is a key press of a sequence.
+type composeKey struct {
+	sym uint32
+	r   rune
 }
 
 // feed takes a key press with its keysym sym and character r (0 for none). It
 // reports the text the press makes and whether the composer took the key; a
 // key it did not take should be handled as usual.
 func (c *composer) feed(sym uint32, r rune) (string, bool) {
+	if sym >= 0xFFE1 && sym <= 0xFFEE || sym == 0xFE03 { // a modifier does not end a sequence
+		return "", false
+	}
+	if root := loadedCompose(); root != nil {
+		_, isDead := deadMarks[sym]
+		if c.multi || c.dead != 0 {
+			return c.feedBuiltin(sym, r)
+		}
+		if c.node != nil || isDead || sym == keysymMultiKey {
+			return c.feedTrie(root, sym, r)
+		}
+		return "", false
+	}
+	return c.feedBuiltin(sym, r)
+}
+
+// feedTrie follows the sequences of the Compose files. A sequence they do not
+// hold falls back to the built-in rules.
+func (c *composer) feedTrie(root *composeNode, sym uint32, r rune) (string, bool) {
+	if c.node == nil {
+		c.node, c.seq = root, nil
+	}
+	_, isDead := deadMarks[sym]
+	next := c.node.step(sym)
+	c.seq = append(c.seq, composeKey{sym, r})
+	if next == nil {
+		seq := c.seq
+		c.node, c.seq = nil, nil
+		if r == 0 && !isDead && sym != keysymMultiKey {
+			return "", sym == 0xFF1B // Escape ends it; other keys act as usual
+		}
+		out := ""
+		for _, k := range seq { // the built-in rules may still be mid-sequence
+			s, _ := c.feedBuiltin(k.sym, k.r)
+			out += s
+		}
+		return out, true
+	}
+	if next.end {
+		c.node, c.seq = nil, nil
+		return next.out, true
+	}
+	c.node = next
+	return "", true
+}
+
+// feedBuiltin is feed with the built-in Latin rules alone.
+func (c *composer) feedBuiltin(sym uint32, r rune) (string, bool) {
 	_, isDead := deadMarks[sym]
 	if sym >= 0xFFE1 && sym <= 0xFFEE || sym == 0xFE03 { // a modifier does not end a sequence
 		return "", false

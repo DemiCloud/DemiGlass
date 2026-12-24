@@ -11,7 +11,7 @@ package ui
 // One window is one connection to the server, so windows need no registry.
 //
 // Limits: no input method (no XIM or IME, so no CJK entry; dead keys and the
-// Compose key are handled by a small built-in Latin composer), no
+// Compose key are handled by a composer that reads ~/.XCompose or the system Compose file, with a small built-in Latin set as fallback), no
 // horizontal wheel, no MIT-SHM (frames go over the socket), and the clipboard
 // is lost when the window closes (there is no clipboard manager handoff).
 

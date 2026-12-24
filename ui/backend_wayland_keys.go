@@ -5,10 +5,11 @@ package ui
 // Key layout for the Wayland driver. The compositor sends its keymap as an
 // xkb text file; parseXKBKeymap reads the part the driver needs, the keysyms
 // of each evdev key code, and builds the same per-key rows that keyRune takes
-// for X11. The dead accent keysyms read as the combining mark of the accent
-// (wlDeadMarks), which composeDead joins to the next key. Keysym names it does not know (outside Latin-1, ASCII, the keypad
-// and U+XXXX) read as no symbol, so such keys make no text; they still make
-// key events. With no keymap at all, usLayout stands in.
+// for X11. Dead keys and Compose go through the same composer as X11. Names come from
+// keysymNames (ASCII, Latin-1, keypad), keysymNamesUCS (every other legacy
+// keysym that stands for a character) and U+XXXX; any other name reads as no
+// symbol, so such a key makes no text but still makes key events. With no
+// keymap at all, usLayout stands in.
 
 import (
 	"regexp"
@@ -138,10 +139,11 @@ var keysymNames = func() map[string]uint32 {
 		m[n] = uint32(0xA0 + i)
 	}
 	m["Ooblique"], m["ooblique"] = 0xD8, 0xF8
-	for n, mark := range map[string]uint32{"dead_grave": 0x300, "dead_acute": 0x301, "dead_circumflex": 0x302,
-		"dead_tilde": 0x303, "dead_diaeresis": 0x308} {
-		m[n] = 0x01000000 + mark
+	for i, n := range strings.Fields(`dead_grave dead_acute dead_circumflex dead_tilde dead_macron dead_breve
+		dead_abovedot dead_diaeresis dead_abovering dead_doubleacute dead_caron dead_cedilla dead_ogonek`) {
+		m[n] = 0xFE50 + uint32(i)
 	}
+	m["Multi_key"] = keysymMultiKey
 	for i, n := range strings.Fields(`KP_Space`) {
 		m[n] = 0xFF80 + uint32(i)
 	}
@@ -169,6 +171,9 @@ func keysymByName(n string) uint32 {
 	if v, ok := keysymNames[n]; ok {
 		return v
 	}
+	if v, ok := keysymNamesUCS[n]; ok {
+		return v
+	}
 	if h, ok := strings.CutPrefix(n, "U"); ok && len(h) >= 4 && len(h) <= 6 {
 		if v, err := strconv.ParseUint(h, 16, 32); err == nil && v >= 0x100 && v <= 0x10FFFF {
 			return 0x01000000 + uint32(v)
@@ -180,42 +185,6 @@ func keysymByName(n string) uint32 {
 		}
 	}
 	return 0
-}
-
-// wlDeadMarks are the combining marks the dead keysyms stand for, with the
-// accent each makes alone and the letters it composes.
-var wlDeadMarks = map[rune]struct{ accent, from, to string }{
-	0x300: {"`", "aeiouAEIOU", "àèìòùÀÈÌÒÙ"},
-	0x301: {"´", "aeiouyAEIOUY", "áéíóúýÁÉÍÓÚÝ"},
-	0x302: {"^", "aeiouAEIOU", "âêîôûÂÊÎÔÛ"},
-	0x303: {"~", "aonAON", "ãõñÃÕÑ"},
-	0x308: {"¨", "aeiouyAEIOUY", "äëïöüÿÄËÏÖÜŸ"},
-}
-
-// isDeadMark reports whether r is the mark of a dead key.
-func isDeadMark(r rune) bool { _, ok := wlDeadMarks[r]; return ok }
-
-// composeDead is the text of the dead key with mark dead followed by the key
-// that made next: the composed letter, the bare accent for space or the same
-// dead key again, else the accent then the key.
-func composeDead(dead, next rune) string {
-	d, ok := wlDeadMarks[dead]
-	if !ok {
-		return string(next)
-	}
-	if next == ' ' || next == dead {
-		return d.accent
-	}
-	if n, ok := wlDeadMarks[next]; ok {
-		return d.accent + n.accent
-	}
-	to := []rune(d.to)
-	for i, r := range []rune(d.from) {
-		if r == next {
-			return string(to[i])
-		}
-	}
-	return d.accent + string(next)
 }
 
 // usLayout is the keymap used when the compositor sends none: the US layout.

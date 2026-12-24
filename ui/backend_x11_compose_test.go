@@ -5,6 +5,7 @@ package ui
 import "testing"
 
 func TestComposer(t *testing.T) {
+	useCompose(t, nil)
 	const (
 		acute, grave, circ, diaer = 0xFE51, 0xFE50, 0xFE52, 0xFE57
 		shiftL                    = 0xFFE1

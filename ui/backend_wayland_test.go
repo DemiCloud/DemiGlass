@@ -666,34 +666,36 @@ func TestWaylandScaleChange(t *testing.T) {
 }
 
 func TestWlDeadKeys(t *testing.T) {
-	for _, c := range []struct {
-		dead, next rune
-		want       string
-	}{
-		{0x301, 'e', "\u00e9"}, {0x300, 'A', "\u00c0"}, {0x302, 'o', "\u00f4"}, {0x303, 'n', "\u00f1"},
-		{0x308, 'u', "\u00fc"}, {0x308, 'Y', "\u0178"}, {0x301, ' ', "\u00b4"}, {0x301, 0x301, "\u00b4"},
-		{0x303, 'x', "~x"}, {0x300, 0x301, "`\u00b4"},
-	} {
-		if got := composeDead(c.dead, c.next); got != c.want {
-			t.Errorf("composeDead(%U, %q) = %q, want %q", c.dead, c.next, got, c.want)
-		}
-	}
-	m := parseXKBKeymap(`xkb_keycodes "e" { <AD01> = 24; <AC01> = 38; };
-xkb_symbols "p" { key <AD01> { [ dead_acute, dead_diaeresis ] }; key <AC01> { [ a, A ] }; };`)
-	if m == nil || !isDeadMark(keyRune(m[16], 0)) || keyRune(m[16], xShift) != 0x308 {
+	useCompose(t, nil)
+	m := parseXKBKeymap(`xkb_keycodes "e" { <AD01> = 24; <AC01> = 38; <AC02> = 39; <AD02> = 25; <AD03> = 26; };
+xkb_symbols "p" { key <AD01> { [ dead_acute, dead_diaeresis ] }; key <AC01> { [ a, A ] };
+key <AC02> { [ Multi_key, Multi_key ] }; key <AD02> { [ dead_caron, dead_cedilla ] }; key <AD03> { [ e, E ] }; };`)
+	if m == nil || keySym(m[16], 0) != 0xFE51 || keySym(m[16], xShift) != 0xFE57 || keySym(m[31], 0) != keysymMultiKey {
 		t.Fatal("dead keysyms not read")
 	}
 	b := &waylandBackend{syms: m}
-	b.key(16, true, false) // dead acute
-	b.key(16, false, false)
-	b.key(30, true, false) // a
+	press := func(code uint32) {
+		b.key(code, true, false)
+		b.key(code, false, false)
+	}
+	press(16) // dead acute, a
+	press(30)
+	press(17) // dead caron, e
+	press(18)
+	press(31) // Compose, a, e
+	press(30)
+	press(18)
+	b.mods = xShift // dead cedilla (shift), then e
+	press(17)
+	b.mods = 0
+	press(18)
 	var text []string
 	for _, e := range b.out {
 		if e.Kind == EventText {
 			text = append(text, e.Text)
 		}
 	}
-	if !slices.Equal(text, []string{"\u00e1"}) {
+	if !slices.Equal(text, []string{"\u00e1", "\u011b", "\u00e6", "\u0229"}) {
 		t.Errorf("text = %q", text)
 	}
 }

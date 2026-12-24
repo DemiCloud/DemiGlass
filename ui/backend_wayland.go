@@ -16,7 +16,7 @@ package ui
 // frame to the logical size.
 //
 // Limits: no input method (key presses make text straight from the keymap;
-// only the five basic dead accents compose, from a built-in table), no
+// dead keys and Compose use the built-in Latin composer shared with X11), no
 // horizontal wheel, no raise (Wayland offers a client no way to take focus),
 // and no minimized-state query. Without the xdg-decoration protocol (GNOME's
 // and WSLg's compositors have none) the app draws a framed window's title bar
@@ -178,8 +178,8 @@ type waylandBackend struct {
 	drag                                   *wlOffer   // the offer of a drag over the window
 	dragEff                                DropEffect // the action last offered for it
 	dragSer                                uint32
-	dragX, dragY                           int32 // where the drag is over the window
-	dead                                   rune  // the mark of a dead key waiting for the next key
+	dragX, dragY                           int32    // where the drag is over the window
+	comp                                   composer // a dead-key or Compose sequence in progress
 
 	lw, lh         int32 // the window's logical size
 	scale          int32 // applied buffer scale
@@ -870,7 +870,7 @@ func (b *waylandBackend) keyboardEvent(op uint16, d *wlDecoder) {
 		b.serial = d.u32()
 	case 2: // leave
 		b.serial = d.u32()
-		b.repKey, b.mods, b.group, b.dead = 0, 0, 0, 0
+		b.repKey, b.mods, b.group, b.comp = 0, 0, 0, composer{}
 		b.out = append(b.out, Event{Kind: EventFocusLost})
 	case 3: // key
 		serial, _, code, state := d.u32(), d.u32(), d.u32(), d.u32()
@@ -918,21 +918,23 @@ func (b *waylandBackend) key(code uint32, down, repeat bool) {
 	if state&(xControl|xMod1|xMod4) != 0 {
 		return
 	}
-	r := keyRune(b.syms[code], state)
+	row := b.syms[code]
+	r := keyRune(row, state)
 	if r < 0x20 || r == 0x7f {
+		r = 0
+	}
+	if repeat && r == 0 { // a held dead or Compose key does not start again
 		return
 	}
-	text := string(r)
-	switch {
-	case b.dead != 0:
-		text, b.dead = composeDead(b.dead, r), 0
-	case isDeadMark(r):
-		if !repeat {
-			b.dead = r // the accent waits for the next key
+	if txt, took := b.comp.feed(keySym(row, state), r); took {
+		if txt != "" {
+			b.out = append(b.out, Event{Kind: EventText, Text: txt})
 		}
 		return
 	}
-	b.out = append(b.out, Event{Kind: EventText, Text: text})
+	if r != 0 {
+		b.out = append(b.out, Event{Kind: EventText, Text: string(r)})
+	}
 }
 
 // repeatKeys emits the repeats of a held key that are due.
