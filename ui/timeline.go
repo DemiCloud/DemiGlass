@@ -44,6 +44,10 @@ type Timeline struct {
 	// LaneColor gives a lane's marker colour; nil, or a zero alpha, derives one
 	// from the lane's place in the list.
 	LaneColor func(lane string) RGBA
+	// MarkerSize is the marker diameter in dp. Zero fits the markers to the
+	// lane height. A smaller size also makes the lanes shorter and lets
+	// markers sit closer before they collapse into a count.
+	MarkerSize float64
 	// Follow keeps the newest event in view as events are appended.
 	Follow bool
 	// OnSelect is called when the user selects an event: i is its index in the
@@ -313,7 +317,11 @@ func (t *Timeline) Draw(c *Canvas, r Rect) {
 	}
 	t.drawAxis(c, size, lineH)
 
-	laneH := min(c.RowHeight(), t.plot.H/int32(len(lanes)))
+	laneH := c.RowHeight()
+	if t.MarkerSize > 0 {
+		laneH = min(laneH, max(c.Px(t.MarkerSize)+c.Px(8), lineH+c.Px(4)))
+	}
+	laneH = min(laneH, t.plot.H/int32(len(lanes)))
 	laneH = max(laneH, 1)
 	shown := 0
 	for li, lane := range lanes {
@@ -387,6 +395,10 @@ func (t *Timeline) drawLane(c *Canvas, lane string, li int, ly, laneH int32, siz
 	col := t.laneColor(lane, li)
 	gap := float64(c.Cols(tlGap, 1))
 	d := max(laneH-c.Px(6), c.Cols(8, 1))
+	if t.MarkerSize > 0 {
+		d = max(c.Px(t.MarkerSize), 1)
+		gap = float64(d)
+	}
 	if d > laneH {
 		d = laneH
 	}

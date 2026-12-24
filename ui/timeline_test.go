@@ -421,3 +421,39 @@ func TestTimelinePaintsInside(t *testing.T) {
 		t.Fatalf("%d pixels inside the border differ from the surface: the body is not painted", n)
 	}
 }
+
+func TestTimelineMarkerSize(t *testing.T) {
+	_, def, _ := newTimelineSim(tlEvents(10), 600, 300)
+	_, small, _ := newTimelineSim(tlEvents(10), 600, 300)
+	small.MarkerSize = 10
+	s := NewSim(Config{Root: timelineView{small}}, 600, 300)
+	s.Frame()
+	if len(small.hits) != 10 || len(def.hits) != 10 {
+		t.Fatalf("markers: default %d, small %d", len(def.hits), len(small.hits))
+	}
+	d, m := def.hits[0].r, small.hits[0].r
+	if m.W != 10 || m.H != 10 {
+		t.Fatalf("MarkerSize 10 drew a %dx%d marker", m.W, m.H)
+	}
+	if d.H <= m.H {
+		t.Fatalf("default marker %d is not larger than the 10dp one %d", d.H, m.H)
+	}
+	var y0, y1 int32 = -1, -1
+	for _, h := range small.hits {
+		if h.r.Y != small.hits[0].r.Y {
+			y1 = h.r.Y
+			break
+		}
+	}
+	y0 = small.hits[0].r.Y
+	var dy int32 = -1
+	for _, h := range def.hits {
+		if h.r.Y != d.Y {
+			dy = h.r.Y - d.Y
+			break
+		}
+	}
+	if y1 < 0 || dy < 0 || abs32(y1-y0) >= abs32(dy) {
+		t.Fatalf("lane pitch with MarkerSize %d, default %d: lanes did not shrink", y1-y0, dy)
+	}
+}
