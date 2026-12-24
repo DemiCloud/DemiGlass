@@ -117,12 +117,16 @@ func (b *tuiBackend) close() {
 }
 
 // attach gives the terminal to cmd until it exits, then takes it back and
-// repaints everything.
+// repaints everything. SIGINT and SIGQUIT are held off while it runs.
 func (b *tuiBackend) attach(cmd *exec.Cmd) error {
 	if err := b.scr.Suspend(); err != nil {
 		return err
 	}
+	// Ctrl+C reaches the whole foreground group: only the child may take it.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGQUIT)
 	runErr := cmd.Run()
+	signal.Stop(sig)
 	if err := b.scr.Resume(); err != nil {
 		return err
 	}

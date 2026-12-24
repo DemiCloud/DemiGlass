@@ -361,4 +361,8 @@ func TestTUIAttachRunsAndRepaints(t *testing.T) {
 	if err := b.attach(exec.Command("false")); err == nil {
 		t.Fatal("exit status 1 not reported")
 	}
+	// Ctrl+C goes to the whole foreground group; the app must survive it.
+	if err := b.attach(exec.Command("sh", "-c", "kill -INT $PPID; kill -QUIT $PPID; sleep 0.1")); err != nil {
+		t.Fatal(err)
+	}
 }
