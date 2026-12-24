@@ -395,7 +395,7 @@ func (s *gallery) drawTable(c *ui.Canvas, r ui.Rect) {
 			Len:         func() int { return len(s.rows) },
 			Cell:        func(row, col int) string { return s.rows[row][col] },
 			Placeholder: "No matches",
-			OnOpen:      func(row int) { s.last = s.rows[row][0] },
+			OnActivate:  func(row int) { s.last = s.rows[row][0] },
 			OnMenu: func(row int) []ui.MenuItem {
 				if row < 0 {
 					return nil

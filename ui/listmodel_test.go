@@ -35,7 +35,7 @@ func TestRowsReportByKeyAndCoalesce(t *testing.T) {
 	if len(got) != 1 || len(got[0]) != 3 {
 		t.Fatalf("deliveries %v, want one with three changes", got)
 	}
-	want := []Change[string]{{Inserted, "c"}, {Updated, "a"}, {Removed, "b"}}
+	want := []Change[string]{{ChangeInserted, "c"}, {ChangeUpdated, "a"}, {ChangeRemoved, "b"}}
 	for i, c := range got[0] {
 		if c != want[i] {
 			t.Errorf("change %d = %v, want %v", i, c, want[i])

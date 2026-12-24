@@ -109,12 +109,12 @@ func (n *Nodes[K, T]) Upsert(parent *K, row T) {
 			n.attach(k, e)
 		}
 		n.live[k] = e
-		n.queue(Change[K]{Updated, k})
+		n.queue(Change[K]{ChangeUpdated, k})
 		return
 	}
 	n.live[k] = e
 	n.attach(k, e)
-	n.queue(Change[K]{Inserted, k})
+	n.queue(Change[K]{ChangeInserted, k})
 }
 
 // Remove drops the node with key k and everything under it, if there is
@@ -136,7 +136,7 @@ func (n *Nodes[K, T]) Remove(k K) {
 		delete(n.live, k)
 	}
 	gone(k)
-	n.queue(Change[K]{Removed, k})
+	n.queue(Change[K]{ChangeRemoved, k})
 }
 
 // Reset replaces the whole tree with roots and, under each node,
@@ -164,7 +164,7 @@ func (n *Nodes[K, T]) Reset(roots []T, children func(T) []T) {
 		}
 	}
 	add(roots, nil)
-	n.queue(Change[K]{Kind: Reset})
+	n.queue(Change[K]{Kind: ChangeReset})
 }
 
 // Lookup is the current node with key k, whether or not a view has seen it

@@ -50,9 +50,9 @@ type Timeline struct {
 	MarkerSize float64
 	// Follow keeps the newest event in view as events are appended.
 	Follow bool
-	// OnSelect is called when the user selects an event: i is its index in the
+	// OnChange is called when the user selects an event: i is its index in the
 	// slice given to SetEvents and Append. It is not called by Select.
-	OnSelect func(i int)
+	OnChange func(i int)
 
 	ev     []TimelineEvent
 	ord    []int            // indexes into ev, by time
@@ -118,7 +118,7 @@ func (t *Timeline) Append(ev ...TimelineEvent) {
 }
 
 // Select selects event i, an index into the events, or none for -1, and
-// scrolls it into view. It does not call OnSelect.
+// scrolls it into view. It does not call OnChange.
 func (t *Timeline) Select(i int) {
 	if i < 0 || i >= len(t.ev) {
 		t.sel, t.selSet = -1, false
@@ -507,8 +507,8 @@ func (t *Timeline) pick(i int) {
 	t.sel, t.selSet = i, true
 	t.reveal(i)
 	t.touch()
-	if t.OnSelect != nil {
-		t.OnSelect(i)
+	if t.OnChange != nil {
+		t.OnChange(i)
 	}
 }
 

@@ -9,10 +9,10 @@ import (
 type ChangeKind int
 
 const (
-	Inserted ChangeKind = iota // a row with a new key appeared
-	Removed                    // the row with this key is gone
-	Updated                    // the row with this key changed
-	Reset                      // everything changed; Key is meaningless
+	ChangeInserted ChangeKind = iota // a row with a new key appeared
+	ChangeRemoved                    // the row with this key is gone
+	ChangeUpdated                    // the row with this key changed
+	ChangeReset                      // everything changed; Key is meaningless
 )
 
 // Change is one change to a ListModel, named by the row's key and never by
@@ -73,12 +73,12 @@ func (r *Rows[K, T]) Upsert(row T) {
 	defer r.mu.Unlock()
 	if i, ok := r.idx[k]; ok {
 		r.live[i] = row
-		r.queue(Change[K]{Updated, k})
+		r.queue(Change[K]{ChangeUpdated, k})
 		return
 	}
 	r.idx[k] = len(r.live)
 	r.live = append(r.live, row)
-	r.queue(Change[K]{Inserted, k})
+	r.queue(Change[K]{ChangeInserted, k})
 }
 
 // Remove drops the row with key k, if there is one. Safe from any goroutine.
@@ -94,7 +94,7 @@ func (r *Rows[K, T]) Remove(k K) {
 	for j := i; j < len(r.live); j++ {
 		r.idx[r.key(r.live[j])] = j
 	}
-	r.queue(Change[K]{Removed, k})
+	r.queue(Change[K]{ChangeRemoved, k})
 }
 
 // Reset replaces all the rows. Safe from any goroutine.
@@ -106,7 +106,7 @@ func (r *Rows[K, T]) Reset(rows []T) {
 	for i, row := range r.live {
 		r.idx[r.key(row)] = i
 	}
-	r.queue(Change[K]{Kind: Reset})
+	r.queue(Change[K]{Kind: ChangeReset})
 }
 
 // Lookup is the current row with key k, whether or not a view has seen it

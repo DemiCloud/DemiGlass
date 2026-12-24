@@ -129,7 +129,7 @@ func (f *Field) hasSel() bool      { lo, hi := f.span(); return lo != hi }
 func (f *Field) restore(s snap) {
 	f.Text, f.cur, f.on = s.text, min(s.col, len(s.text)), false
 	if f.OnChange != nil {
-		f.OnChange()
+		f.OnChange(f.Text)
 	}
 }
 

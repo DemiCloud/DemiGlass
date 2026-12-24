@@ -106,10 +106,10 @@ func bind[T comparable](m Model[T], on *func(T), set func(T)) {
 // Bind shows m in the field and writes the user's edits back to it.
 func (f *Field) Bind(m Model[string]) {
 	prev := f.OnChange
-	f.OnChange = func() {
-		m.Set(f.Text)
+	f.OnChange = func(text string) {
+		m.Set(text)
 		if prev != nil {
-			prev()
+			prev(text)
 		}
 	}
 	f.set(m.Get())

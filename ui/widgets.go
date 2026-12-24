@@ -269,11 +269,11 @@ type Field struct {
 	cur         int // caret, a byte offset
 	Placeholder string
 	OnEnter     func()
-	OnChange    func()
-	Nav         bool // Up, Down, Left, Right, Home and End move a list, not the caret (the search field)
-	ReadOnly    bool // can be selected and copied, not typed in
-	Password    bool // a bullet per character; cannot be copied or cut; hidden from screen readers
-	Disabled    bool // greyed out: no focus, no input
+	OnChange    func(text string) // the user changed Text (Set does not call it)
+	Nav         bool              // Up, Down, Left, Right, Home and End move a list, not the caret (the search field)
+	ReadOnly    bool              // can be selected and copied, not typed in
+	Password    bool              // a bullet per character; cannot be copied or cut; hidden from screen readers
+	Disabled    bool              // greyed out: no focus, no input
 	selection
 	hist history // undo and redo
 	tx   int32   // where the text starts, as last drawn
@@ -413,7 +413,7 @@ func (f *Field) insert(s string) {
 	f.Text = f.Text[:f.cur] + s + f.Text[f.cur:]
 	f.cur += len(s)
 	if f.OnChange != nil {
-		f.OnChange()
+		f.OnChange(f.Text)
 	}
 }
 
@@ -545,7 +545,7 @@ func (f *Field) keyRaw(sc int32, ctrl bool) bool {
 		return false
 	}
 	if changed && f.OnChange != nil {
-		f.OnChange()
+		f.OnChange(f.Text)
 	}
 	return true
 }

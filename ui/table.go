@@ -57,24 +57,24 @@ type CellStyle struct{ Fg, Bg, Dot RGBA }
 // Call Draw from the View's Draw and Event from its Event. Call Refresh
 // whenever the data changes (a change of Len is noticed by itself).
 type Table struct {
-	Columns     []Column
-	Len         func() int                                     // number of rows
-	Cell        func(row, col int) string                      // the text of a cell
-	Chips       func(row, col int) []string                    // optional: a cell with labels here shows them as read-only chips ("+N" when too narrow) instead of its text; Cell should still give them joined, for sorting, filtering and copying
-	Less        func(col, a, b int) bool                       // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
-	OnSelect    func()                                         // the selection changed
-	OnOpen      func(row int)                                  // double click, or Enter on the cursor row
-	OnOpenCell  func(row, col int)                             // the same, with the column (an index into Columns): the one double clicked, or for Enter the last one clicked (the first shown if none)
-	OnMenu      func(row int) []MenuItem                       // right click on a row (-1 for empty space): the items to show
-	NoStripes   bool                                           // plain rows
-	Placeholder string                                         // shown when no rows are
-	Style       func(row, col int) CellStyle                   // optional: colours of a cell; the zero value is the theme's
-	Key         func(row int) string                           // optional: a row's identity, so the selection and cursor follow a row when the data changes
-	Editable    func(row, col int) bool                        // optional: which cells the user can edit in place (F2, Enter or a double click on one); col is an index into Columns
-	OnEdit      func(row, col int, text string)                // the user committed an edited cell whose text changed; the table shows Cell until the app's data changes
-	Choices     func(row, col int) (items []string, free bool) // optional: an editable cell with items edits with a text field and a drop-down of them: typing narrows the list and only an item can commit; free also commits typed text
-	Keep        func(row int) bool                             // optional: only rows it accepts are shown, in addition to the text filter; call Refresh after what it tests changes
-	DateFormat  func(row, col int) string                      // optional: an editable cell with a Go time layout (such as "2006-01-02") edits as a date: a text field with an arrow that opens a calendar; a pick or Enter commits the day in that layout, an empty text clears it, and text that is no date is dropped
+	Columns        []Column
+	Len            func() int                                     // number of rows
+	Cell           func(row, col int) string                      // the text of a cell
+	Chips          func(row, col int) []string                    // optional: a cell with labels here shows them as read-only chips ("+N" when too narrow) instead of its text; Cell should still give them joined, for sorting, filtering and copying
+	Less           func(col, a, b int) bool                       // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
+	OnChange       func()                                         // the selection changed
+	OnActivate     func(row int)                                  // double click, or Enter on the cursor row
+	OnActivateCell func(row, col int)                             // the same, with the column (an index into Columns): the one double clicked, or for Enter the last one clicked (the first shown if none)
+	OnMenu         func(row int) []MenuItem                       // right click on a row (-1 for empty space): the items to show
+	NoStripes      bool                                           // plain rows
+	Placeholder    string                                         // shown when no rows are
+	Style          func(row, col int) CellStyle                   // optional: colours of a cell; the zero value is the theme's
+	Key            func(row int) string                           // optional: a row's identity, so the selection and cursor follow a row when the data changes
+	Editable       func(row, col int) bool                        // optional: which cells the user can edit in place (F2, Enter or a double click on one); col is an index into Columns
+	OnEdit         func(row, col int, text string)                // the user committed an edited cell whose text changed; the table shows Cell until the app's data changes
+	Choices        func(row, col int) (items []string, free bool) // optional: an editable cell with items edits with a text field and a drop-down of them: typing narrows the list and only an item can commit; free also commits typed text
+	Keep           func(row int) bool                             // optional: only rows it accepts are shown, in addition to the text filter; call Refresh after what it tests changes
+	DateFormat     func(row, col int) string                      // optional: an editable cell with a Go time layout (such as "2006-01-02") edits as a date: a text field with an arrow that opens a calendar; a pick or Enter commits the day in that layout, an empty text clears it, and text that is no date is dropped
 
 	fixed    map[int]bool // columns the user sized: the last one then no longer stretches
 	filter   string
@@ -559,8 +559,8 @@ func (t *Table) remapSel(n int) {
 
 func (t *Table) changed() {
 	t.snap()
-	if t.OnSelect != nil {
-		t.OnSelect()
+	if t.OnChange != nil {
+		t.OnChange()
 	}
 	if t.app != nil {
 		t.app.dirty = true
@@ -1332,15 +1332,15 @@ func (t *Table) moveColumn(idx, at int) {
 	t.layout()
 }
 
-// open reports a row (and the column last clicked) to OnOpen and OnOpenCell.
+// open reports a row (and the column last clicked) to OnActivate and OnActivateCell.
 func (t *Table) open(row int) {
-	if t.OnOpen != nil {
-		t.OnOpen(row)
+	if t.OnActivate != nil {
+		t.OnActivate(row)
 	}
-	if t.OnOpenCell == nil {
+	if t.OnActivateCell == nil {
 		return
 	}
-	t.OnOpenCell(row, t.keyCol())
+	t.OnActivateCell(row, t.keyCol())
 }
 
 // keyCol is the column a key acts on: the last one clicked, else the first
@@ -1427,7 +1427,7 @@ func (t *Table) key(e Event) bool {
 		if t.cur >= 0 && t.Edit(t.cur, t.keyCol()) {
 			return true
 		}
-		if t.cur >= 0 && (t.OnOpen != nil || t.OnOpenCell != nil) {
+		if t.cur >= 0 && (t.OnActivate != nil || t.OnActivateCell != nil) {
 			t.open(t.cur)
 			return true
 		}

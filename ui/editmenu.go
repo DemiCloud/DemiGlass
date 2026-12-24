@@ -55,7 +55,7 @@ func (f *Field) rightClickAt(a *App) {
 		case menuDelete:
 			edit(f, editOther, "", func() {
 				if f.deleteSel() && f.OnChange != nil {
-					f.OnChange()
+					f.OnChange(f.Text)
 				}
 			})
 		case menuAll:

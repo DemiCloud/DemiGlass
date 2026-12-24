@@ -160,7 +160,7 @@ func TestTableSelect(t *testing.T) {
 func TestTableOpenAndText(t *testing.T) {
 	s, tb := newTblSim(t)
 	opened := -1
-	tb.OnOpen = func(r int) { opened = r }
+	tb.OnActivate = func(r int) { opened = r }
 	s.Click(50, rowY(2))
 	s.Key(scReturn)
 	if opened != 2 {
@@ -493,7 +493,7 @@ func TestTableCellModifierClicks(t *testing.T) {
 func TestTableOpenCellAndColumnItems(t *testing.T) {
 	s, tb := newTblSim(t)
 	row, col := -1, -2
-	tb.OnOpenCell = func(r, c int) { row, col = r, c }
+	tb.OnActivateCell = func(r, c int) { row, col = r, c }
 	s.Click(250, rowY(1)) // the Tag cell
 	s.Key(scReturn)
 	if row != 1 || col != 2 {

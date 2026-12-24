@@ -48,7 +48,7 @@ func TestBindFieldBothWays(t *testing.T) {
 	m := NewValue(s.App(), "abc")
 	f := &Field{}
 	changes := 0
-	f.OnChange = func() { changes++ }
+	f.OnChange = func(string) { changes++ }
 	f.Bind(m)
 	if f.Text != "abc" {
 		t.Fatalf("field shows %q, want the model's value", f.Text)

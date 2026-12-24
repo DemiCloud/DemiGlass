@@ -59,7 +59,7 @@ func TestTableEditCommitAndCancel(t *testing.T) {
 func TestTableEditStartsAndOpens(t *testing.T) {
 	s, tb, _, log := newCellEditSim(t)
 	opened := 0
-	tb.OnOpenCell = func(r, c int) { opened++ }
+	tb.OnActivateCell = func(r, c int) { opened++ }
 	s.Click(150, rowY(0)) // Size is not editable: Enter opens
 	s.Key(scReturn)
 	if opened != 1 {

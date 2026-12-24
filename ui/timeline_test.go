@@ -29,7 +29,7 @@ func tlEvents(n int) []TimelineEvent {
 
 func newTimelineSim(ev []TimelineEvent, w, h int) (*Sim, *Timeline, *[]int) {
 	var picked []int
-	tl := &Timeline{OnSelect: func(i int) { picked = append(picked, i) }}
+	tl := &Timeline{OnChange: func(i int) { picked = append(picked, i) }}
 	tl.SetEvents(ev)
 	return NewSim(Config{Root: timelineView{tl}}, w, h), tl, &picked
 }
@@ -141,7 +141,7 @@ func TestTimelineClickSelects(t *testing.T) {
 	}
 	tl.Select(1)
 	if tl.Selected() != 1 || len(*picked) != 1 {
-		t.Fatal("Select must not call OnSelect")
+		t.Fatal("Select must not call OnChange")
 	}
 	tl.Select(-1)
 	if tl.Selected() != -1 {

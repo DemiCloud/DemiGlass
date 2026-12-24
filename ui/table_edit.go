@@ -65,7 +65,7 @@ func (t *Table) Edit(row, col int) bool {
 					t.commitEdit()
 				}
 			}
-			e.f.OnChange = func() {
+			e.f.OnChange = func(string) {
 				if t.ed == e && e.dp.isOpen() {
 					if d, ok := e.dp.parse(e.f.Text); ok && !d.IsZero() {
 						cal := a.popup.cal
@@ -77,7 +77,7 @@ func (t *Table) Edit(row, col int) bool {
 		}
 	}
 	if len(e.items) > 0 {
-		e.f.OnChange = func() {
+		e.f.OnChange = func(string) {
 			e.typed = true
 			if t.ed == e && e.r.W > 0 {
 				t.openChoices(e.r.X, e.r.Y, e.r.W)
