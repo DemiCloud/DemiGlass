@@ -19,6 +19,15 @@ jobs:
       - run: go test -count=1 ./...
       - run: go vet -tags tui ./...
       - run: go test -count=1 -tags tui ./...
+  race:
+    # The race detector needs cgo; the toolkit itself stays pure Go.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: CGO_ENABLED=1 go test -race -count=1 ./...
   notcell:
     # The terminal backend is opt-in: default builds must not link tcell.
     runs-on: ubuntu-latest
