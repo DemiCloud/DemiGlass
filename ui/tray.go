@@ -27,12 +27,14 @@ type trayDriver interface {
 // exists, as OnShow does. It reports whether the platform has one (Windows, and
 // terminals have none yet): when false, keep a normal window.
 func (a *App) SetTray(t *Tray) bool {
+	a.assertUI("SetTray")
 	return a.win.setTray(t)
 }
 
 // Hide hides the window from the screen and the taskbar; Show brings it
 // back. Pair it with SetTray, or nothing can show the window again.
 func (a *App) Hide() {
+	a.assertUI("Hide")
 	a.win.hide()
 }
 

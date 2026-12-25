@@ -9,7 +9,7 @@ API. The terminal backend needs none: terminal screen readers read the grid.
 
 Each frame the widgets that draw also record a `Node`:
 
-- `Role`: Button, CheckBox, Edit, Text, ...
+- `Role`: Button, CheckBox, Edit, Text, ...; List, TabList, Table and MenuBar are containers: the nodes drawn inside their rectangle become their children
 - `Name`: the label a reader speaks.
 - `Value`: current text, for fields.
 - `R`: bounds in window pixels.

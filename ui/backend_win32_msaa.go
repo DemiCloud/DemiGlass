@@ -150,6 +150,14 @@ func msaaRole(r Role) uintptr {
 		return 0x15
 	case RoleAlert:
 		return 0x08
+	case RoleList:
+		return 0x21
+	case RoleTabList:
+		return 0x3C
+	case RoleTable:
+		return 0x18
+	case RoleMenuBar:
+		return 0x02
 	}
 	return 0x0A // client
 }

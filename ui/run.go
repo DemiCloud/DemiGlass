@@ -192,6 +192,7 @@ func (a *App) SetTheme(t Theme) {
 // but not padding or window chrome. Call it on the UI goroutine; SetTheme
 // stops it.
 func (a *App) FollowSystem(dark, light Theme) {
+	a.assertUI("FollowSystem")
 	a.follow, a.sysDark, a.sysLight = true, dark, light
 	a.watchOS()
 	a.applySystem()
@@ -319,6 +320,7 @@ func (a *App) edgeHit(x, y int32) HitRegion {
 
 // Maximized reports whether the window is maximized.
 func (a *App) Maximized() bool {
+	a.assertUI("Maximized")
 	return a.win.maximized()
 }
 
@@ -330,21 +332,25 @@ func (a *App) Maximized() bool {
 // maximized or minimized the position is not the restored one: save it only
 // when !Maximized.
 func (a *App) Position() (p Point, ok bool) {
+	a.assertUI("Position")
 	return a.win.position()
 }
 
 // Maximize maximizes the window.
 func (a *App) Maximize() {
+	a.assertUI("Maximize")
 	a.win.command(driver.maximize)
 }
 
 // Restore undoes Maximize or Minimize.
 func (a *App) Restore() {
+	a.assertUI("Restore")
 	a.win.command(driver.restore)
 }
 
 // Minimize minimizes the window.
 func (a *App) Minimize() {
+	a.assertUI("Minimize")
 	a.win.command(driver.minimize)
 }
 
@@ -352,6 +358,7 @@ func (a *App) Minimize() {
 // puts it back. A terminal is always full screen; Wayland and macOS animate
 // the change, so Fullscreen may report the old state for a moment.
 func (a *App) SetFullscreen(on bool) {
+	a.assertUI("SetFullscreen")
 	a.win.command(func(d driver) {
 		if e, ok := d.(windowExtras); ok {
 			e.setFullscreen(on)
@@ -362,6 +369,7 @@ func (a *App) SetFullscreen(on bool) {
 // Fullscreen reports whether the window is full screen. Call it on the UI
 // goroutine.
 func (a *App) Fullscreen() bool {
+	a.assertUI("Fullscreen")
 	if e, ok := a.win.drv.(windowExtras); ok {
 		return e.fullscreen()
 	}
@@ -372,6 +380,7 @@ func (a *App) Fullscreen() bool {
 // nothing on Wayland (the compositor places windows), in a terminal, or while
 // the window is maximized or full screen.
 func (a *App) Center() {
+	a.assertUI("Center")
 	a.win.command(func(d driver) {
 		if e, ok := d.(windowExtras); ok {
 			e.center()
@@ -385,6 +394,7 @@ func (a *App) Center() {
 // terminal and on macOS for now, and on Wayland only where the compositor
 // offers pointer locking.
 func (a *App) CaptureMouse(on bool) {
+	a.assertUI("CaptureMouse")
 	a.win.command(func(d driver) {
 		if c, ok := d.(interface{ captureMouse(bool) }); ok {
 			c.captureMouse(on)
@@ -395,11 +405,15 @@ func (a *App) CaptureMouse(on bool) {
 // SetCursorVisible hides (false) or shows (true) the pointer while it is over
 // the window, whatever CaptureMouse does: the pointer is hidden if the mouse is
 // captured or the cursor is not visible. It does nothing in a terminal.
-func (a *App) SetCursorVisible(visible bool) { a.win.setCursorVisible(visible) }
+func (a *App) SetCursorVisible(visible bool) {
+	a.assertUI("SetCursorVisible")
+	a.win.setCursorVisible(visible)
+}
 
 // CanCapture reports whether CaptureMouse works here: on Windows, X11 and
 // most Wayland compositors, not on macOS or in a terminal. Call it on the UI goroutine.
 func (a *App) CanCapture() bool {
+	a.assertUI("CanCapture")
 	if c, ok := a.win.drv.(interface{ canCapture() bool }); ok {
 		return c.canCapture()
 	}
@@ -411,6 +425,7 @@ func (a *App) CanCapture() bool {
 // taskbar and panels, in screen pixels. ok is false where it is not known
 // (Wayland, a terminal). Call it on the UI goroutine.
 func (a *App) WorkArea() (r Rect, ok bool) {
+	a.assertUI("WorkArea")
 	if w, has := a.win.drv.(interface{ workArea() (Rect, bool) }); has {
 		return w.workArea()
 	}
@@ -421,6 +436,7 @@ func (a *App) WorkArea() (r Rect, ok bool) {
 // on Wayland, which takes the icon from the app's desktop file, or in a
 // terminal.
 func (a *App) SetIcon(img image.Image) {
+	a.assertUI("SetIcon")
 	a.cfg.Icon = img
 	a.win.command(func(d driver) {
 		if e, ok := d.(windowExtras); ok && img != nil {

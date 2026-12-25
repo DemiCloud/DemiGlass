@@ -197,6 +197,7 @@ func (a *App) flash() {
 // neither does. A Combo or button can hold the keyboard focus too: ask about
 // one with Canvas.Focused. Call it on the UI goroutine.
 func (a *App) Focused() Focusable {
+	a.assertUI("Focused")
 	switch {
 	case a.focus != nil:
 		return a.focus
@@ -212,6 +213,7 @@ func (a *App) PopupOpen() bool { return a.popup != nil }
 // ClosePopup closes the open popup, with any submenu, as Esc would, but
 // without calling its dismiss callback. Call it on the UI goroutine.
 func (a *App) ClosePopup() {
+	a.assertUI("ClosePopup")
 	if a.popup != nil {
 		a.popup, a.dirty = nil, true
 	}
@@ -221,6 +223,7 @@ func (a *App) ClosePopup() {
 // keyboard's Right arrow would, on the next frame. It reports false when no
 // menu is open or it has no submenus. Call it on the UI goroutine.
 func (a *App) OpenSubmenu(i int) bool {
+	a.assertUI("OpenSubmenu")
 	p := a.popup
 	for p != nil && p.child != nil {
 		p = p.child

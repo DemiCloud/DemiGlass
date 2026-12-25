@@ -747,6 +747,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	}
 	t.kbOn = on
 	th := a.theme
+	a.note(Node{Role: RoleTable, R: r})
 	c.Fill(r, th.Field)
 
 	if t.mode == tblResize {

@@ -64,6 +64,7 @@ func (x *a11yState) end(f *focusState) {
 	addContext(out, x.ctxs)
 	describe(out, x.tips)
 	out = x.focusFallback(out, f)
+	nest(out)
 	x.mu.Lock()
 	x.last = out
 	x.seq++
@@ -85,7 +86,7 @@ func (x *a11yState) end(f *focusState) {
 // inControl reports whether r lies inside a recorded non-text node.
 func (x *a11yState) inControl(r Rect) bool {
 	for _, c := range x.cur {
-		if c.Role != RoleText && r.X >= c.R.X && r.Y >= c.R.Y && r.X+r.W <= c.R.X+c.R.W && r.Y+r.H <= c.R.Y+c.R.H {
+		if c.Role != RoleText && !c.Role.isContainer() && r.X >= c.R.X && r.Y >= c.R.Y && r.X+r.W <= c.R.X+c.R.W && r.Y+r.H <= c.R.Y+c.R.H {
 			return true
 		}
 	}
@@ -207,4 +208,31 @@ func addContext(nodes []Node, ctxs []a11yRegion) {
 			}
 		}
 	}
+}
+
+// nest sets each node's container: the nearest earlier container node whose
+// rectangle holds it.
+func nest(out []Node) {
+	for i := range out {
+		out[i].up = 0
+		r := out[i].R
+		for j := i - 1; j >= 0; j-- {
+			c := out[j]
+			if c.Role.isContainer() && r.X >= c.R.X && r.Y >= c.R.Y && r.X+r.W <= c.R.X+c.R.W && r.Y+r.H <= c.R.Y+c.R.H {
+				out[i].up = j + 1
+				break
+			}
+		}
+	}
+}
+
+// nextKid is the first node after from (step 1) or before it (step -1) whose
+// container is up (0 is the window), or -1.
+func nextKid(nodes []Node, up, from, step int) int {
+	for i := from + step; i >= 0 && i < len(nodes); i += step {
+		if nodes[i].up == up {
+			return i
+		}
+	}
+	return -1
 }

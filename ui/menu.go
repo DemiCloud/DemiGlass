@@ -260,6 +260,7 @@ func (b *MenuBar) Draw(c *Canvas, r Rect) {
 	b.a, b.r = a, r
 	b.rects = b.rects[:0]
 	a.fill(r.X, r.Y, r.W, r.H, a.theme.MenuBar)
+	a.note(Node{Role: RoleMenuBar, R: r})
 	cur := -1
 	if a.popup != nil && a.popup.owner == b {
 		cur = a.popup.bar - 1

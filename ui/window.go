@@ -88,6 +88,7 @@ func (g *group) shutdown() {
 // Config.OnClose runs when it is gone. When Run returns every child is closed.
 // Call it on the UI goroutine (see Post), after Run has started.
 func (a *App) NewWindow(cfg Config) (*App, error) {
+	a.assertUI("NewWindow")
 	g := a.grp
 	if g == nil {
 		return nil, errors.New("ui: NewWindow before Run")

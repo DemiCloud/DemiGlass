@@ -39,14 +39,18 @@ const (
 	atRoleCheckBox     = 7
 	atRoleFrame        = 23
 	atRoleLabel        = 29
+	atRoleList         = 31
 	atRoleListItem     = 32
+	atRoleMenuBar      = 34
 	atRoleMenuItem     = 35
 	atRolePageTab      = 37
+	atRolePageTabList  = 38
 	atRoleProgress     = 42
 	atRolePushButton   = 43
 	atRoleRadio        = 44
 	atRoleSeparator    = 50
 	atRoleSlider       = 51
+	atRoleTable        = 55
 	atRoleColHeader    = 57
 	atRoleToggleButton = 62
 	atRoleUnknown      = 67
@@ -101,6 +105,7 @@ type atObj struct {
 	idx   int
 	n     Node
 	count int // nodes in the frame
+	all   []Node
 }
 
 // atspi serves one window's tree on the accessibility bus.
@@ -119,7 +124,8 @@ var atRoleOf = map[Role]uint32{
 	RoleMenuItem: atRoleMenuItem, RoleSlider: atRoleSlider, RoleProgress: atRoleProgress,
 	RoleLink: atRoleLink, RoleRadio: atRoleRadio, RoleSwitch: atRoleToggleButton,
 	RoleColumnHeader: atRoleColHeader, RoleCustom: atRoleUnknown, RoleSplitter: atRoleSeparator,
-	RoleAlert: atRoleAlert,
+	RoleAlert: atRoleAlert, RoleList: atRoleList, RoleTabList: atRolePageTabList,
+	RoleTable: atRoleTable, RoleMenuBar: atRoleMenuBar,
 }
 
 var atRoleName = map[uint32]string{
@@ -128,7 +134,8 @@ var atRoleName = map[uint32]string{
 	atRoleMenuItem: "menu item", atRolePageTab: "page tab", atRoleProgress: "progress bar",
 	atRolePushButton: "push button", atRoleRadio: "radio button", atRoleSeparator: "separator",
 	atRoleSlider: "slider", atRoleToggleButton: "toggle button", atRoleUnknown: "unknown",
-	atRoleApplication: "application", atRoleEntry: "entry",
+	atRoleApplication: "application", atRoleEntry: "entry", atRoleList: "list",
+	atRoleMenuBar: "menu bar", atRolePageTabList: "page tab list", atRoleTable: "table",
 }
 
 // newAtspi exports the tree on conn (the accessibility bus; a test may pass
@@ -236,9 +243,9 @@ func (s *atspi) resolve(p dbus.ObjectPath) (atObj, bool) {
 	nodes, _ := s.br.nodes()
 	switch p {
 	case atRootPath:
-		return atObj{kind: atRoot, count: len(nodes)}, true
+		return atObj{kind: atRoot, count: len(nodes), all: nodes}, true
 	case atWinPath:
-		return atObj{kind: atWindow, count: len(nodes)}, true
+		return atObj{kind: atWindow, count: len(nodes), all: nodes}, true
 	}
 	rest, ok := strings.CutPrefix(string(p), atPrefix+"/n")
 	if !ok {
@@ -248,7 +255,7 @@ func (s *atspi) resolve(p dbus.ObjectPath) (atObj, bool) {
 	if err != nil || i < 0 || i >= len(nodes) {
 		return atObj{}, false
 	}
-	return atObj{kind: atNode, idx: i, n: nodes[i], count: len(nodes)}, true
+	return atObj{kind: atNode, idx: i, n: nodes[i], count: len(nodes), all: nodes}, true
 }
 
 func nodePath(i int) dbus.ObjectPath { return dbus.ObjectPath(atPrefix + "/n" + strconv.Itoa(i)) }
@@ -304,7 +311,7 @@ func (o atObj) states() []uint32 {
 	if !n.Disabled {
 		add(atStateEnabled)
 		add(atStateSensitive)
-		if n.Role != RoleText && n.Role != RoleProgress && n.Role != RoleAlert {
+		if n.Role != RoleText && n.Role != RoleProgress && n.Role != RoleAlert && !n.Role.isContainer() {
 			add(atStateFocusable)
 		}
 	}
@@ -364,18 +371,28 @@ func (s *atspi) childRefs(o atObj) []atRef {
 	case atRoot:
 		return []atRef{{me, atWinPath}}
 	case atWindow:
-		out := make([]atRef, o.count)
-		for i := range out {
-			out[i] = atRef{me, nodePath(i)}
-		}
-		return out
+		return kidRefs(me, o.all, 0)
 	}
-	return []atRef{}
+	return kidRefs(me, o.all, o.idx+1)
+}
+
+// kidRefs are the nodes whose container is up (0 is the window).
+func kidRefs(me string, nodes []Node, up int) []atRef {
+	out := []atRef{}
+	for i, n := range nodes {
+		if n.up == up {
+			out = append(out, atRef{me, nodePath(i)})
+		}
+	}
+	return out
 }
 
 func (s *atspi) parentRef(o atObj) atRef {
 	switch o.kind {
 	case atNode:
+		if o.n.up > 0 {
+			return atRef{s.name(), nodePath(o.n.up - 1)}
+		}
 		return atRef{s.name(), atWinPath}
 	case atWindow:
 		return atRef{s.name(), atRootPath}
@@ -411,7 +428,13 @@ func (s *atspi) getIndexInParent(m dbus.Message) (int32, *dbus.Error) {
 		return 0, e
 	}
 	if o.kind == atNode {
-		return int32(o.idx), nil
+		var at int32
+		for _, n := range o.all[:o.idx] {
+			if n.up == o.n.up {
+				at++
+			}
+		}
+		return at, nil
 	}
 	return 0, nil
 }

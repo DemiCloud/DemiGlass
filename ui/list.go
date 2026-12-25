@@ -91,6 +91,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	}
 	a.panel(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field)
 	in := l.inner()
+	a.note(Node{Role: RoleList, R: r})
 	c.PushClip(in)
 	pad := a.padX()
 	scroll := len(l.Items) > l.pageRows()

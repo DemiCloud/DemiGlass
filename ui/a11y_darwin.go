@@ -42,6 +42,7 @@ var axRoles = map[Role]string{
 	RoleTab: "AXRadioButton", RoleListItem: "AXRow", RoleMenuItem: "AXMenuItem", RoleSlider: "AXSlider",
 	RoleProgress: "AXProgressIndicator", RoleLink: "AXLink", RoleRadio: "AXRadioButton", RoleSwitch: "AXCheckBox",
 	RoleColumnHeader: "AXStaticText", RoleCustom: "AXGroup", RoleSplitter: "AXSplitter", RoleAlert: "AXStaticText",
+	RoleList: "AXList", RoleTabList: "AXTabGroup", RoleTable: "AXTable", RoleMenuBar: "AXMenuBar",
 }
 
 func (d *cocoa) axSym(lib uintptr, name string) objc.ID {
@@ -124,6 +125,7 @@ func (d *cocoa) axRebuild(nodes []Node) {
 	_, h := d.contentSize()
 	scale := 1.0 // nodes are in window units (points), as the events are
 	arr := d.send(d.class("NSMutableArray"), "arrayWithCapacity:", uint(len(nodes)))
+	kids := map[int]objc.ID{} // container (1+index, 0 the window) to its children
 	elems := make([]objc.ID, len(nodes))
 	axMu.Lock()
 	axIndex = make(map[objc.ID]int, len(nodes))
@@ -152,16 +154,33 @@ func (d *cocoa) axRebuild(nodes []Node) {
 		}
 		d.send(el, "setAccessibilityEnabled:", !n.Disabled)
 		d.send(el, "setAccessibilityFocused:", n.Focused)
-		d.send(el, "setAccessibilityParent:", d.view)
+		parent, ph, px, py := d.view, h, 0.0, 0.0
+		if n.up > 0 {
+			parent = elems[n.up-1]
+			p := nodes[n.up-1].R
+			ph, px, py = float64(p.H)*scale, float64(p.X)*scale, float64(p.Y)*scale
+		}
+		d.send(el, "setAccessibilityParent:", parent)
 		r := n.R // top-down window units to AppKit's bottom-up frame in the parent
 		d.send(el, "setAccessibilityFrameInParentSpace:", cgRect{
-			X: float64(r.X) * scale, Y: h - float64(r.Y+r.H)*scale, W: float64(r.W) * scale, H: float64(r.H) * scale,
+			X: float64(r.X)*scale - px, Y: ph - (float64(r.Y)*scale - py) - float64(r.H)*scale, W: float64(r.W) * scale, H: float64(r.H) * scale,
 		})
+		if kids[n.up] == 0 {
+			kids[n.up] = d.send(d.class("NSMutableArray"), "arrayWithCapacity:", uint(len(nodes)))
+		}
+		d.send(kids[n.up], "addObject:", el)
 		d.send(arr, "addObject:", el)
 		d.send(el, "release") // the array holds it now
 	}
 	axMu.Unlock()
-	d.send(d.view, "setAccessibilityChildren:", arr)
+	for i, el := range elems {
+		if k := kids[i+1]; k != 0 {
+			d.send(el, "setAccessibilityChildren:", k)
+		}
+	}
+	if k := kids[0]; k != 0 {
+		d.send(d.view, "setAccessibilityChildren:", k)
+	}
 	ax.elems = elems
 }
 

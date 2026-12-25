@@ -21,7 +21,14 @@ const (
 	RoleCustom   // a focusable control with no better role
 	RoleSplitter // a draggable divider; Value is its position
 	RoleAlert    // a live message, spoken when it appears (see App.Announce)
+	RoleList     // a container of list items
+	RoleTabList  // a container of tabs
+	RoleTable    // a container of rows
+	RoleMenuBar  // a container of menu items
 )
+
+// isContainer reports whether the role only groups the nodes drawn inside it.
+func (r Role) isContainer() bool { return r >= RoleList && r <= RoleMenuBar }
 
 // Node describes one control for assistive technology (see A11Y_DESIGN.md).
 type Node struct {
@@ -39,6 +46,7 @@ type Node struct {
 	Expanded   bool
 	Pos, Of    int    // 1-based place in a set of Of siblings (tab 2 of 5); 0 if none
 	Invoke     func() // default action, run on the UI goroutine; nil if none
+	up         int    // 1 + index of the containing node in the frame; 0 = the window
 }
 
 // Region marks r as one block of text for a screen reader: the lines drawn
@@ -79,7 +87,10 @@ func (a *App) newBridge() *a11yBridge {
 // Announce has an active screen reader speak text without moving the focus,
 // as a status change or a toast should. It does nothing when none is
 // listening. Call it on the UI goroutine (see Post).
-func (a *App) Announce(text string) { a.ax.announce(text) }
+func (a *App) Announce(text string) {
+	a.assertUI("Announce")
+	a.ax.announce(text)
+}
 
 // hitNode is the index of the node under the point, or the one nearest above
 // or below it within a few pixels (the gap between two lines of text), or -1.

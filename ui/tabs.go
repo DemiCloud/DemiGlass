@@ -101,6 +101,7 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 		}
 		t.kbOn = on
 	}
+	a.note(Node{Role: RoleTabList, R: t.bar})
 	c.Fill(t.bar, th.Bar)
 	c.Fill(Rect{r.X, r.Y + h - 1, r.W, 1}, th.Line)
 	for i, s := range t.Titles {

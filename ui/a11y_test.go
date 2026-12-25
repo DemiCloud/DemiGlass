@@ -226,3 +226,28 @@ func TestHighContrastTheme(t *testing.T) {
 		t.Fatalf("palette %+v", th)
 	}
 }
+
+func TestA11yContainers(t *testing.T) {
+	l := &List{Items: []string{"Alice", "Bob"}}
+	s := NewSim(Config{Root: &listOnly{l}}, 300, 200)
+	s.App().a11yEnable()
+	s.Frame()
+	n, _ := s.App().a11yNodes()
+	box, rows := -1, 0
+	for i, x := range n {
+		if x.Role == RoleList {
+			box = i
+		}
+	}
+	if box < 0 {
+		t.Fatalf("no list container: %+v", n)
+	}
+	for _, x := range n {
+		if x.Role == RoleListItem && x.up == box+1 {
+			rows++
+		}
+	}
+	if rows != 2 || n[box].up != 0 {
+		t.Fatalf("list holds %d rows (want 2), up %d: %+v", rows, n[box].up, n)
+	}
+}

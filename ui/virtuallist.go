@@ -189,6 +189,7 @@ func (l *VirtualList) Draw(c *Canvas, r Rect) {
 	}
 	a.panel(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field)
 	in := l.inner()
+	a.note(Node{Role: RoleList, R: r})
 	c.PushClip(in)
 	scroll := l.fit(0, in.H) < n
 	y := in.Y

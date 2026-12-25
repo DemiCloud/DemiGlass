@@ -235,6 +235,14 @@ func controlType(r Role) int {
 		return 50034
 	case RoleCustom:
 		return 50025
+	case RoleList:
+		return 50008
+	case RoleTabList:
+		return 50018
+	case RoleTable:
+		return 50036
+	case RoleMenuBar:
+		return 50010
 	}
 	return 50020 // text
 }
@@ -405,24 +413,26 @@ func initVtables() {
 				to := -2
 				switch int32(dir) {
 				case 0: // parent
-					if o.idx >= 0 {
-						to = -1
+					if o.idx >= 0 && o.idx < len(nodes) {
+						to = nodes[o.idx].up - 1
 					}
-				case 1: // next sibling
-					if o.idx >= 0 && o.idx+1 < len(nodes) {
-						to = o.idx + 1
-					}
-				case 2: // previous sibling
-					if o.idx > 0 {
-						to = o.idx - 1
+				case 1, 2: // next, previous sibling
+					if o.idx >= 0 && o.idx < len(nodes) {
+						if k := nextKid(nodes, nodes[o.idx].up, o.idx, 3-2*int(dir)); k >= 0 {
+							to = k
+						}
 					}
 				case 3: // first child
-					if o.idx < 0 && len(nodes) > 0 {
-						to = 0
+					if o.idx < len(nodes) {
+						if k := nextKid(nodes, o.idx+1, -1, 1); k >= 0 {
+							to = k
+						}
 					}
 				case 4: // last child
-					if o.idx < 0 && len(nodes) > 0 {
-						to = len(nodes) - 1
+					if o.idx < len(nodes) {
+						if k := nextKid(nodes, o.idx+1, len(nodes), -1); k >= 0 {
+							to = k
+						}
 					}
 				}
 				if to != -2 {
