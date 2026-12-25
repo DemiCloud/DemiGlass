@@ -152,3 +152,9 @@ func (m *windowManager) dropEffect(e DropEffect) {
 		d.setDropEffect(e)
 	}
 }
+
+// dragOut hands a drag that left the window to the OS, if the driver can.
+func (m *windowManager) dragOut(d DragData) bool {
+	o, ok := m.drv.(dragOuter)
+	return ok && o.dragOut(d)
+}

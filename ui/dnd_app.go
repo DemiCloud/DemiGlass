@@ -182,3 +182,19 @@ func (a *App) dragOver(x, y int32, k DropKind, have DragData) {
 	a.mx, a.my = int32(float64(x)*a.win.ratio), int32(float64(y)*a.win.ratio)
 	a.drag.enterExternal(a.mx, a.my, k, have)
 }
+
+// dragLeaves hands a drag from this window to the OS once the pointer is
+// outside it, if it carries files or text. The OS then owns the drag.
+func (a *App) dragLeaves() {
+	d := &a.drag
+	if !d.active || d.ext || (a.mx >= 0 && a.my >= 0 && a.mx < a.win.w && a.my < a.win.h) {
+		return
+	}
+	if d.data.kinds()&(DropFiles|DropText) == 0 {
+		return
+	}
+	if a.win.dragOut(d.data) {
+		d.cancel()
+		a.held = false
+	}
+}

@@ -115,6 +115,7 @@ type x11Backend struct {
 	primText string   // the PRIMARY selection (select to copy, middle-click to paste)
 	primOwn  bool
 
+	xout       *xdndOut // a drag from this window to another application
 	dndSource  xproto.Window
 	dndOK      bool
 	dndEff     DropEffect  // what the application said a drop would do
@@ -854,6 +855,10 @@ func (b *x11Backend) wait(timeout time.Duration, handle func(Event)) {
 				}
 			}
 			b.lastTime = ev.Time
+			if b.dragOutting() {
+				b.dragMotion(ev.RootX, ev.RootY)
+				continue
+			}
 			if b.capt {
 				cx, cy := b.cw/2, b.ch/2
 				if dx, dy := int32(ev.EventX)-cx, int32(ev.EventY)-cy; dx != 0 || dy != 0 {
@@ -920,12 +925,24 @@ func (b *x11Backend) process(ev xgb.Event) {
 			b.loadKeymap(xproto.Setup(b.c))
 		}
 	case xproto.KeyPressEvent:
+		if b.dragOutting() {
+			if e, ok := b.keyEvent(ev.Detail, ev.State, true); ok && e.Key == scEscape {
+				b.dragCancel()
+			}
+			return
+		}
 		b.keyPress(ev, false)
 	case xproto.ButtonPressEvent:
 		b.lastTime = ev.Time
 		b.buttonPress(ev)
 	case xproto.ButtonReleaseEvent:
 		b.lastTime = ev.Time
+		if b.dragOutting() {
+			if ev.Detail == 1 {
+				b.dragRelease()
+			}
+			return
+		}
 		if btn := xButton(ev.Detail); btn != 0 {
 			b.out = append(b.out, Event{Kind: EventMouseUp, X: int32(ev.EventX), Y: int32(ev.EventY), Button: btn})
 		}
@@ -1131,6 +1148,10 @@ func (b *x11Backend) clientMessage(ev xproto.ClientMessageEvent) {
 			xproto.SendEvent(b.c, false, b.root,
 				xproto.EventMaskSubstructureNotify|xproto.EventMaskSubstructureRedirect, string(ev.Bytes()))
 		}
+	case b.a.xdndStatus:
+		b.dragStatus(d)
+	case b.a.xdndFinished:
+		b.dragFinished(d)
 	case b.a.xdndEnter:
 		b.dndSource, b.dndVer, b.dndOK = xproto.Window(d[0]), d[1]>>24, false
 		types := []uint32{d[2], d[3], d[4]}
@@ -1263,6 +1284,10 @@ func (b *x11Backend) setClipboard(s string) {
 }
 
 func (b *x11Backend) selectionRequest(ev xproto.SelectionRequestEvent) {
+	if ev.Selection == b.a.xdndSelection {
+		b.serveDrag(ev)
+		return
+	}
 	prop := ev.Property
 	if prop == 0 { // an old client: the target names the property
 		prop = ev.Target

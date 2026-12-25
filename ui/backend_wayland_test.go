@@ -259,7 +259,10 @@ func (f *fakeCompositor) registry(op uint16, d *wlDecoder) {
 		}
 	case "wl_data_device_manager":
 		f.c.objs[id] = func(op uint16, d *wlDecoder) {
-			if op == 1 {
+			switch op {
+			case 0: // create_data_source
+				f.source(d.newObject())
+			case 1:
 				f.drags(d.newObject())
 			}
 		}
@@ -386,6 +389,13 @@ func (f *fakeCompositor) drags(dev uint32) {
 		f.c.send(dev, 0, id)
 		f.c.send(id, 0, mime)
 	}
+	f.c.objs[dev] = func(op uint16, d *wlDecoder) {
+		if op == 0 { // start_drag
+			src, _, _, serial := d.u32(), d.u32(), d.u32(), d.u32()
+			note(fmt.Sprintf("start_drag serial=%d", serial))
+			f.sendDrag(src)
+		}
+	}
 	offer(0xFF000001, "text/uri-list")
 	f.c.send(dev, 1, uint32(7), f.surf, wlFixed(5*256), wlFixed(5*256), uint32(0xFF000001))
 	f.c.send(dev, 4)
@@ -395,6 +405,41 @@ func (f *fakeCompositor) drags(dev uint32) {
 	offer(0xFF000003, "text/plain;charset=utf-8")
 	f.c.send(dev, 1, uint32(9), f.surf, wlFixed(5*256), wlFixed(5*256), uint32(0xFF000003))
 	f.c.send(dev, 4)
+}
+
+// source records a drag source's requests.
+func (f *fakeCompositor) source(id uint32) {
+	f.c.objs[id] = func(op uint16, d *wlDecoder) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		switch op {
+		case 0:
+			f.reqs = append(f.reqs, "source offer "+d.str())
+		case 1:
+			f.reqs = append(f.reqs, "source destroy")
+		case 2:
+			f.reqs = append(f.reqs, fmt.Sprintf("source actions %d", d.u32()))
+		}
+	}
+}
+
+// sendDrag asks the drag source for its file list, then finishes the drag.
+func (f *fakeCompositor) sendDrag(src uint32) {
+	p := make([]int, 2)
+	if unix.Pipe2(p, unix.O_CLOEXEC) != nil {
+		return
+	}
+	f.c.send(src, 1, "text/uri-list", wlFD(p[1]))
+	unix.Close(p[1])
+	f.c.send(src, 4)
+	go func() {
+		buf := make([]byte, 256)
+		n, _ := unix.Read(p[0], buf)
+		unix.Close(p[0])
+		f.mu.Lock()
+		f.reqs = append(f.reqs, "data "+strings.TrimSpace(string(buf[:n])))
+		f.mu.Unlock()
+	}()
 }
 
 func mimeOf(d *wlDecoder) string { d.u32(); return d.str() }
@@ -965,5 +1010,45 @@ func TestWaylandBands(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatalf("frame %d never arrived", n)
 		}
+	}
+}
+
+func TestWaylandDragOut(t *testing.T) {
+	sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := startFakeCompositor(t, sv[1], 80, 40, "wl_data_device_manager")
+	b := &waylandBackend{dial: func() (*wlConn, error) { return newWlConn(sv[0]), nil }}
+	if err := b.open(windowOpts{title: "fake", size: Size{200, 100}, minSize: Size{50, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		b.close()
+		<-f.done
+	}()
+	b.wait(100*time.Millisecond, func(Event) {})
+	if !b.dragOut(DragData{Files: []string{"/tmp/a b.txt"}}) {
+		t.Fatal("dragOut refused")
+	}
+	for end := time.Now().Add(3 * time.Second); b.dragSrc != 0 && time.Now().Before(end); {
+		b.wait(50*time.Millisecond, func(Event) {})
+	}
+	time.Sleep(50 * time.Millisecond)
+	f.mu.Lock()
+	var got []string
+	for _, r := range f.reqs {
+		if strings.HasPrefix(r, "source ") || strings.HasPrefix(r, "start_drag") || strings.HasPrefix(r, "data ") {
+			got = append(got, r)
+		}
+	}
+	f.mu.Unlock()
+	want := []string{"source offer text/uri-list", "source actions 1", "start_drag serial=" + fmt.Sprint(b.btnSer),
+		"data file:///tmp/a%20b.txt", "source destroy"}
+	if !slices.Equal(got, want) && !slices.Equal(got, append(want[:3:3], want[4], want[3])) {
+		t.Errorf("requests = %q, want %q", got, want)
+	}
+	if b.dragSrc != 0 {
+		t.Error("drag source kept after dnd_finished")
 	}
 }

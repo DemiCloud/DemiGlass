@@ -788,6 +788,9 @@ func (a *App) event(e Event) {
 		sc, ctrl, e.Alt = a.editorKey(sc, ctrl, e.Alt)
 		ev := Event{Kind: EventKey, Key: sc, Ctrl: ctrl, Shift: shiftHeld, Alt: e.Alt, Repeat: e.Repeat}
 		switch {
+		case sc == scEscape && a.drag.active && !a.drag.ext:
+			a.drag.cancel()
+			a.dirty = true
 		case a.popup != nil:
 			a.popupKey(sc, e.Alt)
 		case ctrl && sc == scQ:
@@ -835,6 +838,11 @@ func (a *App) event(e Event) {
 	case EventMouseMove:
 		a.mx, a.my = int32(float64(e.X)*a.win.ratio), int32(float64(e.Y)*a.win.ratio)
 		if a.panelMove() {
+			break
+		}
+		if a.held && a.drag.moveTo(a.mx, a.my) {
+			a.dragLeaves()
+			a.dirty = true
 			break
 		}
 		a.selDrag()
@@ -897,6 +905,7 @@ func (a *App) event(e Event) {
 			if a.popup == nil {
 				a.tsel.active = false
 			}
+			a.drag.pressAt(a.mx, a.my, a.top())
 			a.click(e.Clicks >= 2)
 		case 3:
 			if h := a.selAt(); h != nil && a.popup == nil {

@@ -1,6 +1,9 @@
 package ui
 
-import "strings"
+import (
+	"net/url"
+	"strings"
+)
 
 // Drag and drop. A drag starts inside the window (a DragSource the pointer
 // pulls away from) or outside it (files from the file manager); either ends on
@@ -316,4 +319,14 @@ func webURIs(data string) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// fileURIList is files as a text/uri-list: one file:// URI per line.
+func fileURIList(files []string) string {
+	var sb strings.Builder
+	for _, f := range files {
+		sb.WriteString((&url.URL{Scheme: "file", Path: f}).String())
+		sb.WriteString("\r\n")
+	}
+	return sb.String()
 }

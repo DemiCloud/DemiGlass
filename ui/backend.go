@@ -129,6 +129,12 @@ type windowExtras interface {
 // from another application what a drop at the pointer would do, for its cursor.
 type dropEffector interface{ setDropEffect(DropEffect) }
 
+// dragOuter is an optional driver method: it hands a drag that left the window
+// to the operating system, which carries d (its Files or Text) to whatever is
+// under the pointer. It reports whether the OS took the drag over; the button
+// is held when it is called.
+type dragOuter interface{ dragOut(d DragData) bool }
+
 // Cursor is the pointer's shape over the window.
 type Cursor uint8
 

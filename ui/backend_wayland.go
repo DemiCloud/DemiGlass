@@ -183,6 +183,8 @@ type waylandBackend struct {
 	drag                                   *wlOffer   // the offer of a drag over the window
 	dragEff                                DropEffect // the action last offered for it
 	dragSer                                uint32
+	dragSrc                                uint32   // the data source of a drag out of this window
+	dragData                               DragData // what it carries
 	dragX, dragY                           int32    // where the drag is over the window
 	comp                                   composer // a dead-key or Compose sequence in progress
 
