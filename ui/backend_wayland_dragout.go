@@ -2,7 +2,10 @@
 
 package ui
 
-import "os"
+import (
+	"image"
+	"os"
+)
 
 // Dragging out of the window: a wl_data_source started with start_drag, using
 // the serial of the button press. The compositor runs the drag from then on
@@ -36,9 +39,35 @@ func (b *waylandBackend) dragOut(d DragData) bool {
 	if b.ddmVer >= 3 {
 		c.send(src, wlSourceSetActions, uint32(1)) // copy
 	}
-	c.send(b.dataDev, wlDeviceStartDrag, src, b.surface, uint32(0), b.btnSer)
+	c.send(b.dataDev, wlDeviceStartDrag, src, b.surface, b.makeDragIcon(d.Image), b.btnSer)
 	c.flush()
 	return true
+}
+
+// makeDragIcon builds the icon surface of a drag from img, 48 logical pixels
+// at the buffer scale. It returns 0 (no icon) for a nil image or on failure.
+func (b *waylandBackend) makeDragIcon(img image.Image) uint32 {
+	scale := int(b.bufScale())
+	pix, w, h := dragIconBGRA(img, 48*scale)
+	if pix == nil {
+		return 0
+	}
+	bf, err := b.newBuffer(w, h, wlShmFormatARGB8888)
+	if err != nil {
+		return 0
+	}
+	copy(bf.data, pix)
+	c := b.conn
+	surf := c.newID(nil)
+	c.send(b.compositor, 0, surf)
+	if b.compVer >= 3 {
+		c.send(surf, wlSurfaceSetScale, int32(scale))
+	}
+	c.send(surf, wlSurfaceAttach, bf.id, int32(0), int32(0))
+	c.send(surf, wlSurfaceDamage, int32(0), int32(0), int32(w), int32(h))
+	c.send(surf, wlSurfaceCommit)
+	b.dragIcon, b.dragIconBuf = surf, bf
+	return surf
 }
 
 // endDragOut forgets the drag from this window, if any.
@@ -49,6 +78,13 @@ func (b *waylandBackend) endDragOut() {
 	b.conn.send(b.dragSrc, wlSourceDestroy)
 	delete(b.conn.objs, b.dragSrc)
 	b.dragSrc, b.dragData = 0, DragData{}
+	if b.dragIcon != 0 {
+		b.conn.send(b.dragIcon, 0) // wl_surface.destroy
+		delete(b.conn.objs, b.dragIcon)
+		b.destroyBuffer(b.dragIconBuf)
+		delete(b.conn.objs, b.dragIconBuf.id)
+		b.dragIcon, b.dragIconBuf = 0, nil
+	}
 }
 
 func (b *waylandBackend) dragSourceEvent(id uint32, op uint16, d *wlDecoder) {

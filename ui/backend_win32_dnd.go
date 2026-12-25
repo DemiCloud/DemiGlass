@@ -142,13 +142,17 @@ func dataKinds(obj uintptr) DropKind {
 
 // dataGet fetches format cf; the caller releases the medium.
 func dataGet(obj uintptr, cf uint16) (stgMedium, bool) {
-	f := formatEtc{cf: cf, aspect: dvAspect, index: -1, tymed: tymedHGlobal}
-	var m stgMedium
-	if vcall(obj, 3, uintptr(unsafe.Pointer(&f)), uintptr(unsafe.Pointer(&m))) != hrOK { // GetData
-		return m, false
+	// Heap blocks: the callee may grow this goroutine's stack and move a local.
+	f := &formatEtc{cf: cf, aspect: dvAspect, index: -1, tymed: tymedHGlobal}
+	m := &stgMedium{}
+	dataSink = [2]any{f, m}
+	if vcall(obj, 3, uintptr(unsafe.Pointer(f)), uintptr(unsafe.Pointer(m))) != hrOK { // GetData
+		return *m, false
 	}
-	return m, m.h != 0
+	return *m, m.h != 0
 }
+
+var dataSink [2]any // keeps dataGet's blocks on the heap
 
 // hdropFiles reads the paths of an HDROP.
 func hdropFiles(h uintptr) []string {

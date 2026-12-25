@@ -26,6 +26,7 @@ const (
 	hrNoImpl        = 0x80004001 // E_NOTIMPL
 	hrAdviseNoSup   = 0x80040003 // OLE_E_ADVISENOTSUPPORTED
 	mkLButton       = 1
+	tymedIStream    = 4
 )
 
 var (
@@ -40,6 +41,20 @@ type dragObj struct {
 	vs    uintptr // IDropSource; must follow vt
 	files []string
 	text  string
+	extra map[uint16]uintptr // HGLOBALs the shell stored with SetData (the drag image); owned here
+	held  []uintptr          // IUnknowns (streams) the shell stored with SetData; released with extra
+}
+
+// freeExtra releases what SetData stored.
+func (o *dragObj) freeExtra() {
+	for cf, h := range o.extra {
+		call(pGlobalFree, h)
+		delete(o.extra, cf)
+	}
+	for _, u := range o.held {
+		vcall(u, 2) // Release
+	}
+	o.held = nil
 }
 
 var (
@@ -74,7 +89,8 @@ func (o *dragObj) has(cf uint16) bool {
 			return true
 		}
 	}
-	return false
+	_, ok := o.extra[cf]
+	return ok
 }
 
 // global copies b into a new movable global block.
@@ -151,7 +167,13 @@ func initDrag() {
 				return hrFormatEtc
 			}
 			var h uintptr
-			if f.cf == cfHDrop {
+			if s, ok := o.extra[f.cf]; ok {
+				if p := call(pGlobalLock, s); p != 0 {
+					n := call(pGlobalSize, s)
+					h = globalBytes(append([]byte(nil), unsafe.Slice((*byte)(comPtr(p)), n)...))
+					call(pGlobalUnlock, s)
+				}
+			} else if f.cf == cfHDrop {
 				h = globalBytes(hdropBytes(o.files))
 			} else {
 				h = globalBytes(textBytes(o.text))
@@ -174,8 +196,30 @@ func initDrag() {
 			}
 			return hrOK
 		}),
-		windows.NewCallback(func(this, in, out uintptr) uintptr { return hrNoImpl }),      // GetCanonicalFormatEtc
-		windows.NewCallback(func(this, fe, med, rel uintptr) uintptr { return hrNoImpl }), // SetData
+		windows.NewCallback(func(this, in, out uintptr) uintptr { return hrNoImpl }), // GetCanonicalFormatEtc
+		windows.NewCallback(func(this, fe, med, rel uintptr) uintptr { // SetData: the shell's drag image
+			o := dragSelf(this)
+			if o == nil || fe == 0 || med == 0 || rel == 0 {
+				return hrNoImpl
+			}
+			f := (*formatEtc)(comPtr(fe))
+			m := (*stgMedium)(comPtr(med))
+			if m.tymed == tymedIStream && m.h != 0 { // keep the stream; the data object never serves it
+				o.held = append(o.held, m.h)
+				return hrOK
+			}
+			if m.tymed != tymedHGlobal || m.h == 0 || f.tymed&tymedHGlobal == 0 {
+				return hrNoImpl
+			}
+			if o.extra == nil {
+				o.extra = map[uint16]uintptr{}
+			}
+			if old, ok := o.extra[f.cf]; ok {
+				call(pGlobalFree, old)
+			}
+			o.extra[f.cf] = m.h
+			return hrOK
+		}),
 		windows.NewCallback(func(this, dir, out uintptr) uintptr { // EnumFormatEtc
 			o := dragSelf(this)
 			if o == nil || dir != 1 { // DATADIR_GET only
@@ -239,8 +283,10 @@ func (b *win32Backend) dragOut(d DragData) bool {
 		dragMu.Lock()
 		delete(dragByPtr, data)
 		dragMu.Unlock()
+		o.freeExtra()
 	}()
 
+	applyDragImage(data, d.Image, b.dpi())
 	call(pReleaseCapture) // DoDragDrop takes the mouse itself
 	b.down = 0
 	var eff uint32

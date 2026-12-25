@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"image"
 	"slices"
 	"testing"
 	"unsafe"
@@ -83,5 +84,73 @@ func TestWin32DragOutSource(t *testing.T) {
 		if got := vcall(src, 3, c.esc, c.keys); got != c.want {
 			t.Fatalf("QueryContinueDrag(%d,%d) = %#x, want %#x", c.esc, c.keys, got, c.want)
 		}
+	}
+}
+
+// SetData keeps a released HGLOBAL, and GetData hands back a copy of it.
+func TestWin32DragOutSetData(t *testing.T) {
+	dragOnce.Do(initDrag)
+	o := &dragObj{text: "x"}
+	o.vt = uintptr(unsafe.Pointer(&dragDataVT[0]))
+	p := uintptr(unsafe.Pointer(o))
+	dragMu.Lock()
+	dragByPtr[p] = o
+	dragMu.Unlock()
+	defer o.freeExtra()
+
+	const cf = 0xC123
+	if dataHas(p, cf) {
+		t.Fatal("format present before SetData")
+	}
+	f := formatEtc{cf: cf, aspect: dvAspect, index: -1, tymed: tymedHGlobal}
+	m := stgMedium{tymed: tymedHGlobal, h: globalBytes([]byte{1, 2, 3, 4})}
+	if vcall(p, 7, uintptr(unsafe.Pointer(&f)), uintptr(unsafe.Pointer(&m)), 0) == hrOK {
+		t.Fatal("SetData without fRelease must be refused")
+	}
+	if vcall(p, 7, uintptr(unsafe.Pointer(&f)), uintptr(unsafe.Pointer(&m)), 1) != hrOK {
+		t.Fatal("SetData failed")
+	}
+	if !dataHas(p, cf) {
+		t.Fatal("stored format not offered")
+	}
+	g, ok := dataGet(p, cf)
+	if !ok {
+		t.Fatal("GetData of stored format failed")
+	}
+	if g.h == m.h {
+		t.Fatal("GetData returned the stored handle, not a copy")
+	}
+	if n := call(pGlobalSize, g.h); n < 4 {
+		t.Fatalf("size = %d", n)
+	}
+	call(pReleaseStgMedium, uintptr(unsafe.Pointer(&g)))
+}
+
+// A drag image goes to the shell helper and lands on the data object.
+func TestWin32DragOutImage(t *testing.T) {
+	dragOnce.Do(initDrag)
+	if int32(call(pOleInitialize, 0)) < 0 {
+		t.Skip("no OLE")
+	}
+	o := &dragObj{text: "x"}
+	o.vt = uintptr(unsafe.Pointer(&dragDataVT[0]))
+	p := uintptr(unsafe.Pointer(o))
+	dragMu.Lock()
+	dragByPtr[p] = o
+	dragMu.Unlock()
+	defer o.freeExtra()
+
+	if applyDragImage(p, nil, 1) {
+		t.Fatal("a nil image must not start a drag image")
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, 20, 10))
+	for i := range img.Pix {
+		img.Pix[i] = 0xFF
+	}
+	if !applyDragImage(p, img, 1) {
+		t.Skip("shell drag helper unavailable")
+	}
+	if len(o.extra) == 0 {
+		t.Fatal("the shell stored no drag image on the data object")
 	}
 }

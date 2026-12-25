@@ -23,6 +23,7 @@ type xdndOut struct {
 	pendY   int32
 	pend    bool
 	types   []xproto.Atom
+	icon    *xdndIcon // the drag image window, or nil
 }
 
 // dragOut starts the drag. The button is held, so pointer events keep coming
@@ -39,6 +40,7 @@ func (b *x11Backend) dragOut(d DragData) bool {
 		x.types = append(x.types, b.a.utf8, b.a.plainUTF8, b.a.plainText)
 	}
 	b.xout = x
+	b.dragIconOpen(d)
 	xproto.SetSelectionOwner(b.c, b.win, b.a.xdndSelection, b.lastTime)
 	return true
 }
@@ -70,6 +72,7 @@ func (b *x11Backend) xdndTarget(x, y int16) (xproto.Window, uint32) {
 // dragMotion follows the pointer at root coordinates x, y.
 func (b *x11Backend) dragMotion(x, y int16) {
 	d := b.xout
+	b.dragIconMove(x, y)
 	if t, ver := b.xdndTarget(x, y); t != d.target {
 		b.dragLeave()
 		if t != 0 {
@@ -146,6 +149,7 @@ func (b *x11Backend) dragFinished(d []uint32) {
 func (b *x11Backend) dragRelease() {
 	d := b.xout
 	d.live = false
+	b.dragIconClose()
 	if d.target != 0 && d.accept {
 		b.sendTo(d.target, b.a.xdndDrop, uint32(b.win), 0, uint32(b.lastTime))
 		if d.ver < 2 { // no Finished comes
@@ -161,6 +165,7 @@ func (b *x11Backend) dragRelease() {
 // dragCancel abandons the drag (Esc).
 func (b *x11Backend) dragCancel() {
 	b.dragLeave()
+	b.dragIconClose()
 	b.xout.live = false
 	b.xout = nil
 	xproto.SetSelectionOwner(b.c, 0, b.a.xdndSelection, b.lastTime)

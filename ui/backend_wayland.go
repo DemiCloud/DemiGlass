@@ -185,6 +185,8 @@ type waylandBackend struct {
 	dragSer                                uint32
 	dragSrc                                uint32   // the data source of a drag out of this window
 	dragData                               DragData // what it carries
+	dragIcon                               uint32   // the drag's icon surface, 0 for none
+	dragIconBuf                            *wlBuffer
 	dragX, dragY                           int32    // where the drag is over the window
 	comp                                   composer // a dead-key or Compose sequence in progress
 

@@ -5,6 +5,7 @@ package ui
 import (
 	"bytes"
 	"fmt"
+	"image"
 	"image/color"
 	"os"
 	"runtime"
@@ -391,8 +392,8 @@ func (f *fakeCompositor) drags(dev uint32) {
 	}
 	f.c.objs[dev] = func(op uint16, d *wlDecoder) {
 		if op == 0 { // start_drag
-			src, _, _, serial := d.u32(), d.u32(), d.u32(), d.u32()
-			note(fmt.Sprintf("start_drag serial=%d", serial))
+			src, _, icon, serial := d.u32(), d.u32(), d.u32(), d.u32()
+			note(fmt.Sprintf("start_drag serial=%d icon=%v", serial, icon != 0))
 			f.sendDrag(src)
 		}
 	}
@@ -1014,6 +1015,14 @@ func TestWaylandBands(t *testing.T) {
 }
 
 func TestWaylandDragOut(t *testing.T) {
+	testWaylandDragOut(t, nil)
+}
+
+func TestWaylandDragOutIcon(t *testing.T) {
+	testWaylandDragOut(t, image.NewRGBA(image.Rect(0, 0, 20, 10)))
+}
+
+func testWaylandDragOut(t *testing.T, img image.Image) {
 	sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -1028,7 +1037,7 @@ func TestWaylandDragOut(t *testing.T) {
 		<-f.done
 	}()
 	b.wait(100*time.Millisecond, func(Event) {})
-	if !b.dragOut(DragData{Files: []string{"/tmp/a b.txt"}}) {
+	if !b.dragOut(DragData{Files: []string{"/tmp/a b.txt"}, Image: img}) {
 		t.Fatal("dragOut refused")
 	}
 	for end := time.Now().Add(3 * time.Second); b.dragSrc != 0 && time.Now().Before(end); {
@@ -1043,7 +1052,7 @@ func TestWaylandDragOut(t *testing.T) {
 		}
 	}
 	f.mu.Unlock()
-	want := []string{"source offer text/uri-list", "source actions 1", "start_drag serial=" + fmt.Sprint(b.btnSer),
+	want := []string{"source offer text/uri-list", "source actions 1", fmt.Sprintf("start_drag serial=%d icon=%v", b.btnSer, img != nil),
 		"data file:///tmp/a%20b.txt", "source destroy"}
 	if !slices.Equal(got, want) && !slices.Equal(got, append(want[:3:3], want[4], want[3])) {
 		t.Errorf("requests = %q, want %q", got, want)

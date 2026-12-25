@@ -3,6 +3,8 @@
 package ui
 
 import (
+	"image"
+	"image/color"
 	"os"
 	"runtime"
 	"strings"
@@ -121,5 +123,46 @@ func TestX11DragOut(t *testing.T) {
 	xb.wait(200*time.Millisecond, func(Event) {})
 	if xb.xout != nil {
 		t.Fatal("drag state kept after XdndFinished")
+	}
+}
+
+func TestX11DragIcon(t *testing.T) {
+	if os.Getenv("DEMIGLASS_TEST_WINDOWS") == "" {
+		t.Skip("set DEMIGLASS_TEST_WINDOWS=1 to open a real window")
+	}
+	if os.Getenv("DISPLAY") == "" {
+		t.Skip("no X display")
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	xb := &x11Backend{}
+	b := newSoftBackend(xb)
+	if err := b.open(windowOpts{title: "src", size: Size{200, 100}}); err != nil {
+		t.Skipf("cannot open an X window: %v", err)
+	}
+	defer b.close()
+	b.show()
+
+	img := image.NewNRGBA(image.Rect(0, 0, 20, 10))
+	for y := 0; y < 10; y++ {
+		for x := 0; x < 20; x++ {
+			img.Set(x, y, color.NRGBA{255, 0, 0, 255})
+		}
+	}
+	if !xb.dragOut(DragData{Text: "hi", Image: img}) {
+		t.Fatal("dragOut refused")
+	}
+	ic := xb.xout.icon
+	if ic == nil {
+		t.Skip("no 32-bit visual")
+	}
+	xb.dragMotion(300, 300)
+	g, err := xproto.GetGeometry(xb.c, xproto.Drawable(ic.win)).Reply()
+	if err != nil || g.Depth != 32 || g.X != 300+ic.offset || g.Y != 300+ic.offset || g.Width != 48 && int(g.Width) != int(48*xb.dpiScale+0.5) {
+		t.Fatalf("icon geometry = %+v %v", g, err)
+	}
+	xb.dragCancel()
+	if _, err := xproto.GetGeometry(xb.c, xproto.Drawable(ic.win)).Reply(); err == nil {
+		t.Fatal("icon window kept after cancel")
 	}
 }
