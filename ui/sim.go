@@ -31,6 +31,10 @@ type Sim struct {
 func NewSim(cfg Config, w, h int) *Sim {
 	checkThread.Store(true)
 	a := New(cfg)
+	if a.follow { // the OS's theme, text size and contrast must not change a test's pixels
+		a.sysLight = a.sysDark
+		a.theme, a.textScale = a.sysDark, 1
+	}
 	p := newSoftPainter()
 	p.resize(w, h)
 	a.rd.pnt, a.win.w, a.win.h, a.win.scale, a.win.ratio = p, int32(w), int32(h), 1, 1
