@@ -228,6 +228,7 @@ type waylandBackend struct {
 	rate       int32
 	delay      time.Duration
 	clipText   string
+	clipPNG    []byte // an image held instead of the text, as PNG
 	clipOwn    bool
 	ti         wlTextInput
 	pri        wlPrimary
@@ -1391,12 +1392,19 @@ const wlURIList = "text/uri-list"
 var wlTextMimes = []string{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"}
 
 func (b *waylandBackend) setClipboard(s string) {
+	b.clipText, b.clipPNG = s, nil
+	b.ownSelection(wlTextMimes)
+}
+
+// ownSelection takes the clipboard with what clipText or clipPNG holds,
+// offered as mimes.
+func (b *waylandBackend) ownSelection(mimes []string) {
 	if b.conn == nil {
 		return
 	}
-	b.clipText, b.clipOwn = s, true
+	b.clipOwn = true
 	if b.ddm == 0 || b.dataDev == 0 {
-		return // no data device: the text stays inside the window
+		return // no data device: the content stays inside the window
 	}
 	c := b.conn
 	if b.source != 0 {
@@ -1406,7 +1414,7 @@ func (b *waylandBackend) setClipboard(s string) {
 	src := c.newID(nil)
 	c.objs[src] = func(op uint16, d *wlDecoder) { b.sourceEvent(src, op, d) }
 	c.send(b.ddm, wlDDMCreateSource, src)
-	for _, m := range wlTextMimes {
+	for _, m := range mimes {
 		c.send(src, wlSourceOffer, m)
 	}
 	c.send(b.dataDev, wlDeviceSetSelection, src, b.serial)
@@ -1417,12 +1425,15 @@ func (b *waylandBackend) setClipboard(s string) {
 func (b *waylandBackend) sourceEvent(id uint32, op uint16, d *wlDecoder) {
 	switch op {
 	case 1: // send
-		d.str()
+		mime := d.str()
 		fd := d.fd()
 		if fd < 0 {
 			return
 		}
 		data := []byte(b.clipText)
+		if mime == wlPNG {
+			data = b.clipPNG
+		}
 		go func() { // the reader may be slow: do not stall the window
 			f := os.NewFile(uintptr(fd), "clipboard")
 			f.Write(data)
@@ -1432,7 +1443,7 @@ func (b *waylandBackend) sourceEvent(id uint32, op uint16, d *wlDecoder) {
 		b.conn.send(id, wlSourceDestroy)
 		delete(b.conn.objs, id)
 		if b.source == id {
-			b.source, b.clipOwn, b.clipText = 0, false, ""
+			b.source, b.clipOwn, b.clipText, b.clipPNG = 0, false, "", nil
 		}
 	}
 }
@@ -1611,12 +1622,17 @@ func (b *waylandBackend) clipboard() string {
 	return b.readOffer(b.sel, mime)
 }
 
-// readOffer reads the data of an offer in one MIME type through a pipe; empty
-// if the source is stuck for a second.
+// readOffer is an offer's text in one MIME type.
 func (b *waylandBackend) readOffer(o *wlOffer, mime string) string {
+	return strings.ToValidUTF8(string(b.readOfferData(o, mime)), "\uFFFD")
+}
+
+// readOfferData reads the data of an offer in one MIME type through a pipe;
+// nil if the source is stuck for a second.
+func (b *waylandBackend) readOfferData(o *wlOffer, mime string) []byte {
 	var p [2]int
 	if unix.Pipe2(p[:], unix.O_CLOEXEC) != nil {
-		return ""
+		return nil
 	}
 	defer unix.Close(p[0])
 	op := uint16(wlOfferReceive)
@@ -1633,7 +1649,7 @@ func (b *waylandBackend) readOffer(o *wlOffer, mime string) string {
 		if n, err := unix.Poll(fds, pollMillis(time.Until(deadline))); err == unix.EINTR {
 			continue
 		} else if err != nil || n == 0 {
-			return "" // the owner is stuck
+			return nil // the owner is stuck
 		}
 		n, err := unix.Read(p[0], buf)
 		if n > 0 {
@@ -1643,7 +1659,7 @@ func (b *waylandBackend) readOffer(o *wlOffer, mime string) string {
 			break
 		}
 	}
-	return strings.ToValidUTF8(string(data), "\uFFFD")
+	return data
 }
 
 // wlProbe reports whether a Wayland compositor is there to talk to.

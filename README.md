@@ -10,7 +10,7 @@ Small cross-platform desktop GUI toolkit for Go. No cgo.
 
 See [Backend design](https://github.com/DemiCloud/DemiGlass/wiki/Backend-Design).
 
-Known gaps: Wayland has no raise, and the clipboard is text-only; On Linux, dead keys and the Compose key work on X11 and Wayland, with sequences read from `~/.XCompose` or the locale's system Compose file (a small built-in Latin set otherwise) and any xkb layout whose keysyms stand for characters; X11 talks to an XIM input method server (`XMODIFIERS=@im=NAME`, as ibus, fcitx and uim provide) for CJK entry, with no dynamic event flow (trigger keys). Extra windows (`App.NewWindow`) are modeless and not yet positioned or owned by their parent.
+Known gaps: Wayland has no raise; the clipboard holds text, and an image through `App.ClipboardImage` and `App.SetClipboardImage` (not in the TUI). On Linux, dead keys and the Compose key work on X11 and Wayland, with sequences read from `~/.XCompose` or the locale's system Compose file (a small built-in Latin set otherwise) and any xkb layout whose keysyms stand for characters; X11 talks to an XIM input method server (`XMODIFIERS=@im=NAME`, as ibus, fcitx and uim provide) for CJK entry, with no dynamic event flow (trigger keys). Extra windows (`App.NewWindow`) are modeless and not yet positioned or owned by their parent.
 
 ### Terminal notes
 

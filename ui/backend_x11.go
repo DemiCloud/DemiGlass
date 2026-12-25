@@ -40,7 +40,7 @@ type x11Atoms struct {
 	netWMPing, netWMName, netWMIcon, netWMState, netWMPid                               xproto.Atom
 	netWMStateMaxV, netWMStateMaxH, netWMStateFull, netWMMoveResize, netActiveWindow    xproto.Atom
 	motifHints, gtkThemeVariant, utf8, resourceManager                                  xproto.Atom
-	clipboard, targets, timestamp, text, plainUTF8, plainText, incr                     xproto.Atom
+	clipboard, targets, timestamp, text, plainUTF8, plainText, incr, imagePNG           xproto.Atom
 	selProp, xdndAware, xdndEnter, xdndPosition, xdndStatus, xdndLeave                  xproto.Atom
 	xdndDrop, xdndFinished, xdndSelection, xdndTypeList, xdndActionCopy, xdndActionMove xproto.Atom
 	uriList                                                                             xproto.Atom
@@ -109,6 +109,7 @@ type x11Backend struct {
 	fw, fh int
 
 	clipText string
+	clipPNG  []byte // an image held instead of the text, as PNG
 	clipOwn  bool
 	comp     composer // a dead-key or Compose sequence in progress
 	primText string   // the PRIMARY selection (select to copy, middle-click to paste)
@@ -170,7 +171,7 @@ func (b *x11Backend) open(o windowOpts) (err error) {
 		"_NET_ACTIVE_WINDOW": &a.netActiveWindow, "_MOTIF_WM_HINTS": &a.motifHints,
 		"_GTK_THEME_VARIANT": &a.gtkThemeVariant, "UTF8_STRING": &a.utf8, "RESOURCE_MANAGER": &a.resourceManager,
 		"CLIPBOARD": &a.clipboard, "TARGETS": &a.targets, "TIMESTAMP": &a.timestamp, "TEXT": &a.text,
-		"text/plain;charset=utf-8": &a.plainUTF8, "text/plain": &a.plainText, "INCR": &a.incr,
+		"text/plain;charset=utf-8": &a.plainUTF8, "text/plain": &a.plainText, "INCR": &a.incr, "image/png": &a.imagePNG,
 		"_DEMIGLASS_SEL": &a.selProp, "XdndAware": &a.xdndAware, "XdndEnter": &a.xdndEnter,
 		"XdndPosition": &a.xdndPosition, "XdndStatus": &a.xdndStatus, "XdndLeave": &a.xdndLeave,
 		"XdndDrop": &a.xdndDrop, "XdndFinished": &a.xdndFinished, "XdndSelection": &a.xdndSelection,
@@ -935,7 +936,7 @@ func (b *x11Backend) process(ev xgb.Event) {
 	case xproto.SelectionClearEvent:
 		switch ev.Selection {
 		case b.a.clipboard:
-			b.clipOwn, b.clipText = false, ""
+			b.clipOwn, b.clipText, b.clipPNG = false, "", nil
 		case xproto.AtomPrimary:
 			b.primOwn, b.primText = false, ""
 		}
@@ -1257,7 +1258,7 @@ func (b *x11Backend) setClipboard(s string) {
 	if b.win == 0 {
 		return
 	}
-	b.clipText, b.clipOwn = s, true
+	b.clipText, b.clipPNG, b.clipOwn = s, nil, true
 	xproto.SetSelectionOwner(b.c, b.win, b.a.clipboard, b.lastTime)
 }
 
@@ -1270,16 +1271,35 @@ func (b *x11Backend) selectionRequest(ev xproto.SelectionRequestEvent) {
 	if ev.Selection == xproto.AtomPrimary {
 		text, ok = b.primText, b.primOwn
 	}
+	img := ev.Selection == b.a.clipboard && b.clipPNG != nil
 	if ok {
 		switch ev.Target {
 		case b.a.targets:
+			if img {
+				b.setPropOn(ev.Requestor, prop, xproto.AtomAtom, 32, u32s(uint32(b.a.targets), uint32(b.a.timestamp), uint32(b.a.imagePNG)))
+				break
+			}
 			b.setPropOn(ev.Requestor, prop, xproto.AtomAtom, 32, u32s(uint32(b.a.targets), uint32(b.a.timestamp),
 				uint32(b.a.utf8), uint32(b.a.plainUTF8), uint32(b.a.text), xproto.AtomString, uint32(b.a.plainText)))
+		case b.a.imagePNG:
+			if !img {
+				ok = false
+				break
+			}
+			b.setPropOn(ev.Requestor, prop, b.a.imagePNG, 8, b.clipPNG)
 		case b.a.timestamp:
 			b.setPropOn(ev.Requestor, prop, xproto.AtomInteger, 32, u32s(uint32(b.lastTime)))
 		case b.a.utf8, b.a.plainUTF8, b.a.text:
+			if img {
+				ok = false
+				break
+			}
 			b.setPropOn(ev.Requestor, prop, b.a.utf8, 8, []byte(text))
 		case xproto.AtomString, b.a.plainText:
+			if img {
+				ok = false
+				break
+			}
 			l1 := make([]byte, 0, len(text))
 			for _, r := range text {
 				if r > 0xFF {

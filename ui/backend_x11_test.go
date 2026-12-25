@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"image"
 	"image/color"
 	"os"
 	"runtime"
@@ -81,7 +82,8 @@ func TestX11Present(t *testing.T) {
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	b := newSoftBackend(&x11Backend{})
+	xb := &x11Backend{}
+	b := newSoftBackend(xb)
 	if err := b.open(windowOpts{title: "test \u00e9", size: Size{200, 100}, minSize: Size{100, 50}}); err != nil {
 		t.Skipf("cannot open an X window: %v", err)
 	}
@@ -103,6 +105,12 @@ func TestX11Present(t *testing.T) {
 	b.setClipboard("h\u00e9llo \U0001D11E\nx")
 	if s := b.clipboard(); s != "h\u00e9llo \U0001D11E\nx" {
 		t.Errorf("clipboard = %q", s)
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, 3, 2))
+	img.SetNRGBA(2, 1, color.NRGBA{9, 8, 7, 255})
+	xb.setClipboardImage(img)
+	if got := xb.clipboardImage(); got == nil || got.Bounds() != img.Bounds() || b.clipboard() != "" {
+		t.Errorf("image clipboard = %v", got)
 	}
 	b.setTitle("other")
 	b.minimize()
