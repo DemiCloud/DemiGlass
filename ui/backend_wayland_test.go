@@ -919,3 +919,51 @@ func TestWaylandCaptureMouse(t *testing.T) {
 		t.Errorf("requests = %q", reqs)
 	}
 }
+
+// Band presents convert only the changed rows, yet every frame the
+// compositor sees must be complete, across the rotating buffers.
+func TestWaylandBands(t *testing.T) {
+	sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := startFakeCompositor(t, sv[1], 80, 40)
+	b := &waylandBackend{dial: func() (*wlConn, error) { return newWlConn(sv[0]), nil }}
+	if err := b.open(windowOpts{title: "fake", size: Size{200, 100}, minSize: Size{50, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		b.close()
+		<-f.done
+	}()
+	b.show()
+	b.wait(time.Second, func(Event) {})
+	const w, h = 160, 80
+	frame := make([]byte, w*h*4)
+	for i := 0; i < len(frame); i += 4 {
+		copy(frame[i:], []byte{1, 2, 3, 255})
+	}
+	want := func() []byte {
+		o := make([]byte, len(frame))
+		for i := 0; i < len(o); i += 4 {
+			o[i], o[i+1], o[i+2], o[i+3] = frame[i+2], frame[i+1], frame[i], frame[i+3]
+		}
+		return o
+	}
+	b.presentRGBA(frame, w, h, w*4)
+	<-f.frames
+	for n, y := range []int{5, 40, 70, 5, 6, 41, 0, 79} {
+		for x := 0; x < w*4; x += 4 {
+			frame[y*w*4+x] = byte(10 + n)
+		}
+		b.presentBand(frame, w, h, w*4, y, y+1)
+		select {
+		case px := <-f.frames:
+			if !bytes.Equal(px, want()) {
+				t.Fatalf("frame %d (row %d) differs from the source", n, y)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("frame %d never arrived", n)
+		}
+	}
+}

@@ -116,7 +116,8 @@ type wlBuffer struct {
 	id          uint32
 	w, h        int
 	data        []byte
-	busy, stale bool // the compositor holds it; destroy it on release
+	busy, stale bool   // the compositor holds it; destroy it on release
+	seq         uint64 // the frame its pixels show; 0 until one is drawn
 }
 
 type wlOutput struct {
@@ -200,6 +201,8 @@ type waylandBackend struct {
 	resized        bool
 
 	bufs []*wlBuffer
+	fseq uint64     // frames presented, shown or not
+	hist [16][2]int // the rows each recent frame changed, by fseq%16
 
 	out     []Event
 	quit    bool   // eventQuit was queued
@@ -1026,6 +1029,15 @@ func (b *waylandBackend) wait(timeout time.Duration, handle func(Event)) {
 // presentRGBA converts the frame to the compositor's pixel format in a shared
 // buffer and commits it; it does not wait for a frame callback.
 func (b *waylandBackend) presentRGBA(buf []byte, w, h, stride int) {
+	b.presentBand(buf, w, h, stride, 0, h)
+}
+
+// presentBand is presentRGBA for a frame that differs from the last one only
+// in rows y0 to y1. The buffers rotate, so each is brought up to date with
+// the rows that changed since the frame it shows.
+func (b *waylandBackend) presentBand(buf []byte, w, h, stride, y0, y1 int) {
+	b.fseq++
+	b.hist[b.fseq%16] = [2]int{y0, y1}
 	if b.conn == nil || !b.shown || w <= 0 || h <= 0 || len(buf) < (h-1)*stride+w*4 {
 		return
 	}
@@ -1037,7 +1049,18 @@ func (b *waylandBackend) presentRGBA(buf []byte, w, h, stride int) {
 	if bf == nil {
 		return
 	}
-	convertXRGB(bf.data, buf, w, h, stride)
+	r0, r1 := 0, h
+	if bf.seq != 0 && b.fseq-bf.seq < uint64(len(b.hist)) {
+		r0, r1 = y0, y1
+		for q := bf.seq + 1; q < b.fseq; q++ {
+			r0, r1 = min(r0, b.hist[q%16][0]), max(r1, b.hist[q%16][1])
+		}
+	}
+	r0, r1 = max(r0, 0), min(r1, h)
+	bf.seq = b.fseq
+	if r0 < r1 {
+		convertXRGB(bf.data[r0*w*4:], buf[r0*stride:], w, r1-r0, stride)
+	}
 	c := b.conn
 	dw, dh := int32(w/s), int32(h/s)
 	if b.viewport != 0 {
@@ -1048,7 +1071,12 @@ func (b *waylandBackend) presentRGBA(buf []byte, w, h, stride int) {
 		b.setScale = b.scale
 	}
 	c.send(b.surface, wlSurfaceAttach, bf.id, int32(0), int32(0))
-	c.send(b.surface, wlSurfaceDamage, int32(0), int32(0), dw, dh)
+	if b.viewport == 0 && r0 < r1 { // damage only the rows that changed
+		d0, d1 := int32(r0/s), min(int32((r1+s-1)/s), dh)
+		c.send(b.surface, wlSurfaceDamage, int32(0), d0, dw, d1-d0)
+	} else {
+		c.send(b.surface, wlSurfaceDamage, int32(0), int32(0), dw, dh)
+	}
 	c.send(b.surface, wlSurfaceCommit)
 	bf.busy = true
 	c.flush()
