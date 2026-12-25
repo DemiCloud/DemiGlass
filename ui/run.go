@@ -90,7 +90,7 @@ type Event struct {
 	Scroll      bool     // EventKey, EventKeyUp: Scroll Lock is on (X11 reads the LED; Wayland takes the modifier the keymap gives it; macOS and the TUI report false)
 	Text        string   // EventText
 	Files       []string // EventDropFile: the paths dropped; X, Y is where
-	Wheel       int32    // EventWheel
+	Wheel       int32    // EventWheel: notches, positive up. EventWheelX: positive right
 	DX, DY      int32    // EventMouseMove while the mouse is captured: movement since the last event; X, Y is then the window centre
 	CaretPos    int32    // EventPreedit: the IME cursor's byte offset in Text
 	drop        DropKind // eventDragOver: what the drag from another application carries
@@ -103,6 +103,7 @@ const (
 	EventKey EventKind = iota
 	EventText
 	EventWheel
+	EventWheelX // the horizontal wheel or trackpad axis: Wheel notches, positive scrolls right
 	EventMouseDown
 	EventMouseUp
 	EventMouseMove
@@ -691,7 +692,7 @@ func (a *App) give(e Event) bool {
 		in := true
 		switch e.Kind {
 		case EventKey, EventKeyUp, EventText:
-		case EventWheel, EventMouseMove, EventMouseUp:
+		case EventWheel, EventWheelX, EventMouseMove, EventMouseUp:
 			in = p.r.has(e.X, e.Y)
 		default:
 			in = false
@@ -822,6 +823,15 @@ func (a *App) event(e Event) {
 			break
 		}
 		a.give(Event{Kind: EventWheel, X: a.mx, Y: a.my, Wheel: e.Wheel})
+	case EventWheelX:
+		if p := a.popup; p != nil && p.drop {
+			break
+		}
+		if t := a.areaUnderMouse; t != nil && a.popup == nil && t.maxw > t.gcols {
+			t.left = max(0, min(t.left+int(e.Wheel)*3, t.maxw-t.gcols))
+			break
+		}
+		a.give(Event{Kind: EventWheelX, X: a.mx, Y: a.my, Wheel: e.Wheel})
 	case EventMouseMove:
 		a.mx, a.my = int32(float64(e.X)*a.win.ratio), int32(float64(e.Y)*a.win.ratio)
 		if a.panelMove() {

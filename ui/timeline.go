@@ -681,6 +681,12 @@ func (t *Timeline) Event(e Event) bool {
 			t.zoomAbout(e.X, math.Pow(0.8, float64(e.Wheel)))
 		}
 		return true
+	case EventWheelX:
+		if !t.inPlot(e.X, e.Y) || a.popup != nil {
+			return false
+		}
+		t.panBy(int64(e.Wheel) * (t.hi - t.lo) / 10)
+		return true
 	case EventText:
 		if !t.focused || a.popup != nil {
 			return false

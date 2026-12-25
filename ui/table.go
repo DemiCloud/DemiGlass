@@ -1006,6 +1006,9 @@ func (t *Table) arrow(c *Canvas, cx, cy int32, col RGBA) {
 
 // --- input ---
 
+// wheelStep is how far one sideways wheel notch scrolls.
+func (t *Table) wheelStep() int32 { return t.app.px(40) }
+
 // Event handles keys, wheel and mouse for the table; true if it used the
 // event. Call it from the View's Event.
 func (t *Table) Event(e Event) bool {
@@ -1025,10 +1028,17 @@ func (t *Table) Event(e Event) bool {
 			return false
 		}
 		if shiftHeld {
-			t.scrollX -= e.Wheel * t.app.px(40)
+			t.scrollX -= e.Wheel * t.wheelStep()
 		} else {
 			t.top -= int(e.Wheel) * 3
 		}
+		t.clamp()
+		return true
+	case EventWheelX:
+		if !t.inRect(e.X, e.Y) || t.app.popup != nil {
+			return false
+		}
+		t.scrollX += e.Wheel * t.wheelStep()
 		t.clamp()
 		return true
 	case EventText:

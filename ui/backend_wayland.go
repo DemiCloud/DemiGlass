@@ -210,8 +210,8 @@ type waylandBackend struct {
 	ptrIn   bool
 	ptrSer  uint32 // serial of the pointer's enter, for set_cursor
 	btnSer  uint32
-	px, py  int32 // pointer, device pixels
-	axisAcc float64
+	px, py  int32      // pointer, device pixels
+	axisAcc [2]float64 // unreported wheel travel: vertical, horizontal
 	clicks  clickCounter
 
 	cursor     Cursor
@@ -759,19 +759,23 @@ func (b *waylandBackend) pointerEvent(op uint16, d *wlDecoder) {
 		}
 	case 4: // axis
 		d.u32()
-		if axis, v := d.u32(), d.fixed().float(); axis == 0 { // vertical; a notch is 10
-			b.axisAcc += v
-			for ; b.axisAcc >= 10; b.axisAcc -= 10 {
-				b.out = append(b.out, Event{Kind: EventWheel, Wheel: -1})
+		if axis, v := d.u32(), d.fixed().float(); axis < 2 { // 0 vertical, 1 horizontal; a notch is 10
+			kind, sign := EventWheel, -1 // the vertical axis grows downward
+			if axis == 1 {
+				kind, sign = EventWheelX, 1
 			}
-			for ; b.axisAcc <= -10; b.axisAcc += 10 {
-				b.out = append(b.out, Event{Kind: EventWheel, Wheel: 1})
+			b.axisAcc[axis] += v
+			for ; b.axisAcc[axis] >= 10; b.axisAcc[axis] -= 10 {
+				b.out = append(b.out, Event{Kind: kind, Wheel: int32(sign)})
+			}
+			for ; b.axisAcc[axis] <= -10; b.axisAcc[axis] += 10 {
+				b.out = append(b.out, Event{Kind: kind, Wheel: int32(-sign)})
 			}
 		}
 	case 7: // axis_stop
 		d.u32()
-		if d.u32() == 0 {
-			b.axisAcc = 0
+		if axis := d.u32(); axis < 2 {
+			b.axisAcc[axis] = 0
 		}
 	}
 }

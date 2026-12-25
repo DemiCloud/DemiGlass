@@ -138,6 +138,7 @@ const (
 	wmMButtonDown   = 0x0207
 	wmMButtonUp     = 0x0208
 	wmMouseWheel    = 0x020A
+	wmMouseHWheel   = 0x020E
 	wmXButtonDown   = 0x020B
 	wmXButtonUp     = 0x020C
 	wmCaptureChange = 0x0215
@@ -317,14 +318,15 @@ type win32Backend struct {
 	sizing     bool // inside the OS's move/size loop, where our own loop does not run
 	inFrame    bool // a frame is being drawn from the window procedure
 
-	pending  uint16 // a high surrogate waiting for its low one
-	imeOn    bool   // the window has its input method context
-	wheelAcc int32
-	down     uint32 // mouse buttons held, one bit each (the capture)
-	lastBtn  uint8
-	lastAt   time.Time
-	lastPt   point
-	nClicks  uint8
+	pending   uint16 // a high surrogate waiting for its low one
+	imeOn     bool   // the window has its input method context
+	wheelAcc  int32
+	hwheelAcc int32
+	down      uint32 // mouse buttons held, one bit each (the capture)
+	lastBtn   uint8
+	lastAt    time.Time
+	lastPt    point
+	nClicks   uint8
 
 	uia    *uiaProvider // nil without an App
 	bgra   []byte       // the last frame in BGRA, for WM_PAINT
@@ -1114,6 +1116,13 @@ func (b *win32Backend) proc(hwnd, m, wp, lp uintptr) uintptr {
 		if n := b.wheelAcc / 120; n != 0 { // WHEEL_DELTA; finer wheels add up
 			b.wheelAcc -= n * 120
 			b.push(Event{Kind: EventWheel, Wheel: n})
+		}
+		return 0
+	case wmMouseHWheel:
+		b.hwheelAcc += int32(int16(wp >> 16))
+		if n := b.hwheelAcc / 120; n != 0 {
+			b.hwheelAcc -= n * 120
+			b.push(Event{Kind: EventWheelX, Wheel: n})
 		}
 		return 0
 	case wmKeyDown, wmSysKeyDown:

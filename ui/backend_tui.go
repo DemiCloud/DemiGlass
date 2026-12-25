@@ -391,7 +391,7 @@ func (b *tuiBackend) mouse(ev *tcell.EventMouse) {
 	mod := ev.Modifiers()
 	ctrl, shift, alt := mod&tcell.ModCtrl != 0, mod&tcell.ModShift != 0, mod&tcell.ModAlt != 0
 	b.btn = now & (tcell.Button1 | tcell.Button2 | tcell.Button3)
-	if cx != b.lastCx || cy != b.lastCy || now == prev || now&(tcell.WheelUp|tcell.WheelDown) != 0 {
+	if cx != b.lastCx || cy != b.lastCy || now == prev || now&(tcell.WheelUp|tcell.WheelDown|tcell.WheelLeft|tcell.WheelRight) != 0 {
 		b.out = append(b.out, Event{Kind: EventMouseMove, X: x, Y: y})
 	}
 	b.lastCx, b.lastCy = cx, cy
@@ -400,6 +400,12 @@ func (b *tuiBackend) mouse(ev *tcell.EventMouse) {
 	}
 	if now&tcell.WheelDown != 0 {
 		b.out = append(b.out, Event{Kind: EventWheel, X: x, Y: y, Wheel: -1, Ctrl: ctrl, Shift: shift, Alt: alt})
+	}
+	if now&tcell.WheelLeft != 0 {
+		b.out = append(b.out, Event{Kind: EventWheelX, X: x, Y: y, Wheel: -1, Ctrl: ctrl, Shift: shift, Alt: alt})
+	}
+	if now&tcell.WheelRight != 0 {
+		b.out = append(b.out, Event{Kind: EventWheelX, X: x, Y: y, Wheel: 1, Ctrl: ctrl, Shift: shift, Alt: alt})
 	}
 	for _, m := range [...]struct {
 		mask tcell.ButtonMask

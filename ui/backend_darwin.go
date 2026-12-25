@@ -302,21 +302,30 @@ func (d *cocoa) translate(ev objc.ID, handle func(Event)) {
 			handle(e)
 		}
 	case nsScrollWheel:
-		if dy := objc.Send[float64](ev, d.sel("scrollingDeltaY")); dy != 0 {
+		precise := objc.Send[bool](ev, d.sel("hasPreciseScrollingDeltas"))
+		for _, ax := range [...]struct {
+			sel  string
+			kind EventKind
+			sign float64 // Cocoa's X delta is positive when the content moves right
+		}{{"scrollingDeltaY", EventWheel, 1}, {"scrollingDeltaX", EventWheelX, -1}} {
+			dv := objc.Send[float64](ev, d.sel(ax.sel)) * ax.sign
+			if dv == 0 {
+				continue
+			}
 			forward = false
 			// A precise (trackpad) delta is in points; a wheel's is in lines.
-			if objc.Send[bool](ev, d.sel("hasPreciseScrollingDeltas")) {
-				dy /= 10
+			if precise {
+				dv /= 10
 			}
-			n := int32(dy)
+			n := int32(dv)
 			if n == 0 {
 				n = 1
-				if dy < 0 {
+				if dv < 0 {
 					n = -1
 				}
 			}
 			e := mods
-			e.Kind, e.Wheel = EventWheel, n
+			e.Kind, e.Wheel = ax.kind, n
 			handle(e)
 		}
 	case nsKeyDown, nsKeyUp:

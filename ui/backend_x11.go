@@ -989,7 +989,12 @@ func (b *x11Backend) buttonPress(ev xproto.ButtonPressEvent) {
 		}
 		b.out = append(b.out, Event{Kind: EventWheel, Wheel: w})
 		return
-	case 6, 7: // horizontal wheel: the toolkit has none
+	case 6, 7: // horizontal wheel: left, right
+		w := int32(-1)
+		if ev.Detail == 7 {
+			w = 1
+		}
+		b.out = append(b.out, Event{Kind: EventWheelX, Wheel: w})
 		return
 	}
 	btn := xButton(ev.Detail)
