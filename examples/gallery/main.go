@@ -105,10 +105,9 @@ func (s *gallery) drawSplit(c *ui.Canvas, r ui.Rect) {
 	}
 	a, b := s.split.Draw(c, r)
 	s.tree.Draw(c, a)
-	x, y := b.X+c.Cols(16, 2), b.Y+c.Rows(16, 1)
-	s.spin.Draw(c, x, y, c.Cols(120, 15))
-	y += c.RowHeight() + c.Rows(16, 1)
-	s.sw.Draw(c, x, y)
+	pane := ui.NewStack(ui.Rect{X: b.X + c.Cols(16, 2), Y: b.Y + c.Rows(16, 1), W: c.Cols(120, 15), H: b.H}, c.Rows(16, 1))
+	pane.Put(func(x, y, w int32) int32 { return s.spin.Draw(c, x, y, w) })
+	pane.Put(func(x, y, _ int32) int32 { return s.sw.Draw(c, x, y) })
 	sel := "none"
 	if s.tree.Selected != nil {
 		sel = s.tree.Selected.Text
@@ -128,22 +127,25 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	cols := ui.Across(inset(c, r), c.Cols(24, 3), ui.Content(ui.Span{Min: need, Pref: max(need, c.Cols(260, 32))}), ui.Fixed(c.Cols(240, 30)))
 	left := ui.Down(cols[0], c.Rows(14, 1), ui.Fixed(2*c.RowHeight()+c.Rows(16, 1)+c.Rows(66, 5)), ui.Flex(1))
 	in := s.group.Draw(c, left[0])
-	s.date.Draw(c, in.X, in.Y, dw.Pref)
-	c.Button("Toast", in.X, in.Y+c.RowHeight()+c.Rows(16, 1), 0, func() {
-		if s.date.Value.IsZero() {
-			c.App().Toast("No date chosen")
-		} else {
-			c.App().Toast("Booked " + s.date.Value.Format("Mon 2 Jan 2006"))
-		}
+	form := ui.NewStack(in, c.Rows(16, 1))
+	form.Put(func(x, y, _ int32) int32 { return s.date.Draw(c, x, y, dw.Pref) })
+	form.Put(func(x, y, _ int32) int32 {
+		return c.Button("Toast", x, y, 0, func() {
+			if s.date.Value.IsZero() {
+				c.App().Toast("No date chosen")
+			} else {
+				c.App().Toast("Booked " + s.date.Value.Format("Mon 2 Jan 2006"))
+			}
+		})
 	})
-	x, y := left[1].X, left[1].Y
-	s.sep.Draw(c, x, y, left[1].W)
+	more := ui.NewStack(left[1], c.Rows(8, 1))
+	more.Put(func(x, y, w int32) int32 { s.sep.Draw(c, x, y, w); return 1 })
 	s.link.Text, s.link.OnClick = "Project website", func() { c.App().Toast("Link clicked") }
-	s.link.Draw(c, x, y+c.Rows(8, 1))
+	more.Put(func(x, y, _ int32) int32 { return s.link.Draw(c, x, y) })
 	s.exp.Title = "Details"
-	y += s.exp.Draw(c, x, y+c.RowHeight()+c.Rows(12, 2), left[1].W) + c.RowHeight() + c.Rows(12, 2)
+	more.Put(func(x, y, w int32) int32 { return s.exp.Draw(c, x, y, w) })
 	if s.exp.Open {
-		c.Text("Hidden until expanded", x+c.Cols(16, 2), y+c.Rows(4, 0), 13, false, t.Muted)
+		c.Text("Hidden until expanded", more.X+c.Cols(16, 2), more.Y, 13, false, t.Muted)
 	}
 	view := ui.Down(cols[1], 0, ui.Fixed(c.Rows(96, 6)))[0]
 	row := c.RowHeight()
@@ -161,11 +163,11 @@ func (s *gallery) drawOverview(c *ui.Canvas, r ui.Rect) {
 	s.scroll.End(c)
 	// A stat tile and a card under the schedule.
 	tile := ui.StatTile{Icon: "▲", Label: "Open tickets", Value: "128", Delta: "+12 this week", OnClick: func() { c.App().Toast("Tile clicked") }}
-	tr := ui.Rect{X: view.X, Y: view.Y + view.H + c.Rows(12, 1), W: view.W, H: tile.Height(c)}
-	tile.Draw(c, tr)
 	card := ui.Card{Icon: "●", Title: "Release notes"}
 	ch := c.LineHeight(13, false)
-	cr := ui.Rect{X: view.X, Y: tr.Y + tr.H + c.Rows(8, 1), W: view.W, H: card.Height(c, ch)}
+	under := ui.Down(ui.Rect{X: view.X, Y: view.Y + view.H + c.Rows(12, 1), W: view.W, H: tile.Height(c) + card.Height(c, ch) + c.Rows(8, 1)}, c.Rows(8, 1), ui.Fixed(tile.Height(c)), ui.Fixed(card.Height(c, ch)))
+	tile.Draw(c, under[0])
+	cr := under[1]
 	in2 := card.Draw(c, cr)
 	c.Text("Cards group related content.", in2.X, in2.Y, 13, false, t.Text)
 	s.status = "Ctrl+Tab switches tabs"
@@ -276,7 +278,7 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	if s.form.MinA == 0 { // the consumer's choice: the divider is optional, and the window size does not set it
 		s.form = ui.Splitter{Vertical: true, MinA: 180, MinB: 120, Pos: float64(c.Cols(300, 38)+m) / float64(max(body.W, 1))}
 	}
-	pa, pb := s.form.Draw(c, ui.Rect{X: body.X + m, Y: body.Y + c.Rows(16, 1), W: body.W - 2*m, H: body.H - c.Rows(16, 2)})
+	pa, pb := s.form.Draw(c, inset(c, body))
 	in := ui.Rect{X: pa.X, Y: pa.Y, W: pa.W - m, H: body.H}
 	s.drawDoc(c, pb)
 	st := ui.NewStack(in, c.Rows(8, 1)) // heights follow the text size, so nothing is placed by a fixed offset
@@ -557,7 +559,7 @@ func main() {
 // drawTimeline shows a Timeline of made-up network events on the last tab.
 func (s *gallery) drawTimeline(c *ui.Canvas, r ui.Rect) {
 	s.tlEvents()
-	s.tl.Draw(c, ui.Rect{X: r.X + 8, Y: r.Y + 8, W: r.W - 16, H: r.H - 16})
+	s.tl.Draw(c, r.Inset(8))
 	s.status = "Wheel zooms, drag pans, 0 fits, click a count to zoom in"
 }
 
@@ -584,7 +586,7 @@ func (s *gallery) drawMap(c *ui.Canvas, r ui.Rect) {
 		s.gr.SetGraph(nodes, edges)
 		s.gr.Layout = ui.GraphRadial
 	}
-	s.gr.Draw(c, ui.Rect{X: r.X + 8, Y: r.Y + 8, W: r.W - 16, H: r.H - 16})
+	s.gr.Draw(c, r.Inset(8))
 	s.status = "Wheel zooms, drag pans or moves a node, arrows select, 0 fits"
 }
 
