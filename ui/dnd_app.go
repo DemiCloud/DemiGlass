@@ -94,6 +94,10 @@ func (c *Canvas) Dragging() bool { return c.a.drag.active }
 // dragMove and the like are the App's side of the drag: they feed the pointer
 // to dragState and draw its feedback.
 
+// dragImageSize is the side, in logical pixels, of the picture drawn beside the
+// pointer for a drag that carries an Image.
+const dragImageSize = 48
+
 // drawDrag draws the drop zones and the dragged item, above the page.
 func (a *App) drawDrag() {
 	top := a.top()
@@ -148,7 +152,13 @@ func (a *App) drawDrag() {
 			a.text(txt, ref.r.X+(ref.r.W-a.textWidth(txt, size, true))/2, ref.r.Y+(ref.r.H-a.lineHeight(size, true))/2, size, true, muted)
 		}
 	}
-	if g := a.drag.ghost(); g != "" {
+	if img := a.drag.data.Image; img != nil && a.drag.active && !a.drag.ext {
+		size := a.ux(dragImageSize)
+		x := max(min(a.mx+padX, a.win.w-size), 0)
+		y := max(min(a.my+padX, a.win.h-size), 0)
+		a.round(x-padY, y-padY, size+2*padY, size+2*padY, rad, a.theme.Accent)
+		(&Canvas{a}).Image(img, x, y, size, RGBA{})
+	} else if g := a.drag.ghost(); g != "" {
 		tw := a.textWidth(g, 12, false) + 2*padX
 		th := a.lineHeight(12, false) + 2*padY
 		x := max(min(a.mx+padX, a.win.w-tw), 0)

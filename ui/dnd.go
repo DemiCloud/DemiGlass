@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"net/url"
 	"strings"
 )
@@ -25,6 +26,10 @@ type DragData struct {
 	Text  string
 	Value any    // set only by a source in this window
 	Label string // shown beside the pointer; empty: the text, or the first file name
+	// Image, if set, is drawn beside the pointer in place of the label while the
+	// drag is in this window: a thumbnail of what is carried. Like Canvas.Image
+	// it is uploaded once, so return the same value for the same item.
+	Image image.Image
 }
 
 // kinds is which fields are set.
