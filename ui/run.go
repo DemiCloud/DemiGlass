@@ -595,6 +595,7 @@ func (a *App) serve(ready chan<- error) (err error) {
 		a.draw()
 		if !a.cfg.Hidden {
 			b.show()
+			b.raise() // or the window opens behind the application that started it
 		}
 		b.startTextInput()
 		if f := a.cfg.OnShow; f != nil {
