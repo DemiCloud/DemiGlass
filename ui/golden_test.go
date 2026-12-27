@@ -169,3 +169,20 @@ func TestGoldenTabs(t *testing.T) {
 
 	checkGolden(t, "tabs", s.Image())
 }
+
+func TestGoldenMenu(t *testing.T) {
+	s := NewSim(Config{Root: &a11yView{}}, 320, 240)
+	defer s.Close()
+
+	s.App().openItems(20, 20, []MenuItem{
+		{Label: "New", Shortcut: "Ctrl+N"},
+		{Label: "Open…", Shortcut: "Ctrl+O"},
+		{Separator: true},
+		{Label: "Word wrap", Checked: true},
+		{Label: "Light", Radio: true, Checked: true},
+		{Label: "Recent", Sub: []MenuItem{{Label: "a.txt"}}},
+		{Label: "Quit", Disabled: true},
+	}, nil)
+	s.Frame()
+	checkGolden(t, "menu", s.Image())
+}
