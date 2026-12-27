@@ -206,7 +206,7 @@ func (f *fakeCompositor) display(op uint16, d *wlDecoder) {
 			ver  uint32
 		}{{"wl_compositor", 4}, {"wl_shm", 1}, {"xdg_wm_base", 2}, {"wl_seat", 5}, {"wl_output", 3},
 			{"wl_data_device_manager", 3}, {"wp_viewporter", 1}, {"wp_fractional_scale_manager_v1", 1}, {"xdg_session_manager_v1", 1}, {"zxdg_decoration_manager_v1", 1}, {"zwp_text_input_manager_v3", 1},
-			{"zwp_relative_pointer_manager_v1", 1}, {"zwp_pointer_constraints_v1", 1}} {
+			{"zwp_relative_pointer_manager_v1", 1}, {"zwp_pointer_constraints_v1", 1}, {"xdg_activation_v1", 1}} {
 			if i >= 5 && !slices.Contains(f.extra, g.name) {
 				continue
 			}
@@ -286,6 +286,27 @@ func (f *fakeCompositor) registry(op uint16, d *wlDecoder) {
 					f.c.send(tid, 0, f.conf[0], f.conf[1], []byte{})
 					f.c.send(xid, 0, uint32(42))
 				}
+			}
+		}
+	case "xdg_activation_v1":
+		f.c.objs[id] = func(op uint16, d *wlDecoder) {
+			switch op {
+			case 1: // get_activation_token
+				tid := d.newObject()
+				f.c.objs[tid] = func(op uint16, d *wlDecoder) {
+					switch op {
+					case 0: // set_serial
+						f.mu.Lock()
+						f.reqs = append(f.reqs, fmt.Sprintf("token serial %d", d.u32()))
+						f.mu.Unlock()
+					case 3: // commit
+						f.c.send(tid, 0, "tok-1")
+					}
+				}
+			case 2: // activate
+				f.mu.Lock()
+				f.reqs = append(f.reqs, "activate "+d.str())
+				f.mu.Unlock()
 			}
 		}
 	case "xdg_session_manager_v1":
@@ -1060,4 +1081,33 @@ func testWaylandDragOut(t *testing.T, img image.Image) {
 	if b.dragSrc != 0 {
 		t.Error("drag source kept after dnd_finished")
 	}
+}
+
+func TestWaylandRaise(t *testing.T) {
+	sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := startFakeCompositor(t, sv[1], 80, 40, "xdg_activation_v1")
+	b := &waylandBackend{dial: func() (*wlConn, error) { return newWlConn(sv[0]), nil }}
+	if err := b.open(windowOpts{title: "r", size: Size{200, 100}, minSize: Size{50, 50}}); err != nil {
+		t.Fatal(err)
+	}
+	b.serial = 7
+	b.raise()
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
+		b.wait(20*time.Millisecond, func(Event) {})
+		f.mu.Lock()
+		got := strings.Join(f.reqs, "|")
+		f.mu.Unlock()
+		if got == "token serial 7|activate tok-1" {
+			b.close()
+			<-f.done
+			return
+		}
+	}
+	f.mu.Lock()
+	t.Errorf("requests = %q, want one token for serial 7, then activate", f.reqs)
+	f.mu.Unlock()
+	b.close()
 }

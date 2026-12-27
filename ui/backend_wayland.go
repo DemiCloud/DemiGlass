@@ -94,11 +94,20 @@ const (
 	xdgSessGet             = 1
 	xdgSessRestoreToplevel = 3
 	xdgSessLaunch          = 1
-	xdgDecoSetMode         = 1
-	xdgDecoClientSide      = 1
-	xdgDecoServerSide      = 2
-	shapeManagerGet        = 1
-	shapeSet               = 1
+	// xdg-activation-v1: the manager's get_activation_token is 1 and
+	// activate is 2; a token's set_serial, set_surface, commit and destroy
+	// are 0, 2, 3 and 4.
+	xdgActGetToken        = 1
+	xdgActActivate        = 2
+	xdgActTokenSetSerial  = 0
+	xdgActTokenSetSurface = 2
+	xdgActTokenCommit     = 3
+	xdgActTokenDestroy    = 4
+	xdgDecoSetMode        = 1
+	xdgDecoClientSide     = 1
+	xdgDecoServerSide     = 2
+	shapeManagerGet       = 1
+	shapeSet              = 1
 
 	xdgStateMaximized  = 1
 	xdgStateFullscreen = 2
@@ -165,9 +174,9 @@ type waylandBackend struct {
 	live bool
 
 	// Globals and the objects made from them (0 for none).
-	registry, compositor, shm, wm, seat, ddm, decoMgr, shapeMgr, sessionMgr uint32
-	compVer                                                                 uint32
-	outputs                                                                 []*wlOutput
+	registry, compositor, shm, wm, seat, ddm, decoMgr, shapeMgr, sessionMgr, actMgr uint32
+	compVer                                                                         uint32
+	outputs                                                                         []*wlOutput
 
 	// Mouse capture: pointer constraints plus relative pointer motion.
 	constraints, relMgr, lock, rel uint32
@@ -485,8 +494,30 @@ func (b *waylandBackend) show() {
 	b.out = append(b.out, Event{Kind: eventOther}) // the first frame maps the window
 }
 
-// raise does nothing: a Wayland client cannot take focus or restack itself.
-func (b *waylandBackend) raise() {}
+// raise asks the compositor to focus the window through xdg_activation_v1,
+// citing the latest input serial. A client cannot restack itself, so the
+// compositor may still only flag the window; without the global or any
+// input yet, nothing happens.
+func (b *waylandBackend) raise() {
+	if b.actMgr == 0 || b.serial == 0 || b.seat == 0 {
+		return
+	}
+	c := b.conn
+	var tok uint32
+	tok = c.newID(func(op uint16, d *wlDecoder) {
+		if op == 0 { // done(token)
+			c.send(b.actMgr, xdgActActivate, d.str(), b.surface)
+			c.send(tok, xdgActTokenDestroy)
+			delete(c.objs, tok)
+			c.flush()
+		}
+	})
+	c.send(b.actMgr, xdgActGetToken, tok)
+	c.send(tok, xdgActTokenSetSerial, b.serial, b.seat)
+	c.send(tok, xdgActTokenSetSurface, b.surface)
+	c.send(tok, xdgActTokenCommit)
+	c.flush()
+}
 
 func (b *waylandBackend) maximize() { b.toplevelRequest(xdgTopSetMaximized) }
 func (b *waylandBackend) restore()  { b.toplevelRequest(xdgTopUnsetMaximized) }
@@ -593,6 +624,8 @@ func (b *waylandBackend) bind(name uint32, iface string, ver uint32) {
 		b.constraints = bindAs(1, nil)
 	case iface == "zwp_relative_pointer_manager_v1" && b.relMgr == 0:
 		b.relMgr = bindAs(1, nil)
+	case iface == "xdg_activation_v1" && b.actMgr == 0:
+		b.actMgr = bindAs(1, nil)
 	case iface == "xdg_session_manager_v1" && b.sessionMgr == 0:
 		b.sessionMgr = bindAs(1, nil)
 	case iface == "wl_output":

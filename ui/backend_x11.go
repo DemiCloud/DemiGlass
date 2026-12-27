@@ -37,7 +37,7 @@ import (
 type x11Atoms struct {
 	ximXConnect, ximProtocol, ximMoreData                                               xproto.Atom
 	wmProtocols, wmDeleteWindow, wmChangeState, wmState                                 xproto.Atom
-	netWMPing, netWMName, netWMIcon, netWMState, netWMPid                               xproto.Atom
+	netWMPing, netWMName, netWMIcon, netWMState, netWMPid, netWMUserTime                xproto.Atom
 	netWMStateMaxV, netWMStateMaxH, netWMStateFull, netWMMoveResize, netActiveWindow    xproto.Atom
 	motifHints, gtkThemeVariant, utf8, resourceManager                                  xproto.Atom
 	clipboard, targets, timestamp, text, plainUTF8, plainText, incr, imagePNG           xproto.Atom
@@ -167,7 +167,7 @@ func (b *x11Backend) open(o windowOpts) (err error) {
 	b.intern(map[string]*xproto.Atom{
 		"WM_PROTOCOLS": &a.wmProtocols, "WM_DELETE_WINDOW": &a.wmDeleteWindow, "WM_CHANGE_STATE": &a.wmChangeState,
 		"_NET_WM_PING": &a.netWMPing, "_NET_WM_NAME": &a.netWMName, "_NET_WM_ICON": &a.netWMIcon,
-		"_NET_WM_STATE": &a.netWMState, "_NET_WM_PID": &a.netWMPid, "_NET_WM_STATE_MAXIMIZED_VERT": &a.netWMStateMaxV,
+		"_NET_WM_STATE": &a.netWMState, "_NET_WM_PID": &a.netWMPid, "_NET_WM_USER_TIME": &a.netWMUserTime, "_NET_WM_STATE_MAXIMIZED_VERT": &a.netWMStateMaxV,
 		"_NET_WM_STATE_MAXIMIZED_HORZ": &a.netWMStateMaxH, "_NET_WM_STATE_FULLSCREEN": &a.netWMStateFull, "_NET_WM_MOVERESIZE": &a.netWMMoveResize,
 		"_NET_ACTIVE_WINDOW": &a.netActiveWindow, "_MOTIF_WM_HINTS": &a.motifHints,
 		"_GTK_THEME_VARIANT": &a.gtkThemeVariant, "UTF8_STRING": &a.utf8, "RESOURCE_MANAGER": &a.resourceManager,
@@ -599,6 +599,11 @@ func (b *x11Backend) sendTo(dst xproto.Window, typ xproto.Atom, data ...uint32) 
 func (b *x11Backend) raise() {
 	if b.iconic {
 		xproto.MapWindow(b.c, b.win)
+	}
+	if b.lastTime != 0 {
+		// the window manager compares this with its focus time and
+		// may otherwise refuse to take focus as stealing
+		b.setProp(b.a.netWMUserTime, xproto.AtomCardinal, 32, u32s(uint32(b.lastTime)))
 	}
 	b.sendRoot(b.a.netActiveWindow, 1, uint32(b.lastTime), 0)
 	xproto.ConfigureWindow(b.c, b.win, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeAbove})
