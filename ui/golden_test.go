@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -109,4 +110,54 @@ func TestGoldenControlsLarge(t *testing.T) {
 	s.SetTextScale(1.5)
 
 	checkGolden(t, "controls-large", s.Image())
+}
+
+// goldenView draws one widget group for a golden frame.
+type goldenView struct{ draw func(c *Canvas, r Rect) }
+
+func (v *goldenView) Draw(c *Canvas, r Rect) { v.draw(c, r) }
+func (v *goldenView) Event(Event) bool       { return false }
+
+func TestGoldenTable(t *testing.T) {
+	names := []string{"alpha", "beta", "gamma", "delta"}
+	tb := &Table{
+		Columns: []Column{{Title: "Name", Width: 200}, {Title: "Size", Width: 120, Align: AlignRight}},
+		Len:     func() int { return len(names) },
+		Cell: func(r, c int) string {
+			if c == 0 {
+				return names[r]
+			}
+			return fmt.Sprint((r + 1) * 128)
+		},
+	}
+	tb.SortBy(0, false)
+	s := NewSim(Config{Root: &goldenView{func(c *Canvas, r Rect) { tb.Draw(c, Rect{10, 10, 360, 160}) }}}, 400, 200)
+	defer s.Close()
+
+	checkGolden(t, "table", s.Image())
+}
+
+func TestGoldenTree(t *testing.T) {
+	tr := &Tree{Roots: []*TreeNode{
+		{Text: "Open", Open: true, Children: []*TreeNode{{Text: "Leaf"}, {Text: "Other leaf"}}},
+		{Text: "Shut", Children: []*TreeNode{{Text: "Hidden"}}},
+	}}
+	s := NewSim(Config{Root: &goldenView{func(c *Canvas, r Rect) { tr.Draw(c, Rect{10, 10, 240, 140}) }}}, 280, 170)
+	defer s.Close()
+
+	checkGolden(t, "tree", s.Image())
+}
+
+func TestGoldenDialogs(t *testing.T) {
+	s := NewSim(Config{Root: &a11yView{}}, 480, 320)
+	defer s.Close()
+
+	s.App().Confirm("Delete?", "This cannot be undone.", "", func() {})
+	s.Frame()
+	checkGolden(t, "dialog-confirm", s.Image())
+
+	s.Key(scEscape)
+	s.App().About(AboutInfo{Name: "Demo", Version: "v1.2.3", Description: "A demo app.", URL: "https://example.com"})
+	s.Frame()
+	checkGolden(t, "dialog-about", s.Image())
 }
