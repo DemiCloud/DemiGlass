@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func checkGolden(t *testing.T, name string, img image.Image) {
@@ -185,4 +186,17 @@ func TestGoldenMenu(t *testing.T) {
 	}, nil)
 	s.Frame()
 	checkGolden(t, "menu", s.Image())
+}
+
+func TestGoldenDatePicker(t *testing.T) {
+	s, dp, _ := newDateSim(day(2024, 2, 15))
+	defer s.Close()
+
+	// pin "today" so the ring around it is the same on every run
+	s.App().skew = time.Date(2024, 2, 8, 12, 0, 0, 0, time.Local).Sub(time.Now())
+	s.Click(dateArrowX, 20)
+	if !dp.isOpen() {
+		t.Fatal("calendar did not open")
+	}
+	checkGolden(t, "datepicker", s.Image())
 }
