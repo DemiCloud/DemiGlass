@@ -64,6 +64,7 @@ type Table struct {
 	Less           func(col, a, b int) bool                       // optional: orders rows a and b by col; the default compares numbers as numbers and text without case
 	OnChange       func()                                         // the selection changed (nil: ignored)
 	OnActivate     func(row int)                                  // double click, or Enter on the cursor row
+	OnChipClick    func(row, col int, label string)               // a click on a chip drawn for Chips (not the "+N" one): it does not select the row or reach OnActivate, and the pointer becomes a hand over it
 	OnActivateCell func(row, col int)                             // the same, with the column (an index into Columns): the one double clicked, or for Enter the last one clicked (the first shown if none)
 	OnMenu         func(row int) []MenuItem                       // right click on a row (-1 for empty space): the items to show
 	NoStripes      bool                                           // plain rows
@@ -99,6 +100,7 @@ type Table struct {
 
 	app        *App
 	rect       Rect
+	chipHits   []chipHit // the chips drawn this frame, for OnChipClick
 	hdrH, rowH int32
 	cols       []colPos
 	total      int32
@@ -749,6 +751,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	th := a.theme
 	a.note(Node{Role: RoleTable, R: r})
 	c.Fill(r, th.Field)
+	t.chipHits = t.chipHits[:0]
 
 	if t.mode == tblResize {
 		a.win.cursor = CursorResizeH
@@ -888,7 +891,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 			}
 			if t.Chips != nil {
 				if labels := t.Chips(row, cp.idx); len(labels) > 0 {
-					t.drawChips(c, Rect{x + pad, y, cp.w - 2*pad, t.rowH}, labels, t.Columns[cp.idx].Align)
+					t.drawChips(c, row, cp.idx, Rect{x + pad, y, cp.w - 2*pad, t.rowH}, labels, t.Columns[cp.idx].Align)
 					continue
 				}
 			}
@@ -1115,6 +1118,14 @@ func (t *Table) down(e Event) bool {
 			t.mode, t.dropAt = tblHeader, k
 		}
 		return true
+	}
+	if f := t.OnChipClick; f != nil && e.Y >= t.rect.Y+t.hdrH && t.inRect(e.X, e.Y) {
+		for _, h := range t.chipHits {
+			if h.r.has(e.X, e.Y) {
+				f(h.row, h.col, h.label)
+				return true
+			}
+		}
 	}
 	di := t.rowAt(e.Y)
 	if di < 0 {
@@ -1486,10 +1497,17 @@ func (t *Table) size(col int, w float64) {
 	t.Columns[col].Width = w
 }
 
+// chipHit is a chip drawn for a cell, where a click on it goes to OnChipClick.
+type chipHit struct {
+	r        Rect
+	row, col int
+	label    string
+}
+
 // drawChips draws labels as read-only chips in r, centred vertically. When
 // they do not all fit, the last ones give way to a "+N" chip; the first chip
 // is always shown, cut with an ellipsis if need be.
-func (t *Table) drawChips(c *Canvas, r Rect, labels []string, al Align) {
+func (t *Table) drawChips(c *Canvas, row, col int, r Rect, labels []string, al Align) {
 	a := c.a
 	gap := a.ux(a.metrics().PadSmall)
 	st := ChipStyle{}
@@ -1521,6 +1539,12 @@ func (t *Table) drawChips(c *Canvas, r Rect, labels []string, al Align) {
 	end := r.X + r.W
 	for i := 0; i < n; i++ {
 		cr := c.Chip(x, y, max(0, end-x), labels[i], st)
+		if t.OnChipClick != nil {
+			t.chipHits = append(t.chipHits, chipHit{cr, row, col, labels[i]})
+			if t.mode == tblNone && a.popup == nil && cr.has(a.mx, a.my) && t.inRect(a.mx, a.my) {
+				a.win.cursor = CursorHand
+			}
+		}
 		x += cr.W + gap
 	}
 	if n < len(labels) {
