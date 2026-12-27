@@ -89,7 +89,7 @@ type Event struct {
 	Caps, Num   bool     // EventKey, EventKeyUp: Caps Lock and Num Lock are on (X11 and Wayland assume Num Lock is Mod2; macOS has no Num Lock, the TUI reports no locks)
 	Scroll      bool     // EventKey, EventKeyUp: Scroll Lock is on (X11 reads the LED; Wayland takes the modifier the keymap gives it; macOS and the TUI report false)
 	Text        string   // EventText
-	Files       []string // EventDropFile: the paths dropped; X, Y is where
+	Files       []string // EventDropFile: the paths dropped; X, Y is where. Text: a link dragged with them, if any
 	Wheel       int32    // EventWheel: notches, positive up. EventWheelX: positive right
 	DX, DY      int32    // EventMouseMove while the mouse is captured: movement since the last event; X, Y is then the window centre
 	CaretPos    int32    // EventPreedit: the IME cursor's byte offset in Text
@@ -759,7 +759,7 @@ func (a *App) event(e Event) {
 			typed(t, s)
 		}
 	case EventDropFile:
-		a.dropData(e.X, e.Y, DragData{Files: e.Files})
+		a.dropData(e.X, e.Y, DragData{Files: e.Files, Text: e.Text})
 	case EventDropText:
 		a.dropData(e.X, e.Y, DragData{Text: e.Text})
 	case eventPastePaths:
@@ -771,7 +771,7 @@ func (a *App) event(e Event) {
 			a.event(Event{Kind: EventText, Text: e.Text})
 		}
 	case eventDragOver:
-		a.dragOver(e.X, e.Y, e.drop, DragData{Files: e.Files})
+		a.dragOver(e.X, e.Y, e.drop, DragData{Files: e.Files, Text: e.Text})
 	case eventDragLeave:
 		a.drag.cancel()
 	case EventKeyUp:

@@ -3,6 +3,8 @@
 package ui
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
@@ -16,12 +18,15 @@ type fakeData struct {
 	vt    uintptr
 	files []string
 	text  string
+	vname string // a virtual file, as a browser offers a dragged image
+	vdata []byte
 }
 
 var fakeVtable []uintptr
 
 func (f *fakeData) has(cf uint16) bool {
-	return (cf == cfHDrop && len(f.files) > 0) || (cf == cfUnicodeText && f.text != "")
+	return (cf == cfHDrop && len(f.files) > 0) || (cf == cfUnicodeText && f.text != "") ||
+		(f.vname != "" && (cf == cfFileDesc || cf == cfFileContents))
 }
 
 func initFakeData() {
@@ -39,6 +44,22 @@ func initFakeData() {
 			}
 			var u []uint16
 			var head int
+			if f.vname != "" && (cf == cfFileDesc || cf == cfFileContents) {
+				var b []byte
+				if cf == cfFileContents {
+					b = f.vdata
+				} else {
+					b = make([]byte, 4+descSize)
+					b[0] = 1
+					n, _ := windows.UTF16FromString(f.vname)
+					copy(unsafe.Slice((*uint16)(unsafe.Pointer(&b[4+descNameOff])), len(n)), n)
+				}
+				h := call(pGlobalAlloc, gmemMove, uintptr(len(b)))
+				copy(unsafe.Slice((*byte)(comPtr(call(pGlobalLock, h))), len(b)), b)
+				call(pGlobalUnlock, h)
+				*(*stgMedium)(comPtr(med)) = stgMedium{tymed: tymedHGlobal, h: h}
+				return hrOK
+			}
 			if cf == cfHDrop {
 				head = 20
 				for _, p := range f.files {
@@ -133,5 +154,34 @@ func TestWin32DropTarget(t *testing.T) {
 	vcall(target, 6, uintptr(unsafe.Pointer(text)), 0, pt(7, 8), uintptr(unsafe.Pointer(&eff)))
 	if len(w.events) != 1 || w.events[0].Kind != EventDropText || w.events[0].Text != "hello" {
 		t.Fatalf("drop text: %+v", w.events)
+	}
+
+	// A browser's dragged image arrives as a virtual file: saved, and delivered
+	// as a path, ahead of the link text that rides along.
+	img := &fakeData{text: "https://example.com/page", vname: "pic.png", vdata: []byte("\x89PNGdata")}
+	enter(img)
+	if w.events[0].drop&DropFiles == 0 || len(w.events[0].Files) != 1 || w.events[0].Files[0] != "pic.png" ||
+		w.events[0].Text != "https://example.com/page" {
+		t.Fatalf("image hover: %+v", w.events[0])
+	}
+	w.events = w.events[:0]
+	vcall(target, 6, uintptr(unsafe.Pointer(img)), 0, pt(1, 2), uintptr(unsafe.Pointer(&eff)))
+	if len(w.events) != 1 || w.events[0].Kind != EventDropFile || len(w.events[0].Files) != 1 ||
+		w.events[0].Text != "https://example.com/page" {
+		t.Fatalf("drop image: %+v", w.events)
+	}
+	got, err := os.ReadFile(w.events[0].Files[0])
+	if err != nil || string(got) != "\x89PNGdata" || filepath.Base(w.events[0].Files[0]) != "pic.png" {
+		t.Fatalf("saved image: %q %v", got, err)
+	}
+}
+
+func TestDataURIImage(t *testing.T) {
+	v, ok := dataURI("data:image/png;base64,aGk=")
+	if !ok || v.name != "image.png" || string(v.data) != "hi" {
+		t.Fatalf("%+v %v", v, ok)
+	}
+	if _, ok := dataURI("data:text/plain,hi"); ok {
+		t.Fatal("took a non-image")
 	}
 }

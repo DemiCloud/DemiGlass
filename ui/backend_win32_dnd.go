@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"os"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -24,6 +25,10 @@ var (
 	// cfURL is the "UniformResourceLocatorW" format browsers put on a dragged
 	// link; it is 0 if the system will not register it.
 	cfURL = registerFormat("UniformResourceLocatorW")
+	// cfFileDesc and cfFileContents are the virtual files a browser offers for a
+	// dragged image: a descriptor list, and the bytes of each file.
+	cfFileDesc     = registerFormat("FileGroupDescriptorW")
+	cfFileContents = registerFormat("FileContents")
 )
 
 func registerFormat(name string) uint16 {
@@ -65,6 +70,8 @@ type dropObj struct {
 	hwnd  uintptr
 	have  DropKind // what the drag over the window carries
 	files []string // its paths, read as it entered
+	text  string   // its text, read as it entered, if it carries files too
+	tmps  []string // folders of dropped virtual files; removed with the window
 }
 
 var (
@@ -109,6 +116,9 @@ func (b *win32Backend) revokeDrop(hwnd uintptr) {
 		return
 	}
 	b.drop = nil
+	for _, d := range o.tmps {
+		os.RemoveAll(d)
+	}
 	call(pRevokeDragDrop, hwnd)
 	dropMu.Lock()
 	delete(dropByPtr, uintptr(unsafe.Pointer(o)))
@@ -123,15 +133,17 @@ func vcall(obj uintptr, i int, args ...uintptr) uintptr {
 	return r
 }
 
-func dataHas(obj uintptr, cf uint16) bool {
-	f := formatEtc{cf: cf, aspect: dvAspect, index: -1, tymed: tymedHGlobal}
+func dataHas(obj uintptr, cf uint16) bool { return dataHasAt(obj, cf, -1, tymedHGlobal) }
+
+func dataHasAt(obj uintptr, cf uint16, index int32, tymed uint32) bool {
+	f := formatEtc{cf: cf, aspect: dvAspect, index: index, tymed: tymed}
 	return vcall(obj, 5, uintptr(unsafe.Pointer(&f))) == hrOK // QueryGetData
 }
 
 // dataKinds is what the IDataObject carries.
 func dataKinds(obj uintptr) DropKind {
 	var k DropKind
-	if dataHas(obj, cfHDrop) {
+	if dataHas(obj, cfHDrop) || len(virtualFiles(obj)) > 0 {
 		k |= DropFiles
 	}
 	if dataHas(obj, cfUnicodeText) || (cfURL != 0 && dataHas(obj, cfURL)) {
@@ -142,8 +154,12 @@ func dataKinds(obj uintptr) DropKind {
 
 // dataGet fetches format cf; the caller releases the medium.
 func dataGet(obj uintptr, cf uint16) (stgMedium, bool) {
+	return dataGetAt(obj, cf, -1, tymedHGlobal)
+}
+
+func dataGetAt(obj uintptr, cf uint16, index int32, tymed uint32) (stgMedium, bool) {
 	// Heap blocks: the callee may grow this goroutine's stack and move a local.
-	f := &formatEtc{cf: cf, aspect: dvAspect, index: -1, tymed: tymedHGlobal}
+	f := &formatEtc{cf: cf, aspect: dvAspect, index: index, tymed: tymed}
 	m := &stgMedium{}
 	dataSink = [2]any{f, m}
 	if vcall(obj, 3, uintptr(unsafe.Pointer(f)), uintptr(unsafe.Pointer(m))) != hrOK { // GetData
@@ -181,8 +197,12 @@ func peekFiles(data uintptr, k DropKind) []string {
 		return nil
 	}
 	m, ok := dataGet(data, cfHDrop)
-	if !ok {
-		return nil
+	if !ok { // virtual files: only their names are known until the drop
+		var names []string
+		for _, v := range virtualFiles(data) {
+			names = append(names, v.name)
+		}
+		return names
 	}
 	files := hdropFiles(m.h)
 	call(pReleaseStgMedium, uintptr(unsafe.Pointer(&m)))
@@ -216,7 +236,7 @@ func (o *dropObj) hover(x, y int32, eff uintptr) uintptr {
 		setEffect(eff, 0)
 		return hrOK
 	}
-	o.b.push(Event{Kind: eventDragOver, drop: o.have, X: x, Y: y, Files: o.files})
+	o.b.push(Event{Kind: eventDragOver, drop: o.have, X: x, Y: y, Files: o.files, Text: o.text})
 	setEffect(eff, o.b.winEffect())
 	return hrOK
 }
@@ -234,23 +254,36 @@ func (o *dropObj) take(data uintptr, x, y int32, eff uintptr) uintptr {
 			return hrOK
 		}
 	}
-	text := uint16(cfUnicodeText)
-	if !dataHas(data, cfUnicodeText) && cfURL != 0 {
-		text = cfURL
+	if files := o.saveVirtual(data); len(files) > 0 {
+		// The link text rides along: the zone, or the page, picks what it wants.
+		o.b.push(Event{Kind: EventDropFile, X: x, Y: y, Files: files, Text: readText(data)})
+		setEffect(eff, o.b.winEffect())
+		return hrOK
 	}
-	if m, ok := dataGet(data, text); ok {
-		var s string
-		if p := call(pGlobalLock, m.h); p != 0 {
-			s = windows.UTF16PtrToString((*uint16)(comPtr(p)))
-			call(pGlobalUnlock, m.h)
-		}
-		call(pReleaseStgMedium, uintptr(unsafe.Pointer(&m)))
-		if s != "" {
-			o.b.push(Event{Kind: EventDropText, X: x, Y: y, Text: s})
-			setEffect(eff, o.b.winEffect())
-		}
+	if s := readText(data); s != "" {
+		o.b.push(Event{Kind: EventDropText, X: x, Y: y, Text: s})
+		setEffect(eff, o.b.winEffect())
 	}
 	return hrOK
+}
+
+// readText reads the text a drag carries: plain text, else a link's URL.
+func readText(data uintptr) string {
+	cf := uint16(cfUnicodeText)
+	if !dataHas(data, cfUnicodeText) && cfURL != 0 {
+		cf = cfURL
+	}
+	m, ok := dataGet(data, cf)
+	if !ok {
+		return ""
+	}
+	var s string
+	if p := call(pGlobalLock, m.h); p != 0 {
+		s = windows.UTF16PtrToString((*uint16)(comPtr(p)))
+		call(pGlobalUnlock, m.h)
+	}
+	call(pReleaseStgMedium, uintptr(unsafe.Pointer(&m)))
+	return s
 }
 
 func initDrop() {
@@ -265,7 +298,10 @@ func initDrop() {
 				return hrOK
 			}
 			o.have = dataKinds(data)
-			o.files = peekFiles(data, o.have)
+			o.files, o.text = peekFiles(data, o.have), ""
+			if o.have == DropFiles|DropText { // a browser's image: the link too, for Accept
+				o.text = readText(data)
+			}
 			o.b.dropEff.Store(uint32(DropCopy))
 			x, y := xy(pt)
 			x, y = o.client(x, y)
@@ -296,7 +332,10 @@ func initDrop() {
 				return hrOK
 			}
 			o.have = dataKinds(data)
-			o.files = peekFiles(data, o.have)
+			o.files, o.text = peekFiles(data, o.have), ""
+			if o.have == DropFiles|DropText { // a browser's image: the link too, for Accept
+				o.text = readText(data)
+			}
 			o.b.dropEff.Store(uint32(DropCopy))
 			x, y := o.client(int32(px), int32(py))
 			return o.hover(x, y, eff)

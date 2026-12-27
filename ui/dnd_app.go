@@ -181,7 +181,7 @@ func (a *App) dropData(x, y int32, data DragData) {
 		return
 	}
 	if len(data.Files) > 0 {
-		a.give(Event{Kind: EventDropFile, X: x, Y: y, Files: data.Files})
+		a.give(Event{Kind: EventDropFile, X: x, Y: y, Files: data.Files, Text: data.Text})
 	} else {
 		a.give(Event{Kind: EventDropText, X: x, Y: y, Text: data.Text})
 	}
