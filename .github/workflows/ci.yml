@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+concurrency:
+  # A newer push makes the run for the older one pointless.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
@@ -63,8 +68,10 @@ jobs:
             CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build ./... || exit 1
           done
   macos:
+    # GitHub's macOS runners are slow to start and often unavailable, so this runs only on request
+    # (Actions, Run workflow); the cross job still builds darwin on every push.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
-    # GitHub's macOS runners are often unavailable; that must not fail the run (the cross job still builds darwin).
     continue-on-error: true
     timeout-minutes: 10
     steps:
