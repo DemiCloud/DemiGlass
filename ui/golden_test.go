@@ -161,3 +161,11 @@ func TestGoldenDialogs(t *testing.T) {
 	s.Frame()
 	checkGolden(t, "dialog-about", s.Image())
 }
+
+func TestGoldenTabs(t *testing.T) {
+	tb := &Tabs{Titles: []string{"General", "Network", "Advanced"}, Selected: 1, Mark: true}
+	s := NewSim(Config{Root: &goldenView{func(c *Canvas, r Rect) { tb.Draw(c, Rect{10, 10, 300, 100}) }}}, 320, 120)
+	defer s.Close()
+
+	checkGolden(t, "tabs", s.Image())
+}
