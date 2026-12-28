@@ -248,9 +248,9 @@ func TestAppClipboard(t *testing.T) {
 	if a.Clipboard() != "hello" {
 		t.Fatalf("clipboard %q", a.Clipboard())
 	}
-	a.SetClipboard("") // empty text leaves the clipboard alone
-	if a.Clipboard() != "hello" {
-		t.Fatalf("clipboard %q after empty set", a.Clipboard())
+	a.SetClipboard("") // empty text clears it
+	if a.Clipboard() != "" {
+		t.Fatalf("clipboard %q after clearing", a.Clipboard())
 	}
 }
 

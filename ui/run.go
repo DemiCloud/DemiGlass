@@ -459,11 +459,33 @@ func (a *App) Scale() float64 { return a.win.scale }
 // draws its own: Config.Borderless, except on macOS, where it is always false.
 func (a *App) Borderless() bool { return a.cfg.Borderless }
 
-// Clipboard is the clipboard's text. Call it after Run has started.
+// Clipboard is the clipboard's text. Call it after Run has started, or under
+// Sim, which keeps the clipboard in memory. In a terminal the text is the last
+// one set here or reported by the terminal, which answers a read request
+// later; a copy made elsewhere just now may not show yet.
 func (a *App) Clipboard() string { return getClipboard() }
 
-// SetClipboard puts s on the clipboard. Call it after Run has started.
-func (a *App) SetClipboard(s string) { clipboard(s) }
+// SetClipboard puts s on the clipboard; empty s clears it. Call it after Run
+// has started.
+func (a *App) SetClipboard(s string) { putClipboard(s) }
+
+// secretClip is an optional driver method: text kept out of clipboard history
+// and cloud sync.
+type secretClip interface{ setClipboardSecret(s string) }
+
+// SetClipboardSecret puts s, a password or token, on the clipboard and asks
+// the system to keep it out of clipboard history and cloud sync: Windows
+// (history, sync and monitoring excluded) and macOS (the concealed-type
+// convention password managers use). Other platforms have no such hint and
+// this is SetClipboard. Clear it later with SetClipboard("") when Clipboard
+// still returns s. Call it after Run has started.
+func (a *App) SetClipboardSecret(s string) {
+	if c, ok := sys.(secretClip); ok && s != "" {
+		c.setClipboardSecret(s)
+		return
+	}
+	putClipboard(s)
+}
 
 // Run opens the window and blocks until it is closed, and until every
 // window opened with NewWindow has closed too.

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"sync"
 
 	"github.com/rivo/uniseg"
 	"time"
@@ -337,14 +338,39 @@ func clipKey(sc int32, ctrl bool) (int32, bool) {
 // App at hand; Run sets it.
 var sys driver
 
-// getClipboard is the clipboard's text.
-func getClipboard() string { return sys.clipboard() }
+// memClip is the clipboard when no window is running (under Sim).
+var memClip struct {
+	sync.Mutex
+	text string
+}
 
-// clipboard puts text on the clipboard.
+// getClipboard is the clipboard's text.
+func getClipboard() string {
+	if sys == nil {
+		memClip.Lock()
+		defer memClip.Unlock()
+		return memClip.text
+	}
+	return sys.clipboard()
+}
+
+// clipboard puts text on the clipboard; empty text leaves it alone, so
+// copying an empty selection does not wipe what was there.
 func clipboard(text string) {
 	if text != "" {
-		sys.setClipboard(text)
+		putClipboard(text)
 	}
+}
+
+// putClipboard sets the clipboard to text, empty included.
+func putClipboard(text string) {
+	if sys == nil {
+		memClip.Lock()
+		memClip.text = text
+		memClip.Unlock()
+		return
+	}
+	sys.setClipboard(text)
 }
 
 // shown is the text as drawn: s itself, or a bullet per grapheme in

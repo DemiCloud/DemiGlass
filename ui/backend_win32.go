@@ -902,7 +902,20 @@ func (b *win32Backend) clipboard() (s string) {
 	return strings.ReplaceAll(string(utf16.Decode(u)), "\r\n", "\n")
 }
 
-func (b *win32Backend) setClipboard(s string) {
+func (b *win32Backend) setClipboard(s string) { b.putClipboard(s, false) }
+
+// setClipboardSecret also marks the text to stay out of clipboard history,
+// cloud sync and clipboard monitors.
+func (b *win32Backend) setClipboardSecret(s string) { b.putClipboard(s, true) }
+
+var (
+	cfNoMonitor = registerFormat("ExcludeClipboardContentFromMonitorProcessing")
+	cfNoHistory = registerFormat("CanIncludeInClipboardHistory")
+	cfNoCloud   = registerFormat("CanUploadToCloudClipboard")
+)
+
+// putClipboard replaces the clipboard with s; empty s empties it.
+func (b *win32Backend) putClipboard(s string, secret bool) {
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", "\r\n")
 	u, err := windows.UTF16FromString(s)
 	if err != nil || !b.openClipboard() {
@@ -910,19 +923,31 @@ func (b *win32Backend) setClipboard(s string) {
 	}
 	defer call(pCloseClipboard)
 	call(pEmptyClipboard)
-	h := call(pGlobalAlloc, gmemMove, uintptr(len(u)*2))
-	if h == 0 {
+	if s == "" {
 		return
 	}
-	p := call(pGlobalLock, h)
-	if p == 0 {
-		call(pGlobalFree, h)
-		return
+	setData := func(format uint16, data []uint16) {
+		h := call(pGlobalAlloc, gmemMove, uintptr(len(data)*2))
+		if h == 0 {
+			return
+		}
+		p := call(pGlobalLock, h)
+		if p == 0 {
+			call(pGlobalFree, h)
+			return
+		}
+		copy(unsafe.Slice((*uint16)(ptr(p)), len(data)), data)
+		call(pGlobalUnlock, h)
+		if call(pSetClipboardData, uintptr(format), h) == 0 {
+			call(pGlobalFree, h)
+		}
 	}
-	copy(unsafe.Slice((*uint16)(ptr(p)), len(u)), u)
-	call(pGlobalUnlock, h)
-	if call(pSetClipboardData, cfUnicode, h) == 0 {
-		call(pGlobalFree, h)
+	setData(uint16(cfUnicode), u)
+	if secret {
+		zero := []uint16{0, 0} // a DWORD 0
+		setData(cfNoMonitor, zero)
+		setData(cfNoHistory, zero)
+		setData(cfNoCloud, zero)
 	}
 }
 

@@ -599,7 +599,15 @@ func (d *cocoa) clipboard() string {
 func (d *cocoa) setClipboard(s string) {
 	pb := d.pasteboard()
 	d.send(pb, "clearContents")
-	d.send(pb, "setString:forType:", d.str(s), d.str(utf8Type))
+	if s != "" {
+		d.send(pb, "setString:forType:", d.str(s), d.str(utf8Type))
+	}
+}
+
+// setClipboardSecret adds the concealed type that clipboard managers skip.
+func (d *cocoa) setClipboardSecret(s string) {
+	d.setClipboard(s)
+	d.send(d.pasteboard(), "setString:forType:", d.str(""), d.str("org.nspasteboard.ConcealedType"))
 }
 
 // setCursorVisible hides or shows the pointer; hide and unhide calls are

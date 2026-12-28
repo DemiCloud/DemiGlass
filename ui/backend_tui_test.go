@@ -286,6 +286,10 @@ func TestTUIClipboard(t *testing.T) {
 	if b.clipboard() != "hello" {
 		t.Fatalf("clipboard %q", b.clipboard())
 	}
+	b.setClipboard("") // clears: an empty OSC 52 payload
+	if got := string(scr.GetClipboardData()); got != "" || b.clipboard() != "" {
+		t.Fatalf("after clearing: terminal %q, clipboard %q", got, b.clipboard())
+	}
 }
 
 // tuiGallery draws the rest of the small widgets, to see what survives.
