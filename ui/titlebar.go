@@ -15,6 +15,7 @@ type TitleBar struct {
 	Icon image.Image // drawn before the menus; nil for none
 	Tip  string      // shown over the icon after a pause; empty for none (with a Tip the icon no longer drags the window, since the OS takes a drag area's pointer motion)
 	Menu *MenuBar    // nil for a bar of icon and buttons only
+	Text string      // the window title, centred in the space the menus leave; empty for none (not shown in a terminal)
 
 	bar     Rect // where it was drawn, in pixels
 	iconR   Rect // the icon's own square, empty for none
@@ -50,6 +51,15 @@ func (t *TitleBar) Draw(c *Canvas, r Rect) {
 	if t.Menu != nil {
 		t.Menu.Draw(c, Rect{x, r.Y, max(end-x, 0), r.H})
 		t.menuX1 = max(t.Menu.EndX(), x)
+	}
+	if t.Text != "" && !c.Cells() {
+		pad := c.a.padX()
+		room := end - t.menuX1 - 2*pad
+		if room > 0 {
+			txt := c.Ellipsize(t.Text, room, 13, false)
+			tx := t.menuX1 + pad + (room-c.TextWidth(txt, 13, false))/2
+			c.Text(txt, tx, r.Y+(r.H-c.LineHeight(13, false))/2, 13, false, c.Theme().Muted)
+		}
 	}
 }
 

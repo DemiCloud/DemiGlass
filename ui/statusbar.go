@@ -15,6 +15,8 @@ type StatusSection struct {
 	OnClick func()    // makes the cell a button
 	Tip     string    // tooltip
 	Live    bool      // a screen reader speaks the text whenever it changes
+	Fill    RGBA      // the cell's background, e.g. an environment colour; the zero value is the bar's own
+	Fg      RGBA      // the text's colour; the zero value is the muted text colour, or black or white over a Fill
 }
 
 // StatusBar is a strip of sections along the bottom of the window. Draw it
@@ -102,8 +104,15 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 				a.Announce(text)
 			}
 		}
+		if sec.Fill != (RGBA{}) {
+			c.Fill(cell, sec.Fill)
+			col = gContrast(sec.Fill)
+		}
+		if sec.Fg != (RGBA{}) {
+			col = sec.Fg
+		}
 		if sec.OnClick != nil {
-			if c.Hovered(cell) {
+			if c.Hovered(cell) && sec.Fill == (RGBA{}) {
 				c.Fill(cell, th.SurfaceHover)
 				col = th.Text
 			}

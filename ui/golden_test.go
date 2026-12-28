@@ -208,3 +208,27 @@ func TestGoldenGraph(t *testing.T) {
 	settle(s, g)
 	checkGolden(t, "graph", s.Image())
 }
+
+func TestStatusSectionFill(t *testing.T) {
+	red := RGBA{200, 30, 30, 255}
+	bar := &StatusBar{Sections: []StatusSection{{Text: "a", Width: 100}, {Text: "PROD", Width: 100, Fill: red}}}
+	s := NewSim(Config{Root: &goldenView{func(c *Canvas, r Rect) { bar.Draw(c, Rect{0, 0, 300, bar.Height(c)}) }}}, 300, 40)
+	defer s.Close()
+
+	img := s.Image()
+	r, g, b, _ := img.At(105, 3).RGBA()
+	if uint8(r>>8) != red.R || uint8(g>>8) != red.G || uint8(b>>8) != red.B {
+		t.Fatalf("filled cell is %v %v %v, want %v", r>>8, g>>8, b>>8, red)
+	}
+	if r2, _, _, _ := img.At(5, 3).RGBA(); uint8(r2>>8) == red.R {
+		t.Fatal("the unfilled cell took the colour")
+	}
+}
+
+func TestGoldenTitleBarText(t *testing.T) {
+	tb := &TitleBar{Text: "Production - idm.example.com"}
+	s := NewSim(Config{Root: &goldenView{func(c *Canvas, r Rect) { tb.Draw(c, Rect{0, 0, 400, 32}) }}}, 400, 40)
+	defer s.Close()
+
+	checkGolden(t, "titlebar-text", s.Image())
+}
