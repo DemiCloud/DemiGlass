@@ -200,3 +200,11 @@ func TestGoldenDatePicker(t *testing.T) {
 	}
 	checkGolden(t, "datepicker", s.Image())
 }
+
+func TestGoldenGraph(t *testing.T) {
+	s, g := newGraphSim(8, 480, 320)
+	defer s.Close()
+
+	settle(s, g)
+	checkGolden(t, "graph", s.Image())
+}
