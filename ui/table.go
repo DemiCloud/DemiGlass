@@ -68,7 +68,7 @@ type Table struct {
 	OnActivateCell func(row, col int)                             // the same, with the column (an index into Columns): the one double clicked, or for Enter the last one clicked (the first shown if none)
 	OnMenu         func(row int) []MenuItem                       // right click on a row (-1 for empty space): the items to show
 	NoStripes      bool                                           // plain rows
-	Placeholder    string                                         // shown when no rows are
+	Placeholder    string                                         // shown, wrapped and centred, when no rows are
 	Style          func(row, col int) CellStyle                   // optional: colours of a cell; the zero value is the theme's
 	Key            func(row int) string                           // optional: a row's identity, so the selection and cursor follow a row when the data changes
 	Editable       func(row, col int) bool                        // optional: which cells the user can edit in place (F2, Enter or a double click on one); col is an index into Columns
@@ -729,6 +729,21 @@ func (t *Table) colAt(x int32) (i int, edge bool) {
 
 // --- drawing ---
 
+// drawPlaceholder centres the placeholder in body, wrapped to its width.
+func (t *Table) drawPlaceholder(c *Canvas, body Rect) {
+	a := c.a
+	lines := a.wrapAny(t.Placeholder, body.W-2*a.padX(), 13)
+	lh := c.LineHeight(13, false)
+	// From the top when it is taller than the body; on a whole row in cells.
+	off := max(0, body.H-int32(len(lines))*lh) / 2
+	if a.rd.cell {
+		off -= off % lh
+	}
+	for i, l := range lines {
+		c.Text(l, body.X+(body.W-c.TextWidth(l, 13, false))/2, body.Y+off+int32(i)*lh, 13, false, a.theme.Faint)
+	}
+}
+
 // Draw draws the table in r and records where things are for Event.
 func (t *Table) Draw(c *Canvas, r Rect) {
 	t.init()
@@ -837,8 +852,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	body := Rect{r.X, r.Y + t.hdrH, r.W, r.H - t.hdrH}
 	c.PushClip(body)
 	if len(t.order) == 0 && t.Placeholder != "" {
-		w := c.TextWidth(t.Placeholder, 13, false)
-		c.Text(t.Placeholder, body.X+(body.W-w)/2, body.Y+a.px(24), 13, false, th.Faint)
+		t.drawPlaceholder(c, body)
 	}
 	ty := (t.rowH - c.LineHeight(13, false)) / 2
 	for di := t.top; di < len(t.order); di++ {
