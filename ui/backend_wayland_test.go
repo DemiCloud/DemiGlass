@@ -206,7 +206,7 @@ func (f *fakeCompositor) display(op uint16, d *wlDecoder) {
 			ver  uint32
 		}{{"wl_compositor", 4}, {"wl_shm", 1}, {"xdg_wm_base", 2}, {"wl_seat", 5}, {"wl_output", 3},
 			{"wl_data_device_manager", 3}, {"wp_viewporter", 1}, {"wp_fractional_scale_manager_v1", 1}, {"xdg_session_manager_v1", 1}, {"zxdg_decoration_manager_v1", 1}, {"zwp_text_input_manager_v3", 1},
-			{"zwp_relative_pointer_manager_v1", 1}, {"zwp_pointer_constraints_v1", 1}, {"xdg_activation_v1", 1}} {
+			{"zwp_relative_pointer_manager_v1", 1}, {"zwp_pointer_constraints_v1", 1}, {"xdg_activation_v1", 1}, {"xdg_toplevel_icon_manager_v1", 1}} {
 			if i >= 5 && !slices.Contains(f.extra, g.name) {
 				continue
 			}
@@ -286,6 +286,27 @@ func (f *fakeCompositor) registry(op uint16, d *wlDecoder) {
 					f.c.send(tid, 0, f.conf[0], f.conf[1], []byte{})
 					f.c.send(xid, 0, uint32(42))
 				}
+			}
+		}
+	case "xdg_toplevel_icon_manager_v1":
+		f.c.send(id, 0, int32(48)) // icon_size
+		f.c.send(id, 1)            // done
+		f.c.objs[id] = func(op uint16, d *wlDecoder) {
+			switch op {
+			case 1: // create_icon
+				iid := d.newObject()
+				f.c.objs[iid] = func(op uint16, d *wlDecoder) {
+					if op == 2 { // add_buffer
+						d.u32()
+						f.mu.Lock()
+						f.reqs = append(f.reqs, fmt.Sprintf("icon buffer scale %d", d.i32()))
+						f.mu.Unlock()
+					}
+				}
+			case 2: // set_icon
+				f.mu.Lock()
+				f.reqs = append(f.reqs, "set_icon")
+				f.mu.Unlock()
 			}
 		}
 	case "xdg_activation_v1":
@@ -1114,4 +1135,54 @@ func TestWaylandRaise(t *testing.T) {
 	t.Errorf("requests = %q, want one token for serial 7, then activate", f.reqs)
 	f.mu.Unlock()
 	b.close()
+}
+
+func TestWaylandIcon(t *testing.T) {
+	sv, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := startFakeCompositor(t, sv[1], 80, 40, "xdg_activation_v1", "xdg_toplevel_icon_manager_v1")
+	b := &waylandBackend{dial: func() (*wlConn, error) { return newWlConn(sv[0]), nil }}
+	icon := image.NewNRGBA(image.Rect(0, 0, 8, 4))
+	for i := range icon.Pix {
+		icon.Pix[i] = 255
+	}
+	if err := b.open(windowOpts{title: "i", size: Size{200, 100}, minSize: Size{50, 50}, icon: icon}); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.iconSizes) != 1 || b.iconSizes[0] != 48 {
+		t.Errorf("icon sizes = %v, want [48]", b.iconSizes)
+	}
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
+		b.wait(20*time.Millisecond, func(Event) {})
+		f.mu.Lock()
+		got := strings.Join(f.reqs, "|")
+		f.mu.Unlock()
+		if got == "icon buffer scale 1|set_icon" {
+			b.close()
+			<-f.done
+			return
+		}
+	}
+	f.mu.Lock()
+	t.Errorf("requests = %q, want one 48px buffer, then set_icon", f.reqs)
+	f.mu.Unlock()
+	b.close()
+}
+
+func TestFillIcon(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 4, 2))
+	for i := 0; i < len(img.Pix); i += 4 {
+		copy(img.Pix[i:], []byte{255, 0, 0, 255})
+	}
+	dst := make([]byte, 8*8*4)
+	fillIcon(dst, 8, img)
+	if dst[3] != 0 { // top row is letterbox
+		t.Errorf("corner alpha = %d, want 0", dst[3])
+	}
+	mid := (4*8 + 4) * 4
+	if dst[mid+2] != 255 || dst[mid+3] != 255 {
+		t.Errorf("centre = %v, want opaque red (BGRA)", dst[mid:mid+4])
+	}
 }

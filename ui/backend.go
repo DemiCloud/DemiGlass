@@ -48,8 +48,9 @@ func reachable(p Point, w int32, screens []Rect) bool {
 // windowOpts is what driver.open creates the window from.
 type windowOpts struct {
 	title      string
-	size       Size // logical pixels; the driver applies the display's DPI
-	minSize    Size // logical pixels
+	appID      string // Wayland application id; empty for the executable's name
+	size       Size   // logical pixels; the driver applies the display's DPI
+	minSize    Size   // logical pixels
 	borderless bool
 	capH       int32 // logical pixels the app draws a title bar in, if the window has none of its own
 	maximized  bool

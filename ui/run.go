@@ -40,6 +40,7 @@ type Config struct {
 	Borderless bool                       // no title bar or frame: draw your own and set HitTest; ignored on macOS, which keeps its native frame (see App.Borderless)
 	HitTest    func(x, y int32) HitRegion // a borderless window's regions at x, y in pixels, inside the resize edges the toolkit adds: HitDrag, HitResize*; nil is HitNormal
 	Icon       image.Image
+	AppID      string          // Wayland application id, which the compositor matches to a desktop file; empty is the executable's file name
 	MinSize    Size            // logical pixels; zero is half of Size
 	Hidden     bool            // stay hidden until App.Show
 	Log        io.Writer       // diagnostics, one line per decision; nil is off (or the file named by $DEMIGLASS_LOG)
@@ -433,9 +434,9 @@ func (a *App) WorkArea() (r Rect, ok bool) {
 	return Rect{}, false
 }
 
-// SetIcon replaces the window's icon (the Dock's on macOS). It does nothing
-// on Wayland, which takes the icon from the app's desktop file, or in a
-// terminal.
+// SetIcon replaces the window's icon (the Dock's on macOS). On Wayland it
+// needs a compositor with xdg-toplevel-icon-v1 (else the icon comes from
+// the app's desktop file); it does nothing in a terminal.
 func (a *App) SetIcon(img image.Image) {
 	a.assertUI("SetIcon")
 	a.cfg.Icon = img
@@ -514,7 +515,7 @@ func (a *App) open() (backend, error) {
 	}
 	opts := windowOpts{
 		title: a.cfg.Title, size: size, minSize: ms,
-		borderless: a.cfg.Borderless, capH: a.csdLogicalH(), maximized: a.cfg.Maximized, pos: a.cfg.Pos, icon: a.cfg.Icon,
+		borderless: a.cfg.Borderless, capH: a.csdLogicalH(), maximized: a.cfg.Maximized, pos: a.cfg.Pos, icon: a.cfg.Icon, appID: a.cfg.AppID,
 		dark: luminance(a.theme.Background) < 0.5,
 		a11y: a.newBridge(), session: a.cfg.SessionID, onSession: a.cfg.OnSession,
 		frame: func() { // from the window procedure, inside wait, where the lock is not held

@@ -31,11 +31,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unsafe"
 
+	xdraw "golang.org/x/image/draw"
 	"golang.org/x/sys/unix"
 )
 
@@ -103,11 +105,18 @@ const (
 	xdgActTokenSetSurface = 2
 	xdgActTokenCommit     = 3
 	xdgActTokenDestroy    = 4
-	xdgDecoSetMode        = 1
-	xdgDecoClientSide     = 1
-	xdgDecoServerSide     = 2
-	shapeManagerGet       = 1
-	shapeSet              = 1
+	// xdg-toplevel-icon-v1: the manager's create_icon and set_icon are 1
+	// and 2, its icon_size event is 0; an icon's set_name, add_buffer and
+	// destroy are 1, 2 and 0.
+	xdgIconCreate     = 1
+	xdgIconSet        = 2
+	xdgIconDestroy    = 0
+	xdgIconAddBuffer  = 2
+	xdgDecoSetMode    = 1
+	xdgDecoClientSide = 1
+	xdgDecoServerSide = 2
+	shapeManagerGet   = 1
+	shapeSet          = 1
 
 	xdgStateMaximized  = 1
 	xdgStateFullscreen = 2
@@ -174,9 +183,10 @@ type waylandBackend struct {
 	live bool
 
 	// Globals and the objects made from them (0 for none).
-	registry, compositor, shm, wm, seat, ddm, decoMgr, shapeMgr, sessionMgr, actMgr uint32
-	compVer                                                                         uint32
-	outputs                                                                         []*wlOutput
+	registry, compositor, shm, wm, seat, ddm, decoMgr, shapeMgr, sessionMgr, actMgr, iconMgr uint32
+	iconSizes                                                                                []int // the icon sizes the compositor prefers; empty for its default
+	compVer                                                                                  uint32
+	outputs                                                                                  []*wlOutput
 
 	// Mouse capture: pointer constraints plus relative pointer motion.
 	constraints, relMgr, lock, rel uint32
@@ -309,6 +319,11 @@ func (b *waylandBackend) open(o windowOpts) (err error) {
 	if b.compositor == 0 || b.shm == 0 || b.wm == 0 {
 		return errors.New("ui: the Wayland compositor lacks wl_compositor, wl_shm or xdg_wm_base")
 	}
+	if b.iconMgr != 0 { // the manager's icon_size events follow its bind
+		if err := b.roundtrip(); err != nil {
+			return err
+		}
+	}
 
 	if b.decoMgr == 0 && !o.borderless && o.capH > 0 { // no frame from the compositor: the app draws a title bar
 		b.csd = true
@@ -329,7 +344,12 @@ func (b *waylandBackend) open(o windowOpts) (err error) {
 	b.top = c.newID(b.toplevelEvent)
 	c.send(b.xsurf, xdgSurfaceGetToplevel, b.top)
 	b.setTitle(o.title)
-	c.send(b.top, xdgTopSetAppID, filepath.Base(os.Args[0]))
+	appID := o.appID
+	if appID == "" {
+		appID = filepath.Base(os.Args[0])
+	}
+	c.send(b.top, xdgTopSetAppID, appID)
+	b.setIcon(o.icon)
 	c.send(b.top, xdgTopSetMinSize, o.minSize.W, o.minSize.H)
 	if b.decoMgr != 0 {
 		deco := c.newID(nil)
@@ -544,9 +564,69 @@ func (b *waylandBackend) fullscreen() bool { return b.full }
 // center does nothing: the compositor places windows.
 func (b *waylandBackend) center() {}
 
-// setIcon does nothing: xdg-toplevel-icon is not bound, and the compositor
-// takes the icon from the app id's desktop file.
-func (b *waylandBackend) setIcon(image.Image) {}
+// setIcon sends img through xdg-toplevel-icon-v1 as square ARGB buffers, at
+// the sizes the compositor announced (32, 64 and 128 by default). Without
+// the global the compositor takes the icon from the app id's desktop file.
+func (b *waylandBackend) setIcon(img image.Image) {
+	if b.iconMgr == 0 || b.conn == nil || b.top == 0 || img == nil {
+		return
+	}
+	sizes := b.iconSizes
+	if len(sizes) == 0 {
+		sizes = []int{32, 64, 128}
+	}
+	c := b.conn
+	icon := c.newID(nil)
+	c.send(b.iconMgr, xdgIconCreate, icon)
+	var bufs []*wlBuffer
+	for _, n := range sizes {
+		bf, err := b.newBuffer(n, n, wlShmFormatARGB8888)
+		if err != nil {
+			continue
+		}
+		fillIcon(bf.data, n, img)
+		c.send(icon, xdgIconAddBuffer, bf.id, int32(1))
+		bufs = append(bufs, bf)
+	}
+	c.send(b.iconMgr, xdgIconSet, b.top, icon) // the compositor copies the buffers now
+	c.send(icon, xdgIconDestroy)
+	delete(c.objs, icon)
+	for _, bf := range bufs {
+		b.destroyBuffer(bf)
+	}
+	c.flush()
+}
+
+// fillIcon scales img to fit an n by n square, centred, into premultiplied
+// ARGB8888 bytes (little-endian: B, G, R, A).
+func fillIcon(dst []byte, n int, img image.Image) {
+	sq := image.NewNRGBA(image.Rect(0, 0, n, n))
+	sb := img.Bounds()
+	w, h := n, n
+	if sb.Dx() > sb.Dy() {
+		h = max(1, n*sb.Dy()/sb.Dx())
+	} else if sb.Dy() > sb.Dx() {
+		w = max(1, n*sb.Dx()/sb.Dy())
+	}
+	r := image.Rect((n-w)/2, (n-h)/2, (n-w)/2+w, (n-h)/2+h)
+	xdraw.CatmullRom.Scale(sq, r, img, sb, xdraw.Src, nil)
+	for i := 0; i < n*n; i++ {
+		c := sq.Pix[i*4:]
+		a := uint32(c[3])
+		dst[i*4+0] = byte(uint32(c[2]) * a / 255)
+		dst[i*4+1] = byte(uint32(c[1]) * a / 255)
+		dst[i*4+2] = byte(uint32(c[0]) * a / 255)
+		dst[i*4+3] = c[3]
+	}
+}
+
+func (b *waylandBackend) iconEvent(op uint16, d *wlDecoder) {
+	if op == 0 { // icon_size
+		if n := int(d.i32()); n > 0 && n <= 512 && !slices.Contains(b.iconSizes, n) {
+			b.iconSizes = append(b.iconSizes, n)
+		}
+	}
+}
 
 // position: Wayland has no request to place a window or read where it is.
 func (b *waylandBackend) position() (Point, bool) { return Point{}, false }
@@ -626,6 +706,8 @@ func (b *waylandBackend) bind(name uint32, iface string, ver uint32) {
 		b.relMgr = bindAs(1, nil)
 	case iface == "xdg_activation_v1" && b.actMgr == 0:
 		b.actMgr = bindAs(1, nil)
+	case iface == "xdg_toplevel_icon_manager_v1" && b.iconMgr == 0:
+		b.iconMgr = bindAs(1, b.iconEvent)
 	case iface == "xdg_session_manager_v1" && b.sessionMgr == 0:
 		b.sessionMgr = bindAs(1, nil)
 	case iface == "wl_output":
