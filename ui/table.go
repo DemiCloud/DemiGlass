@@ -1463,7 +1463,7 @@ func (t *Table) key(e Event) bool {
 		}
 	case scC:
 		if e.Ctrl {
-			t.app.SetClipboard(t.text(t.Rows(true), false, "\t", false))
+			t.app.SetClipboard(t.text(t.Rows(true), true, "\t", false))
 			return true
 		}
 	case KeyF2:

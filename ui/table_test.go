@@ -229,6 +229,17 @@ func TestTableColumns(t *testing.T) {
 	}
 }
 
+func TestTableCopy(t *testing.T) {
+	s, tb := newTblSim(t)
+	s.Click(50, rowY(0)) // focus
+	tb.Select(0, 1)
+	tb.Columns[1].Hidden = true
+	s.Key(scC, "ctrl")
+	if got, want := s.App().Clipboard(), tb.text(tb.Rows(true), true, "\t", false); got != want || !strings.HasPrefix(got, "Name\tTag\n") || strings.Count(got, "\n") != 3 {
+		t.Fatalf("%q", got)
+	}
+}
+
 func TestTableWheel(t *testing.T) {
 	n := 100
 	tb := &Table{
