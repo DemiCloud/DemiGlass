@@ -590,6 +590,14 @@ func (a *App) serve(ready chan<- error) (err error) {
 	if !root {
 		defer g.wg.Done()
 	}
+	// Runs after b.close: the clipboard must not stay on a closed window.
+	defer func() {
+		uiMu.Lock()
+		defer uiMu.Unlock()
+		if sys == a.win.drv {
+			sys = nil
+		}
+	}()
 	defer b.close()
 	defer func() {
 		g.remove(a)

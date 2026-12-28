@@ -78,6 +78,18 @@ func newTUIRig(t *testing.T, root View, cols, rows int) *tuiRig {
 	return r
 }
 
+func TestRunReleasesClipboardDriver(t *testing.T) {
+	r := newTUIRig(t, newTUIForm(), 60, 20)
+	r.a.Quit()
+	err := <-r.done
+	r.done <- err // for the rig's cleanup
+	uiMu.Lock()
+	defer uiMu.Unlock()
+	if sys != nil {
+		t.Fatalf("sys is %T after Run returned", sys)
+	}
+}
+
 // text is the simulated terminal's contents, one line per row.
 func (r *tuiRig) text() string {
 	cells, w, h := r.scr.GetContents()
