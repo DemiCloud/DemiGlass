@@ -48,3 +48,40 @@ func TestFocusFromCode(t *testing.T) {
 		t.Errorf("b moved to %d after Focus(nil)", b.Selected)
 	}
 }
+
+func TestClickKeepsKeyboardFocus(t *testing.T) {
+	var a, b VirtualGrid
+	for _, g := range []*VirtualGrid{&a, &b} {
+		g.Len = func() int { return 40 }
+		g.Selected = -1
+	}
+	b.Cell = func(c *Canvas, i int, r Rect) {
+		c.ContextMenu(r, func() []MenuItem { return []MenuItem{{Label: "Open"}} })
+	}
+	s := NewSim(Config{Root: twoGrids{&a, &b}}, 400, 400)
+	defer s.Close()
+
+	moves := func(what string) {
+		t.Helper()
+		was := b.Selected
+		s.Key(scRight)
+		if b.Selected != was+1 || a.Selected != -1 {
+			t.Errorf("%s: a=%d b=%d, want a=-1 b=%d", what, a.Selected, b.Selected, was+1)
+		}
+	}
+	s.App().Focus(&b)
+	s.Frame()
+	s.Click(20, 220)
+	s.Frame()
+	moves("click on the focused grid")
+	s.RightClick(20, 220)
+	if err := s.ClickText("Open"); err != nil {
+		t.Fatal(err)
+	}
+	moves("after a context menu item")
+	s.App().Focus(&a)
+	s.Frame()
+	s.Key(scTab)
+	s.Click(20, 220)
+	moves("click after Tab")
+}

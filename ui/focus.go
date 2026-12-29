@@ -60,6 +60,16 @@ func (f *focusState) stopIndex() int {
 	return -1
 }
 
+// stopAt is the key of the topmost stop under x, y, or nil.
+func (f *focusState) stopAt(x, y int32) any {
+	for i := len(f.stops) - 1; i >= 0; i-- {
+		if f.stops[i].r.has(x, y) {
+			return f.stops[i].key
+		}
+	}
+	return nil
+}
+
 // endFrame drops a text focus whose editor was not drawn, so a field that
 // left the tree never keeps receiving keys.
 func (f *focusState) endFrame() {

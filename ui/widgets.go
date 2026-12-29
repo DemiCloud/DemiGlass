@@ -99,9 +99,15 @@ func (a *App) kbStop(key any, r Rect, fn func(), focused, kbOn *bool) {
 }
 
 func (a *App) click(double bool) {
-	a.focusKey = nil
 	a.pressOn = false
 	top := a.top()
+	// The keyboard stays where it is for a click on the control that has it,
+	// or on a menu or drop-down; any other click takes it away.
+	held := a.focusKey
+	if top != layerPopup && a.stopAt(a.mx, a.my) != held {
+		a.focusKey = nil
+	}
+	field, area := a.focus, a.focusArea
 	for i := len(a.hits) - 1; i >= 0; i-- {
 		h := a.hits[i]
 		if h.layer < top {
@@ -112,6 +118,10 @@ func (a *App) click(double bool) {
 		}
 		if a.mx >= h.x && a.mx < h.x+h.w && a.my >= h.y && a.my < h.y+h.h {
 			h.fn(double)
+			// A click that put the caret elsewhere moved the keyboard too.
+			if a.focusKey == held && (a.focus != field || a.focusArea != area) {
+				a.focusKey = nil
+			}
 			return
 		}
 	}
