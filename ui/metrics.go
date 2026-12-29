@@ -53,6 +53,8 @@ type Metrics struct {
 	RadioSize  float64 // radio button circle
 	TipW       float64 // widest a tooltip grows before its text wraps
 	PanelEdge  float64 // the strip along a Panel's edge that resizes it
+	TileW      float64 // VirtualGrid cell width, unless CellW is set
+	TileH      float64 // VirtualGrid cell height, unless CellH is set
 }
 
 // PixelMetrics is the default size set for a window: logical pixels.
@@ -63,7 +65,7 @@ func PixelMetrics() Metrics {
 		ThumbMin: 24, CheckSize: 20, TabH: 30, TabPad: 14, ArrowW: 12,
 		ItemH: 30, SepH: 9, PopupPad: 4, MenuIndent: 28, MenuTail: 14, PopupW: 200, MenuExtra: 72,
 		BarPad: 6, LabelPad: 10, ThumbW: 16, ProgressH: 8, ProgressLH: 20, SwitchW: 36, DropGap: 4,
-		ButtonMinW: 72, FieldMinW: 80, FieldPad: 12, DropW: 28, SpinW: 20, GlyphW: 24, RadioSize: 18, TipW: 320, PanelEdge: 5,
+		ButtonMinW: 72, FieldMinW: 80, FieldPad: 12, DropW: 28, SpinW: 20, GlyphW: 24, RadioSize: 18, TipW: 320, PanelEdge: 5, TileW: 96, TileH: 96,
 	}
 }
 
@@ -87,7 +89,7 @@ func CellMetrics() Metrics {
 		ThumbMin: 1, CheckSize: 3, TabH: 1, TabPad: 1, ArrowW: 1,
 		ItemH: 1, SepH: 1, PopupPad: 0, MenuIndent: 3, MenuTail: 1, PopupW: 20, MenuExtra: 8,
 		BarPad: 0, LabelPad: 1, ThumbW: 1, ProgressH: 1, ProgressLH: 1, SwitchW: 4, DropGap: 0,
-		ButtonMinW: 8, FieldMinW: 8, FieldPad: 1, DropW: 2, SpinW: 2, GlyphW: 2, RadioSize: 3, TipW: 48, PanelEdge: 1,
+		ButtonMinW: 8, FieldMinW: 8, FieldPad: 1, DropW: 2, SpinW: 2, GlyphW: 2, RadioSize: 3, TipW: 48, PanelEdge: 1, TileW: 12, TileH: 5,
 	}
 }
 
@@ -102,7 +104,7 @@ func (a *App) metrics() Metrics {
 	m := a.baseMetrics()
 	if k := a.rd.tscale(); k != 1 { // what holds text grows with it; the rest (gaps, bars, thumbs) does not
 		for _, v := range []*float64{&m.ControlH, &m.RowH, &m.HeaderH, &m.ToolbarH, &m.StatusH, &m.MenuBarH,
-			&m.TabH, &m.ItemH, &m.ProgressLH, &m.CheckSize, &m.ArrowW, &m.MenuIndent, &m.MenuTail, &m.MenuExtra, &m.PopupW, &m.ButtonMinW, &m.FieldMinW} {
+			&m.TabH, &m.ItemH, &m.ProgressLH, &m.CheckSize, &m.ArrowW, &m.MenuIndent, &m.MenuTail, &m.MenuExtra, &m.PopupW, &m.ButtonMinW, &m.FieldMinW, &m.TileW, &m.TileH} {
 			*v *= k
 		}
 	}
@@ -164,6 +166,8 @@ func (a *App) baseMetrics() Metrics {
 	fill(&m.GlyphW, def.GlyphW)
 	fill(&m.TipW, def.TipW)
 	fill(&m.RadioSize, def.RadioSize)
+	fill(&m.TileW, def.TileW)
+	fill(&m.TileH, def.TileH)
 	return m
 }
 

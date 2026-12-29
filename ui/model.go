@@ -179,3 +179,6 @@ func (l *VirtualList) Bind(m Model[int]) { bind(m, &l.OnChange, l.Select) }
 
 // Bind shows m, the chosen texts, in the box and writes changes back.
 func (mc *MultiCombo) Bind(m Model[[]string]) { bind(m, &mc.OnChange, mc.SetValues) }
+
+// Bind shows m, the chosen cell, in the grid and writes changes back.
+func (g *VirtualGrid) Bind(m Model[int]) { bind(m, &g.OnChange, g.Select) }
