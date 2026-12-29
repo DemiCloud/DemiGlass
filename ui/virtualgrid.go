@@ -176,13 +176,7 @@ func (g *VirtualGrid) Draw(c *Canvas, r Rect) {
 	}
 	n := g.n
 	if n > 0 {
-		on := a.stop(g, r, nil, nil)
-		if on {
-			g.focused = true
-		} else if g.kbOn {
-			g.focused = false
-		}
-		g.kbOn = on
+		a.kbStop(g, r, nil, &g.focused, &g.kbOn)
 	}
 	border := a.controlLine()
 	if g.focused {

@@ -81,6 +81,23 @@ func (a *App) stop(key any, r Rect, fn func(), f *Field) bool {
 	return key == a.focusKey
 }
 
+// kbStop registers a widget as a tab stop and keeps its flags: focused is
+// whether it takes keys, kbOn whether it had the keyboard focus last frame. A
+// widget focused by a click loses it when the keyboard goes to another stop or
+// App.Focus moves it. A popup or modal over the widget changes neither.
+func (a *App) kbStop(key any, r Rect, fn func(), focused, kbOn *bool) {
+	if a.layer < a.top() {
+		return
+	}
+	on := a.stop(key, r, fn, nil)
+	if on {
+		*focused = true
+	} else if *kbOn || a.focusKey != nil || a.dropping {
+		*focused = false
+	}
+	*kbOn = on
+}
+
 func (a *App) click(double bool) {
 	a.focusKey = nil
 	a.pressOn = false

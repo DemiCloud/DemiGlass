@@ -130,19 +130,36 @@ func (c *Canvas) OnTop(fn func(*Canvas)) {
 	c.a.onTop = append(c.a.onTop, fn)
 }
 
-// Focusable is a *Field, *TextArea, *Combo or *MultiCombo.
-type Focusable interface{ grab(a *App) }
+// Focusable is a widget App.Focus can give the keyboard to.
+type Focusable interface{ takeKeys(a *App) }
 
-func (t *TextArea) grab(a *App) { a.focusArea, a.focus, a.focusKey = t, nil, nil }
-func (f *Field) grab(a *App)    { a.focus, a.focusArea, a.focusKey = f, nil, nil }
-func (cb *Combo) grab(a *App) {
+func (t *TextArea) takeKeys(a *App) { a.focusArea, a.focus, a.focusKey = t, nil, nil }
+func (f *Field) takeKeys(a *App)    { a.focus, a.focusArea, a.focusKey = f, nil, nil }
+func (cb *Combo) takeKeys(a *App) {
 	a.focus, a.focusArea, a.focusKey = nil, nil, cb
-	cb.focused = true
+	cb.focused = !cb.Disabled
 }
-func (mc *MultiCombo) grab(a *App) {
+func (mc *MultiCombo) takeKeys(a *App) {
 	a.focus, a.focusArea, a.focusKey = nil, nil, mc
-	mc.focused = true
+	mc.focused = !mc.Disabled
 }
+func (w *DatePicker) takeKeys(a *App)  { a.grabStop(w, &w.focused, !w.Disabled) }
+func (w *Expander) takeKeys(a *App)    { a.grabStop(w, &w.focused, true) }
+func (w *Graph) takeKeys(a *App)       { a.grabStop(w, &w.focused, true) }
+func (w *Link) takeKeys(a *App)        { a.grabStop(w, &w.focused, !w.Disabled) }
+func (w *List) takeKeys(a *App)        { a.grabStop(w, &w.focused, true) }
+func (w *Radio) takeKeys(a *App)       { a.grabStop(w, &w.focused, !w.Disabled) }
+func (w *ScrollView) takeKeys(a *App)  { a.grabStop(w, &w.focused, true) }
+func (w *Slider) takeKeys(a *App)      { a.grabStop(w, &w.focused, !w.Disabled) }
+func (w *Spin) takeKeys(a *App)        { a.grabStop(w, &w.focused, !w.Disabled) }
+func (w *Splitter) takeKeys(a *App)    { a.grabStop(w, &w.focused, true) }
+func (w *Switch) takeKeys(a *App)      { a.grabStop(w, &w.focused, !w.Disabled) }
+func (w *Table) takeKeys(a *App)       { a.grabStop(w, &w.focused, true) }
+func (w *Tabs) takeKeys(a *App)        { a.grabStop(w, &w.focused, true) }
+func (w *Timeline) takeKeys(a *App)    { a.grabStop(w, &w.focused, true) }
+func (w *Tree) takeKeys(a *App)        { a.grabStop(w, &w.focused, true) }
+func (w *VirtualGrid) takeKeys(a *App) { a.grabStop(w, &w.focused, true) }
+func (w *VirtualList) takeKeys(a *App) { a.grabStop(w, &w.focused, true) }
 
 // Focused reports whether t has the keyboard focus.
 func (c *Canvas) Focused(t Focusable) bool {
@@ -157,19 +174,56 @@ func (c *Canvas) Focused(t Focusable) bool {
 		return v.focused && c.a.focusKey == any(v)
 	case *MultiCombo:
 		return v.focused && c.a.focusKey == any(v)
+	case *DatePicker:
+		return v.focused && c.a.ownsKeys(v)
+	case *Expander:
+		return v.focused && c.a.ownsKeys(v)
+	case *Graph:
+		return v.focused && c.a.ownsKeys(v)
+	case *Link:
+		return v.focused && c.a.ownsKeys(v)
+	case *List:
+		return v.focused && c.a.ownsKeys(v)
+	case *Radio:
+		return v.focused && c.a.ownsKeys(v)
+	case *ScrollView:
+		return v.focused && c.a.ownsKeys(v)
+	case *Slider:
+		return v.focused && c.a.ownsKeys(v)
+	case *Spin:
+		return v.focused && c.a.ownsKeys(v)
+	case *Splitter:
+		return v.focused && c.a.ownsKeys(v)
+	case *Switch:
+		return v.focused && c.a.ownsKeys(v)
+	case *Table:
+		return v.focused && c.a.ownsKeys(v)
+	case *Tabs:
+		return v.focused && c.a.ownsKeys(v)
+	case *Timeline:
+		return v.focused && c.a.ownsKeys(v)
+	case *Tree:
+		return v.focused && c.a.ownsKeys(v)
+	case *VirtualGrid:
+		return v.focused && c.a.ownsKeys(v)
+	case *VirtualList:
+		return v.focused && c.a.ownsKeys(v)
 	}
 	return false
 }
 
-// Focus gives the keyboard to t (a *Field, *TextArea, *Combo or *MultiCombo); nil takes it away.
+// Focus gives the keyboard to t, any widget with keys of its own (a *Field,
+// *TextArea, *Table, *List, *VirtualGrid and so on); nil takes it away.
 // Call it on the UI goroutine: from an event handler or callback, or from
 // inside App.Post. The next frame shows the caret.
 func (a *App) Focus(t Focusable) {
 	a.assertUI("Focus")
 	if t == nil {
 		a.focus, a.focusArea, a.focusKey = nil, nil, nil
+		a.moved = true
 	} else {
-		t.grab(a)
+		a.moved = true
+		t.takeKeys(a)
 	}
 	a.dirty = true
 }

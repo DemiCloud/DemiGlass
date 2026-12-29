@@ -85,13 +85,7 @@ func (s *Splitter) Draw(c *Canvas, r Rect) (Rect, Rect) {
 		pb = Rect{r.X, r.Y + n + d, r.W, s.avail - n}
 	}
 
-	on := a.stop(s, s.div, nil, nil)
-	if on {
-		s.focused = true
-	} else if s.kbOn {
-		s.focused = false
-	}
-	s.kbOn = on
+	a.kbStop(s, s.div, nil, &s.focused, &s.kbOn)
 
 	a.note(Node{Role: RoleSplitter, Name: lang.Splitter, Value: strconv.Itoa(int(s.pos()*100+.5)) + "%", R: s.div, Focused: s.kbOn})
 	hover := !s.drag && c.Hovered(s.div) && a.popup == nil

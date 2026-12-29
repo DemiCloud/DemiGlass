@@ -171,13 +171,7 @@ func (t *Tree) Draw(c *Canvas, r Rect) {
 	t.rebuild()
 	t.clamp()
 	if len(t.rows) > 0 {
-		on := a.stop(t, r, nil, nil)
-		if on {
-			t.focused = true
-		} else if t.kbOn {
-			t.focused = false
-		}
-		t.kbOn = on
+		a.kbStop(t, r, nil, &t.focused, &t.kbOn)
 	}
 	border := a.controlLine()
 	if t.focused {

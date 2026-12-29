@@ -301,15 +301,7 @@ func (mc *MultiCombo) Draw(c *Canvas, x, y, w int32) int32 {
 	padR := a.ux(m.DropW)
 	mc.arrow = Rect{x + w - padR, y, padR, h}
 	if !mc.Disabled && (len(mc.Items) > 0 || mc.AllowCustom) {
-		on := a.stop(mc, mc.rect, mc.openList, nil)
-		if on {
-			mc.focused = true
-		} else if mc.kbOn && a.layer >= a.top() { // a popup over it hides the stop but keeps the focus
-			mc.focused = false
-		}
-		if a.layer >= a.top() {
-			mc.kbOn = on
-		}
+		a.kbStop(mc, mc.rect, mc.openList, &mc.focused, &mc.kbOn)
 	}
 	if (!mc.focused || mc.Disabled) && mc.fld.Text != "" {
 		mc.blur()

@@ -45,13 +45,7 @@ func (s *Switch) Draw(c *Canvas, x, y int32) int32 {
 	}
 	s.rect = Rect{x, y, w, h}
 	if !s.Disabled {
-		on := a.stop(s, s.rect, nil, nil)
-		if on {
-			s.focused = true
-		} else if s.kbOn {
-			s.focused = false
-		}
-		s.kbOn = on
+		a.kbStop(s, s.rect, nil, &s.focused, &s.kbOn)
 	}
 	a.note(Node{Role: RoleSwitch, Name: s.Label, R: s.rect, Focused: s.kbOn && !s.Disabled, Checked: s.On, Disabled: s.Disabled, Invoke: func() { s.Set(!s.On) }})
 	ty := y + (h-th2)/2

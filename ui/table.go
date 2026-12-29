@@ -756,13 +756,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	}
 	t.layout()
 	t.clamp()
-	on := a.stop(t, r, nil, nil)
-	if on {
-		t.focused = true
-	} else if t.kbOn {
-		t.focused = false
-	}
-	t.kbOn = on
+	a.kbStop(t, r, nil, &t.focused, &t.kbOn)
 	th := a.theme
 	a.note(Node{Role: RoleTable, R: r})
 	c.Fill(r, th.Field)

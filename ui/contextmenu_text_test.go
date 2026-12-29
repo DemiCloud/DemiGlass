@@ -23,7 +23,7 @@ func TestContextMenuOverSelectableText(t *testing.T) {
 	v := &ctxTextView{}
 	s := NewSim(Config{Root: v}, 320, 240)
 	s.Frame()
-	rightClick(s, 20, 18)
+	s.RightClick(20, 18)
 	if !s.Has("Play") || s.Has("Copy") {
 		t.Fatalf("nothing selected: want the app's menu alone, got %q", s.Texts())
 	}
@@ -33,7 +33,7 @@ func TestContextMenuOverSelectableText(t *testing.T) {
 
 	s.send(Event{Kind: EventMouseDown, X: 20, Y: 18, Button: 1, Clicks: 2}) // takes the word
 	s.send(Event{Kind: EventMouseUp, X: 20, Y: 18, Button: 1})
-	rightClick(s, 20, 18)
+	s.RightClick(20, 18)
 	if !s.Has("Play") || !s.Has("Copy") {
 		t.Fatalf("selected: want the app's items and Copy, got %q", s.Texts())
 	}
@@ -46,7 +46,7 @@ func TestContextMenuOverSelectableText(t *testing.T) {
 
 	v.empty = true
 	s.App().tsel.active = false
-	rightClick(s, 20, 18)
+	s.RightClick(20, 18)
 	if !s.Has("Copy all") {
 		t.Fatalf("an app menu with no items must leave the text's menu, got %q", s.Texts())
 	}

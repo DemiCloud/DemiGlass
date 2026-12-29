@@ -93,13 +93,7 @@ func (t *Tabs) Draw(c *Canvas, r Rect) Rect {
 	}
 
 	if len(t.Titles) > 0 {
-		on := a.stop(t, t.bar, nil, nil)
-		if on {
-			t.focused = true
-		} else if t.kbOn {
-			t.focused = false
-		}
-		t.kbOn = on
+		a.kbStop(t, t.bar, nil, &t.focused, &t.kbOn)
 	}
 	a.note(Node{Role: RoleTabList, R: t.bar})
 	c.Fill(t.bar, th.Bar)

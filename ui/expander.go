@@ -39,13 +39,7 @@ func (e *Expander) Draw(c *Canvas, x, y, w int32) int32 {
 	th := a.theme
 	h := a.uy(a.metrics().ControlH)
 	e.rect = Rect{x, y, w, h}
-	on := a.stop(e, e.rect, nil, nil)
-	if on {
-		e.focused = true
-	} else if e.kbOn {
-		e.focused = false
-	}
-	e.kbOn = on
+	a.kbStop(e, e.rect, nil, &e.focused, &e.kbOn)
 	a.note(Node{Role: RoleButton, Name: e.Title, R: e.rect, Focused: e.kbOn, Expandable: true, Expanded: e.Open, Invoke: func() { e.Set(!e.Open) }})
 	if c.Hovered(e.rect) {
 		a.round(x, y, w, h, a.px(4), th.Highlight)

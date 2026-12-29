@@ -114,16 +114,10 @@ func TestExpanderTab(t *testing.T) {
 	}
 }
 
-func rightClick(s *Sim, x, y int32) {
-	s.Move(x, y)
-	s.send(Event{Kind: EventMouseDown, X: x, Y: y, Button: 3, Clicks: 1})
-	s.send(Event{Kind: EventMouseUp, X: x, Y: y, Button: 3})
-}
-
 func TestContextMenu(t *testing.T) {
 	s, _, log := newNW()
-	rightClick(s, 500, 500) // outside the window: nothing
-	rightClick(s, 50, 120)
+	s.RightClick(500, 500) // outside the window: nothing
+	s.RightClick(50, 120)
 	if s.App().popup == nil || !s.Has("Copy") {
 		t.Fatal("menu not open")
 	}
@@ -131,19 +125,19 @@ func TestContextMenu(t *testing.T) {
 	if s.App().popup != nil {
 		t.Fatal("esc did not close")
 	}
-	rightClick(s, 50, 120)
+	s.RightClick(50, 120)
 	s.Click(250, 250) // outside the menu
 	if s.App().popup != nil || len(*log) != 0 {
 		t.Fatalf("click outside: %v", *log)
 	}
-	rightClick(s, 50, 120)
+	s.RightClick(50, 120)
 	if err := s.ClickText("Copy"); err != nil {
 		t.Fatal(err)
 	}
 	if len(*log) != 1 || (*log)[0] != "copy" || s.App().popup != nil {
 		t.Fatalf("pick: %v", *log)
 	}
-	rightClick(s, 50, 20) // outside r
+	s.RightClick(50, 20) // outside r
 	if s.App().popup != nil {
 		t.Fatal("opened outside r")
 	}

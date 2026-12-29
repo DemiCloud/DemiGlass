@@ -42,13 +42,7 @@ func (r *Radio) Draw(c *Canvas, x, y, w int32) int32 {
 	h := r.rowH * int32(len(r.Items))
 	r.rect = Rect{x, y, w, h}
 	if !r.Disabled && len(r.Items) > 0 {
-		on := a.stop(r, r.rect, nil, nil)
-		if on {
-			r.focused = true
-		} else if r.kbOn {
-			r.focused = false
-		}
-		r.kbOn = on
+		a.kbStop(r, r.rect, nil, &r.focused, &r.kbOn)
 	}
 	s := a.either(18, 3*cellW)
 	gap := a.ux(a.metrics().LabelPad)

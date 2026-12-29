@@ -86,6 +86,21 @@ func (s *Sim) Click(x, y int32) {
 	s.send(Event{Kind: EventMouseUp, X: x, Y: y, Button: 1})
 }
 
+// RightClick presses and releases the right button at x, y, which opens the
+// context menu there.
+func (s *Sim) RightClick(x, y int32) {
+	s.Move(x, y)
+	s.send(Event{Kind: EventMouseDown, X: x, Y: y, Button: 3, Clicks: 1})
+	s.send(Event{Kind: EventMouseUp, X: x, Y: y, Button: 3})
+}
+
+// DoubleClick clicks the left button twice at x, y.
+func (s *Sim) DoubleClick(x, y int32) {
+	s.Click(x, y)
+	s.send(Event{Kind: EventMouseDown, X: x, Y: y, Button: 1, Clicks: 2})
+	s.send(Event{Kind: EventMouseUp, X: x, Y: y, Button: 1})
+}
+
 // Key presses and releases the key with USB HID scancode sc; mods may hold
 // "ctrl", "shift" or "alt", which are released with it.
 func (s *Sim) Key(sc int32, mods ...string) {
@@ -149,6 +164,24 @@ func (s *Sim) ClickText(text string) error {
 	x, y, err := s.centre(text)
 	if err == nil {
 		s.Click(x, y)
+	}
+	return err
+}
+
+// RightClickText right-clicks the centre of the topmost text matching text.
+func (s *Sim) RightClickText(text string) error {
+	x, y, err := s.centre(text)
+	if err == nil {
+		s.RightClick(x, y)
+	}
+	return err
+}
+
+// DoubleClickText double-clicks the centre of the topmost text matching text.
+func (s *Sim) DoubleClickText(text string) error {
+	x, y, err := s.centre(text)
+	if err == nil {
+		s.DoubleClick(x, y)
 	}
 	return err
 }

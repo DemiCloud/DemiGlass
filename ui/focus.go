@@ -13,6 +13,8 @@ type focusState struct {
 	flashEnd  time.Time // until when the focused button shows pressed after Enter or Space
 	focusSeen bool      // the focused Field or TextArea was drawn this frame
 	cellEd    *Table    // the table with a cell being edited, whose editor has the focus
+	moved     bool      // App.Focus moved the keyboard since the last frame began
+	dropping  bool      // this frame takes it from widgets that only had it by a click
 
 	stops []tabStop   // the controls Tab visits, in draw order
 	stopN map[any]int // how often each stop key was used this frame
@@ -40,6 +42,7 @@ func (f *focusState) restoreFocus(s focusSave) {
 // beginFrame starts a frame: drawing marks the focused editor as seen.
 func (f *focusState) beginFrame() {
 	f.focusSeen = false
+	f.dropping, f.moved = f.moved, false
 	f.stops = f.stops[:0]
 	clear(f.stopN)
 }
@@ -123,3 +126,15 @@ const flashFor = 120 * time.Millisecond
 
 // flashLive reports whether the pressed look from flash is still on.
 func (f *focusState) flashLive() bool { return time.Now().Before(f.flashEnd) }
+
+// grabStop is Focusable.takeKeys for a widget that is a tab stop: key is its
+// pointer and focused its own flag, false when it takes no input.
+func (f *focusState) grabStop(key any, focused *bool, ok bool) {
+	f.focus, f.focusArea, f.focusKey = nil, nil, key
+	*focused = ok
+}
+
+// ownsKeys reports whether nothing but key holds the text or keyboard focus.
+func (f *focusState) ownsKeys(key any) bool {
+	return f.focus == nil && f.focusArea == nil && (f.focusKey == nil || f.focusKey == key)
+}

@@ -119,15 +119,7 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	h := a.uy(a.metrics().ControlH)
 	cb.rect = Rect{x, y, w, h}
 	if !cb.Disabled && (cb.typing() || len(cb.Items) > 0) {
-		on := a.stop(cb, cb.rect, cb.open, nil)
-		if on {
-			cb.focused = true
-		} else if cb.kbOn && a.layer >= a.top() { // a popup over it hides the stop but keeps the focus
-			cb.focused = false
-		}
-		if a.layer >= a.top() {
-			cb.kbOn = on
-		}
+		a.kbStop(cb, cb.rect, cb.open, &cb.focused, &cb.kbOn)
 	}
 	if cb.editing && (!cb.focused || cb.Disabled) {
 		cb.commit()

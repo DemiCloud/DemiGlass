@@ -740,13 +740,7 @@ func (g *Graph) Draw(c *Canvas, r Rect) {
 	g.app = a
 	th := a.theme
 	g.rect = r
-	on := a.stop(g, r, nil, nil)
-	if on {
-		g.focused = true
-	} else if g.kbOn {
-		g.focused = false
-	}
-	g.kbOn = on
+	a.kbStop(g, r, nil, &g.focused, &g.kbOn)
 
 	if g.zoom == 0 {
 		g.zoom = 1
@@ -760,7 +754,7 @@ func (g *Graph) Draw(c *Canvas, r Rect) {
 	c.Fill(r, th.Surface)
 	if len(g.nodes) == 0 {
 		c.Text("No nodes", r.X+c.Px(8), r.Y+c.Px(6), 13, false, th.Muted)
-		a.note(Node{Role: RoleText, Name: "Graph", Value: "no nodes", R: r, Focused: on})
+		a.note(Node{Role: RoleText, Name: "Graph", Value: "no nodes", R: r, Focused: g.kbOn})
 		return
 	}
 
@@ -782,7 +776,7 @@ func (g *Graph) Draw(c *Canvas, r Rect) {
 	c.PopClip()
 
 	tlFrame(c, r, 1, th.ControlLine.orSurface(th.Line))
-	if on {
+	if g.kbOn {
 		tlFrame(c, r, c.Px(2), th.Accent)
 	}
 	if g.hover >= 0 && g.hover < len(g.nodes) {
@@ -797,7 +791,7 @@ func (g *Graph) Draw(c *Canvas, r Rect) {
 	if g.sel != "" {
 		val += ", selected " + g.sel
 	}
-	a.note(Node{Role: RoleText, Name: "Graph", Value: val, R: r, Focused: on})
+	a.note(Node{Role: RoleText, Name: "Graph", Value: val, R: r, Focused: g.kbOn})
 	if a.ax.on {
 		shown := 0
 		for i := range g.nodes {

@@ -77,13 +77,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	}
 	l.clamp()
 	if len(l.Items) > 0 {
-		on := a.stop(l, r, nil, nil)
-		if on {
-			l.focused = true
-		} else if l.kbOn {
-			l.focused = false
-		}
-		l.kbOn = on
+		a.kbStop(l, r, nil, &l.focused, &l.kbOn)
 	}
 	border := a.controlLine()
 	if l.focused {

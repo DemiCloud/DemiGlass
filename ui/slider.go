@@ -59,13 +59,7 @@ func (s *Slider) Draw(c *Canvas, x, y, w int32) int32 {
 	h := a.uy(a.metrics().ControlH)
 	s.rect = Rect{x, y, w, h}
 	if !s.Disabled {
-		on := a.stop(s, s.rect, nil, nil)
-		if on {
-			s.focused = true
-		} else if s.kbOn {
-			s.focused = false
-		}
-		s.kbOn = on
+		a.kbStop(s, s.rect, nil, &s.focused, &s.kbOn)
 	}
 	a.note(Node{Role: RoleSlider, Value: strconv.FormatFloat(s.Value, 'f', -1, 64), R: s.rect, Focused: s.kbOn && !s.Disabled, Disabled: s.Disabled})
 	d := a.ux(a.metrics().ThumbW)

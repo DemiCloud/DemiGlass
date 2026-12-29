@@ -25,13 +25,7 @@ func (l *Link) Draw(c *Canvas, x, y int32) int32 {
 	w := c.TextWidth(l.Text, 13, false)
 	l.rect = Rect{x, y, w, h}
 	if !l.Disabled {
-		on := a.stop(l, l.rect, nil, nil)
-		if on {
-			l.focused = true
-		} else if l.kbOn {
-			l.focused = false
-		}
-		l.kbOn = on
+		a.kbStop(l, l.rect, nil, &l.focused, &l.kbOn)
 	}
 	a.note(Node{Role: RoleLink, Name: l.Text, R: l.rect, Focused: l.kbOn && !l.Disabled, Disabled: l.Disabled, Invoke: func() {
 		if l.OnClick != nil {

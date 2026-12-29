@@ -290,13 +290,7 @@ func (t *Timeline) Draw(c *Canvas, r Rect) {
 	t.app = a
 	th := a.theme
 	t.rect = r
-	on := a.stop(t, r, nil, nil)
-	if on {
-		t.focused = true
-	} else if t.kbOn {
-		t.focused = false
-	}
-	t.kbOn = on
+	a.kbStop(t, r, nil, &t.focused, &t.kbOn)
 	t.hits = t.hits[:0]
 
 	size := 13.0
@@ -316,7 +310,7 @@ func (t *Timeline) Draw(c *Canvas, r Rect) {
 	}
 	if len(lanes) == 0 || t.plot.W < 8 || t.plot.H < 4 {
 		c.Text("No events", r.X+c.Px(8), r.Y+c.Px(6), size, false, th.Muted)
-		a.note(Node{Role: RoleText, Name: "Timeline", Value: "no events", R: r, Focused: on})
+		a.note(Node{Role: RoleText, Name: "Timeline", Value: "no events", R: r, Focused: t.kbOn})
 		return
 	}
 	t.drawAxis(c, size, lineH)
@@ -344,7 +338,7 @@ func (t *Timeline) Draw(c *Canvas, r Rect) {
 		c.PopClip()
 	}
 	tlFrame(c, r, 1, th.ControlLine.orSurface(th.Line))
-	if on {
+	if t.kbOn {
 		tlFrame(c, r, c.Px(2), th.Accent)
 	}
 
@@ -361,7 +355,7 @@ func (t *Timeline) Draw(c *Canvas, r Rect) {
 	if t.selSet {
 		val += ", selected " + t.describe(t.sel)
 	}
-	a.note(Node{Role: RoleText, Name: name, Value: val, R: r, Focused: on})
+	a.note(Node{Role: RoleText, Name: name, Value: val, R: r, Focused: t.kbOn})
 	if a.ax.on {
 		for i, h := range t.hits {
 			if i >= 200 {
