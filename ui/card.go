@@ -102,7 +102,7 @@ func (k *Card) Draw(c *Canvas, r Rect) Rect {
 
 // StatTile is a small card showing one figure: Label (with Icon) above a
 // large Value, and an optional Delta line in the accent colour under it. If
-// OnClick is set the tile is a button: it lightens under the pointer and
+// OnClick is set the tile is a button: it lightens under the pointer (which turns to a hand) and
 // calls OnClick, for example to jump to the tab that explains the figure.
 //
 // Image, if set, replaces Icon in a window, as on Card, tinted in the accent
@@ -137,6 +137,7 @@ func (s *StatTile) Draw(c *Canvas, r Rect) {
 		if c.Hovered(r) {
 			fill = th.SurfaceHover
 		}
+		c.HandCursor(r)
 		c.OnClick(r, func(bool) { s.OnClick() })
 	}
 	drawPanel(c, r, fill)

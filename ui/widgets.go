@@ -1382,10 +1382,29 @@ func (a *App) copyText(text string) {
 	a.say("Copied", false)
 }
 
-// selMenu is a right click's menu over selectable text: copy the
-// selection (or the line under the mouse), or the region's whole text.
+// selMenu is a right click's menu over selectable text. Where the app has a
+// ContextMenu there, it opens that, with Copy if text is selected;
+// otherwise copy the selection (or the line under the mouse), or the
+// region's whole text.
 func (a *App) selMenu(h *selHit) {
-	if from, to := a.tsel.span(); !a.tsel.active || a.tsel.region != h.region || from == to && !a.tsel.whole {
+	from, to := a.tsel.span()
+	selected := a.tsel.active && a.tsel.region == h.region && (from != to || a.tsel.whole)
+	a.popup, a.menuAt = nil, nil
+	a.rightClicking = true
+	a.click(false)
+	a.rightClicking = false
+	if a.menuAt != nil {
+		if selected {
+			text := a.selected_()
+			a.menuMore = []MenuItem{{Label: lang.Copy, Shortcut: "Ctrl+C", Do: func() { a.copyText(text) }}}
+		}
+		a.menuAt()
+		a.menuMore = nil
+	}
+	if a.popup != nil {
+		return
+	}
+	if !selected {
 		a.tsel = textSel{region: h.region, from: selPos{h.idx, 0}, to: selPos{h.idx, a.lineLen(h.region, h.idx)}, active: true, whole: h.text == ""}
 	}
 	// Taken as the menu opens: the click choosing Copy mustn't be able

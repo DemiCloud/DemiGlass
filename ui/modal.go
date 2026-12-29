@@ -12,7 +12,10 @@ type overlayState struct {
 	popup  *popup
 	modals []modalEntry
 	menuAt func()
-	onTop  []func(*Canvas) // Canvas.OnTop work, drawn after the modals
+	// menuMore follows the items of a Canvas.ContextMenu as it opens: Copy,
+	// for a right click over selected text.
+	menuMore []MenuItem
+	onTop    []func(*Canvas) // Canvas.OnTop work, drawn after the modals
 	panelState
 }
 

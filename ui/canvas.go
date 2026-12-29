@@ -261,6 +261,14 @@ func (c *Canvas) OnClick(r Rect, fn func(double bool)) { c.a.clipHit(r.X, r.Y, r
 // Hovered reports whether the pointer is over r.
 func (c *Canvas) Hovered(r Rect) bool { return c.a.hovered(r.X, r.Y, r.W, r.H) }
 
+// HandCursor shows the pointing hand while the pointer is over r: it marks an
+// area made clickable with OnClick. A terminal has no pointer to change.
+func (c *Canvas) HandCursor(r Rect) {
+	if c.Hovered(r) {
+		c.a.win.cursor = CursorHand
+	}
+}
+
 // PushClip clips drawing to r, within the current clip.
 func (c *Canvas) PushClip(r Rect) { c.a.pushClip(r.X, r.Y, r.W, r.H) }
 
