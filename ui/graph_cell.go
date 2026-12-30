@@ -5,9 +5,8 @@ import (
 	"slices"
 )
 
-// Graph on a character grid: nodes are one-row blocks, edges are box lines
-// where level or upright and braille dots where slanted, and the pixel scale only decides which cell a node
-// lands on.
+// Graph on a character grid: nodes are one-row blocks, edges are braille dots,
+// and the pixel scale only decides which cell a node lands on.
 
 const gcw, gch = int32(cellW), int32(cellH)
 
@@ -37,12 +36,12 @@ func (g *Graph) drawEdgesCell(c *Canvas, r Rect, sc float64) {
 		if col.A == 0 {
 			col = line
 		}
-		gCellLine(c, &dots, c0, r0, c1, r1, col, e.Dashed, e.Width >= 2)
+		gCellLine(&dots, c0, r0, c1, r1, col, e.Dashed, e.Width >= 2)
 	}
 	dots.draw(c)
 }
 
-// gDots gathers the braille dots of the slanted edges, two across and four down
+// gDots gathers the braille dots of the edges, two across and four down
 // in each cell, so that edges sharing a cell merge instead of covering each
 // other.
 type gDots struct {
@@ -84,38 +83,10 @@ func (d *gDots) draw(c *Canvas) {
 	}
 }
 
-// gCellLine draws from cell (c0,r0) to (c1,r1). A level or upright edge is box
-// lines, drawn at once; a slanted one is braille dots added to d, which box
-// glyphs cannot draw without steps.
-func gCellLine(c *Canvas, d *gDots, c0, r0, c1, r1 int32, col RGBA, dashed, heavy bool) {
+// gCellLine adds the dots of the edge from cell (c0,r0) to (c1,r1) to d.
+func gCellLine(d *gDots, c0, r0, c1, r1 int32, col RGBA, dashed, heavy bool) {
 	dc, dr := c1-c0, r1-r0
 	if dc == 0 && dr == 0 {
-		return
-	}
-	if dc == 0 || dr == 0 {
-		s := "─"
-		switch {
-		case dc == 0 && dashed && heavy:
-			s = "╏"
-		case dc == 0 && dashed:
-			s = "╎"
-		case dc == 0 && heavy:
-			s = "┃"
-		case dc == 0:
-			s = "│"
-		case dashed && heavy:
-			s = "╍"
-		case dashed:
-			s = "╌"
-		case heavy:
-			s = "━"
-		}
-		n := max(absInt32(dc), absInt32(dr))
-		for k := int32(0); k <= n; k++ {
-			if !dashed || k%2 == 0 {
-				c.a.rd.text(s, (c0+dc/n*k)*gcw, (r0+dr/n*k)*gch, 12, false, col)
-			}
-		}
 		return
 	}
 	// From the middle of one cell to the middle of the other.
