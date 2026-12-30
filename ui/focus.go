@@ -18,6 +18,7 @@ type focusState struct {
 	focusKey  any          // key of the keyboard-focused stop, nil none
 	flashEnd  time.Time    // until when the focused button shows pressed after Enter or Space
 	focusSeen bool         // the focused Field or TextArea was drawn this frame
+	rowDrag   *List        // a list row being dragged away from its list
 	inline    inlineEditor // the widget with a field over one of its rows or cells
 	moved     bool         // App.Focus moved the keyboard since the last frame began
 	dropping  bool         // this frame takes it from widgets that only had it by a click

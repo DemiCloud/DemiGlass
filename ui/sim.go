@@ -101,6 +101,16 @@ func (s *Sim) DoubleClick(x, y int32) {
 	s.send(Event{Kind: EventMouseUp, X: x, Y: y, Button: 1})
 }
 
+// Drag presses the left button at x1, y1, moves to x2, y2 and releases it
+// there, to drag a row or a DragSource.
+func (s *Sim) Drag(x1, y1, x2, y2 int32) {
+	s.Move(x1, y1)
+	s.send(Event{Kind: EventMouseDown, X: x1, Y: y1, Button: 1, Clicks: 1})
+	s.Move((x1+x2)/2, (y1+y2)/2)
+	s.Move(x2, y2)
+	s.send(Event{Kind: EventMouseUp, X: x2, Y: y2, Button: 1})
+}
+
 // Key presses and releases the key with USB HID scancode sc; mods may hold
 // "ctrl", "shift" or "alt", which are released with it.
 func (s *Sim) Key(sc int32, mods ...string) {

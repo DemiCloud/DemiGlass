@@ -991,6 +991,7 @@ func (a *App) render() {
 	a.beginFrame()
 	a.beginPointer()
 	a.drag.beginDrag()
+	a.rowDrag = nil
 	a.a11yBegin()
 	a.beginSelect()
 	a.layer = layerPage
@@ -1062,6 +1063,9 @@ func (a *App) render() {
 	a.drawPopup()
 	a.drawToasts()
 	a.drawDrag()
+	if a.rowDrag != nil {
+		a.rowDrag.drawLifted(&Canvas{a})
+	}
 	a.drawTooltip()
 	a.a11yEnd()
 	a.endFrame()

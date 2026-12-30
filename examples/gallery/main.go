@@ -50,6 +50,7 @@ type gallery struct {
 	steps  ui.Steps
 	picked string
 	list   ui.List
+	chosen ui.List // rows drag between list and chosen
 	vlist  ui.VirtualList
 	tiles  ui.VirtualGrid
 	split  ui.Splitter
@@ -221,6 +222,16 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 			return true
 		}
 		s.list.OnCancel = drop
+		s.chosen = ui.List{Selected: -1}
+		take := func(to *ui.List) func(*ui.List, int, int) {
+			return func(from *ui.List, i, at int) {
+				item := from.Items[i]
+				from.Items = slices.Delete(from.Items, i, i+1)
+				to.Items = slices.Insert(to.Items, at, item)
+			}
+		}
+		s.list.DragTo, s.list.OnReceive = []*ui.List{&s.chosen}, take(&s.list)
+		s.chosen.DragTo, s.chosen.OnReceive = []*ui.List{&s.list}, take(&s.chosen)
 		s.list.OnRemove = func(i int) { // the X, or Delete
 			s.list.Items = slices.Delete(s.list.Items, i, i+1)
 			if s.list.Selected > i || s.list.Selected >= len(s.list.Items) {
@@ -264,6 +275,7 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 		s.vlist.RowH = func(i int) int32 { return 1 + int32(i%3) }
 	}
 	s.list.Draw(c, ui.Rect{X: cols[1].X, Y: cols[1].Y, W: min(cols[1].W, c.Cols(200, 25)), H: c.Rows(220, 14)})
+	s.chosen.Draw(c, ui.Rect{X: cols[1].X, Y: cols[1].Y + c.Rows(228, 15), W: min(cols[1].W, c.Cols(200, 25)), H: c.Rows(100, 5)})
 	s.vlist.Draw(c, ui.Rect{X: cols[2].X, Y: cols[2].Y, W: min(cols[2].W, c.Cols(200, 25)), H: c.Rows(220, 14)})
 	s.status = fmt.Sprintf("%s, level %.0f", s.radio.Items[s.radio.Selected], s.slider.Value)
 }
@@ -542,7 +554,7 @@ func (s *gallery) Event(e ui.Event) bool {
 	if s.page == 2 && s.tabs.Selected == 5 && s.gr.Event(e) {
 		return true
 	}
-	if s.page == 2 && s.tabs.Selected == 3 && (s.radio.Event(e) || s.slider.Event(e) || s.list.Event(e) || s.vlist.Event(e) || s.tiles.Event(e)) {
+	if s.page == 2 && s.tabs.Selected == 3 && (s.radio.Event(e) || s.slider.Event(e) || s.list.Event(e) || s.chosen.Event(e) || s.vlist.Event(e) || s.tiles.Event(e)) {
 		return true
 	}
 	if s.page == 2 && s.tabs.Selected == 1 && s.tbl.Event(e) {

@@ -18,6 +18,9 @@ package ui
 // Selected, moved or removed. Down from the last row reaches it, and a click,
 // Enter or Space calls OnAdd.
 //
+// Rows are dragged to another list named in DragTo, if that list has OnReceive.
+// Such a drag has no key of its own: offer the same move in OnMenu.
+//
 // Edit turns a row into a text field. Enter, or the field losing the keyboard,
 // offers the text to OnRename; Escape drops it and calls OnCancel.
 type List struct {
@@ -44,6 +47,12 @@ type List struct {
 	OnRename func(i int, text string) bool
 	// OnCancel reports that Escape dropped the edit of row i.
 	OnCancel func(i int)
+	// DragTo is the lists a row can be dragged to; it gives the rows a grip
+	// whether or not OnMove is set.
+	DragTo []*List
+	// OnReceive takes row i of from, dropped here to be row to (0 to
+	// len(Items)): move it between the two Items there.
+	OnReceive func(from *List, i, to int)
 	// Borderless draws the rows with no border or background behind them.
 	Borderless bool
 
@@ -68,6 +77,12 @@ type List struct {
 	addSel        int   // while Selected is still this
 	spaceTyped    bool  // Space pressed the add row: its text is not typing
 	ed            *listRename
+
+	pressX, grabX int32 // where the held row was pressed, and how far into it
+	over          *List // the list the held row would be dropped on,
+	overAt        int   // at this index
+	incoming      *List // the list whose held row is over this one
+	frame, layer  int   // when and where it was last drawn
 }
 
 // listRename is the text field laid over the row being renamed.
@@ -245,12 +260,99 @@ func (l *List) move(from, to int) {
 	l.app.dirty = true
 }
 
-// rows counts the rows shown: the items and the add row.
-func (l *List) rows() int {
-	if l.OnAdd != nil {
-		return len(l.Items) + 1
+// draggable reports whether rows can be picked up.
+func (l *List) draggable() bool { return l.OnMove != nil || len(l.DragTo) > 0 }
+
+// receiving reports whether a row from another list is over this one.
+func (l *List) receiving() bool {
+	s := l.incoming
+	return s != nil && s.moving && s.over == l && s.frame >= l.app.rd.frame-1
+}
+
+// away reports whether the held row is out of its list and follows the pointer:
+// once outside it, or from the start where it cannot be reordered.
+func (l *List) away() bool {
+	return l.moving && len(l.DragTo) > 0 && l.from < len(l.Items) &&
+		(l.OnMove == nil || !l.inRect(l.app.mx, l.app.my))
+}
+
+// dropList is the list in DragTo that takes a drop at x, y, or nil.
+func (l *List) dropList(x, y int32) *List {
+	a := l.app
+	if l.inRect(x, y) {
+		return nil
 	}
-	return len(l.Items)
+	for _, t := range l.DragTo {
+		// Only a list on screen now, and not one under a dialog.
+		if t != l && t.OnReceive != nil && t.app == a && t.frame == a.rd.frame && t.layer >= a.top() && t.inRect(x, y) {
+			return t
+		}
+	}
+	return nil
+}
+
+// hover shows where the row held by from would land at height y.
+func (l *List) hover(from *List, y int32) {
+	l.incoming, from.over = from, l
+	in := l.inner()
+	if y < in.Y+l.rowH/2 {
+		l.top--
+	} else if y >= in.Y+in.H-l.rowH/2 {
+		l.top++
+	}
+	l.clamp()
+	from.overAt = max(0, min(l.top+int((y-in.Y)/l.rowH), len(l.Items)))
+}
+
+// send drops row i on t.
+func (l *List) send(i int, t *List, to int) {
+	n, m := len(l.Items), len(t.Items)
+	t.incoming = nil
+	t.OnReceive(l, i, min(to, m))
+	if len(l.Items) < n && (l.Selected > i || l.Selected >= len(l.Items)) {
+		l.Selected--
+	}
+	if len(t.Items) > m {
+		t.Selected = min(to, len(t.Items)-1)
+		t.reveal(t.Selected)
+	}
+}
+
+// drawLifted draws the held row at the pointer, away from its list.
+func (l *List) drawLifted(c *Canvas) {
+	a := c.a
+	if !l.away() {
+		return
+	}
+	row := l.rowRect(l.top)
+	row.X, row.Y = a.mx-l.grabX, a.my-l.grab
+	if a.rd.cell {
+		row.Y = a.my
+	}
+	th := a.theme
+	a.dropShadow(row.X, row.Y, row.W, row.H, 0)
+	c.Outline(row, 0, 1, th.Accent, th.Field)
+	x := row.X + a.padX()
+	if !a.rd.cell {
+		r := l.gripRect(row)
+		l.drawIcon(c, r, "≡", th.Muted)
+		x = r.X + r.W
+	}
+	s := c.Ellipsize(l.Items[l.from], row.X+row.W-x-a.padX(), 13, false)
+	c.Text(s, x, row.Y+(l.rowH-c.LineHeight(13, false))/2, 13, false, th.Text)
+}
+
+// rows counts the rows shown: the items, the add row and the gap for a row
+// coming in.
+func (l *List) rows() int {
+	n := len(l.Items)
+	if l.OnAdd != nil {
+		n++
+	}
+	if l.app != nil && l.receiving() {
+		n++
+	}
+	return n
 }
 
 // atAdd reports whether the keys are on the add row.
@@ -377,7 +479,7 @@ func (l *List) rowMenu(i int) {
 func (l *List) drawRow(c *Canvas, i int, row Rect, room int32) {
 	a := c.a
 	x := row.X + a.padX()
-	if l.OnMove != nil {
+	if l.draggable() {
 		r := l.gripRect(row)
 		a.note(Node{Role: RoleButton, Name: "Move " + l.Items[i], R: r, Invoke: func() { l.Select(i) }})
 		if !l.moving {
@@ -488,6 +590,13 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	l.app, l.rect = a, r
 	th := a.theme
 	l.rowH = a.uy(a.metrics().ControlH)
+	l.frame, l.layer = a.rd.frame, a.layer
+	if !l.receiving() {
+		l.incoming = nil
+	}
+	if l.away() {
+		a.rowDrag = l
+	}
 	if !(l.Selected < len(l.Items)) {
 		l.Selected = len(l.Items) - 1
 	}
@@ -514,7 +623,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		a.kbStop(l, r, nil, &l.focused, &l.kbOn)
 	}
 	border := a.controlLine()
-	if l.focused {
+	if l.focused || l.incoming != nil {
 		border = th.Accent
 	}
 	if !l.Borderless {
@@ -527,17 +636,35 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	if l.rows() > l.pageRows() {
 		room -= a.padX()
 	}
-	dragging := l.moving && !l.outside && l.from < len(l.Items)
+	away := l.away()
+	dragging := !away && l.moving && !l.outside && l.from < len(l.Items)
 	to := 0
 	if dragging {
 		to = l.target()
+	}
+	gap := -1 // where a row from another list would land
+	if l.incoming != nil {
+		gap = l.incoming.overAt
+	}
+	last := len(l.Items)
+	if gap >= 0 {
+		last++
+	}
+	if away {
+		last--
 	}
 	item := func(i int, row Rect) {
 		a.note(Node{Role: RoleListItem, Name: l.Items[i], Pos: i + 1, Of: len(l.Items), R: row, Focused: l.kbOn && i == l.Selected && !l.atAdd(), Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
 		l.drawRow(c, i, row, room)
 	}
-	for k := l.top; k < len(l.Items); k++ {
+	for k := l.top; k < last; k++ {
 		i := k // the item shown at place k
+		if gap >= 0 && k > gap {
+			i--
+		}
+		if away && i >= l.from {
+			i++
+		}
 		if dragging {
 			// The other rows close up and open a gap where the row will land.
 			if k == to {
@@ -555,6 +682,11 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		if row.Y >= in.Y+in.H {
 			break
 		}
+		if k == gap {
+			c.Fill(row, th.SurfaceHover)
+			c.Fill(Rect{row.X, row.Y, row.W, max(l.rowH/12, 1)}, th.Accent)
+			continue
+		}
 		if dragging && k == to && !a.rd.cell {
 			c.Fill(row, th.SurfaceHover)
 			continue
@@ -570,8 +702,8 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		}
 		item(i, row)
 	}
-	if n := len(l.Items); l.OnAdd != nil && n >= l.top {
-		if row := l.rowRect(n); row.Y < in.Y+in.H {
+	if l.OnAdd != nil && last >= l.top {
+		if row := l.rowRect(last); row.Y < in.Y+in.H {
 			l.drawAdd(c, row)
 		}
 	}
@@ -587,6 +719,13 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	}
 	c.Scrollbar(in.X+in.W-a.scrollOff(), in.Y, in.H, l.top, l.pageRows(), l.rows())
 	c.PopClip()
+	if l.incoming != nil && l.Borderless && !a.rd.cell { // no panel to colour
+		t := max(l.rowH/24, 1)
+		c.Fill(Rect{r.X, r.Y, r.W, t}, th.Accent)
+		c.Fill(Rect{r.X, r.Y + r.H - t, r.W, t}, th.Accent)
+		c.Fill(Rect{r.X, r.Y, t, r.H}, th.Accent)
+		c.Fill(Rect{r.X + r.W - t, r.Y, t, r.H}, th.Accent)
+	}
 }
 
 func (l *List) inRect(x, y int32) bool {
@@ -649,8 +788,9 @@ func (l *List) Event(e Event) bool {
 			l.Select(i)
 			if e.Clicks >= 2 && l.OnActivate != nil {
 				l.OnActivate(i)
-			} else if l.OnMove != nil {
+			} else if l.draggable() {
 				l.held, l.from, l.pressY, l.dragY, l.grab, l.outside = true, i, e.Y, e.Y, grab, false
+				l.pressX, l.grabX, l.over = e.X, e.X-l.rowRect(i).X, nil
 			}
 		}
 		if n := len(l.Items); l.OnAdd != nil && l.rowRect(n).has(e.X, e.Y) && l.inner().has(e.X, e.Y) {
@@ -662,8 +802,16 @@ func (l *List) Event(e Event) bool {
 		if l.held {
 			// The threshold keeps a shaky click from reordering.
 			slop := l.rowH / 4
-			l.moving = l.moving || e.Y-l.pressY > slop || l.pressY-e.Y > slop
+			l.moving = l.moving || e.Y-l.pressY > slop || l.pressY-e.Y > slop ||
+				len(l.DragTo) > 0 && (e.X-l.pressX > slop || l.pressX-e.X > slop)
 			if l.moving {
+				a.dirty = true
+				l.over = nil
+				if t := l.dropList(e.X, e.Y); t != nil {
+					l.dragY, l.outside = e.Y, true
+					t.hover(l, e.Y)
+					return true
+				}
 				box := l.inner()
 				l.dragY, l.outside = e.Y, e.X < l.rect.X || e.X >= l.rect.X+l.rect.W
 				if e.Y < box.Y {
@@ -672,7 +820,6 @@ func (l *List) Event(e Event) bool {
 					l.top++
 				}
 				l.clamp()
-				a.dirty = true
 			}
 			return true
 		}
@@ -705,9 +852,15 @@ func (l *List) Event(e Event) bool {
 			return true
 		}
 		if l.held {
-			drop := l.moving && !l.outside && l.from < len(l.Items)
-			l.held, l.moving = false, false
-			if drop {
+			drop := l.moving && !l.outside && l.from < len(l.Items) && l.OnMove != nil
+			var t *List
+			if l.moving && l.over != nil && l.from < len(l.Items) && l.dropList(e.X, e.Y) == l.over {
+				t = l.over
+			}
+			l.held, l.moving, l.over = false, false, nil
+			if t != nil {
+				l.send(l.from, t, l.overAt)
+			} else if drop {
 				l.dragY = e.Y
 				l.move(l.from, l.target())
 			}
