@@ -286,7 +286,7 @@ func TestCellGraphShowsNodesAndEdges(t *testing.T) {
 	}
 	lines := 0
 	for _, r := range s.Grid() {
-		if strings.ContainsRune("─│╲╱", r) {
+		if strings.ContainsRune("─│", r) || r > 0x2800 && r <= 0x28FF {
 			lines++
 		}
 	}
