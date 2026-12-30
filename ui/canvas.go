@@ -143,6 +143,7 @@ func (mc *MultiCombo) takeKeys(a *App) {
 	a.focus, a.focusArea, a.focusKey = nil, nil, mc
 	mc.focused = !mc.Disabled
 }
+func (w *BarChart) takeKeys(a *App)    { a.grabStop(w, &w.focused, w.OnClick != nil) }
 func (w *DatePicker) takeKeys(a *App)  { a.grabStop(w, &w.focused, !w.Disabled) }
 func (w *Expander) takeKeys(a *App)    { a.grabStop(w, &w.focused, true) }
 func (w *Graph) takeKeys(a *App)       { a.grabStop(w, &w.focused, true) }

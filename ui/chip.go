@@ -87,6 +87,11 @@ func (c *Canvas) Chip(x, y, maxW int32, label string, st ChipStyle) Rect {
 // Chips draws labels as chips that flow left to right from x, y and wrap at w;
 // it returns the height used. For a row of read-only tags.
 func (c *Canvas) Chips(x, y, w int32, labels []string, st ChipStyle) int32 {
+	return c.flowChips(x, y, w, labels, st, true)
+}
+
+// flowChips lays Chips out, and draws them if draw is set.
+func (c *Canvas) flowChips(x, y, w int32, labels []string, st ChipStyle, draw bool) int32 {
 	a := c.a
 	m := a.metrics()
 	gx, gy := a.ux(m.Gap), a.uy(m.PadSmall)
@@ -96,7 +101,9 @@ func (c *Canvas) Chips(x, y, w int32, labels []string, st ChipStyle) int32 {
 		if px > x && px+cw > x+w {
 			px, py = x, py+rowH+gy
 		}
-		c.Chip(px, py, w, l, st)
+		if draw {
+			c.Chip(px, py, w, l, st)
+		}
 		px += cw + gx
 		rowH = h
 	}

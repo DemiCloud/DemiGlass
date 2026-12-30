@@ -45,6 +45,10 @@ type gallery struct {
 	tl     ui.Timeline
 	gr     ui.Graph
 	prog   ui.Progress
+	bars   ui.BarChart
+	days   ui.BarChart
+	steps  ui.Steps
+	picked string
 	list   ui.List
 	vlist  ui.VirtualList
 	tiles  ui.VirtualGrid
@@ -275,7 +279,7 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	s.menu.Draw(c, menuBar)
 
 	if s.page == 2 {
-		s.tabs.Titles = []string{"Overview", "Details", "A much longer tab title", "Settings", "Timeline", "Map"}
+		s.tabs.Titles = []string{"Overview", "Details", "A much longer tab title", "Settings", "Timeline", "Map", "Charts"}
 		page := s.tabs.Draw(c, body)
 		if s.tabs.Selected == 1 {
 			s.drawTable(c, page)
@@ -296,6 +300,10 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 		}
 		if s.tabs.Selected == 5 {
 			s.drawMap(c, page)
+			return
+		}
+		if s.tabs.Selected == 6 {
+			s.drawCharts(c, page)
 			return
 		}
 		s.drawOverview(c, page)
@@ -499,6 +507,9 @@ func (s *gallery) Event(e ui.Event) bool {
 	if s.page == 2 && s.tabs.Selected == 4 && s.tl.Event(e) {
 		return true
 	}
+	if s.page == 2 && s.tabs.Selected == 6 && s.bars.Event(e) {
+		return true
+	}
 	if s.page == 2 && s.tabs.Selected == 5 && s.gr.Event(e) {
 		return true
 	}
@@ -593,6 +604,47 @@ func (s *gallery) drawTimeline(c *ui.Canvas, r ui.Rect) {
 	s.tlEvents()
 	s.tl.Draw(c, r.Inset(8))
 	s.status = "Wheel zooms, drag pans, 0 fits, click a count to zoom in"
+}
+
+// drawCharts shows BarChart, flat and as columns, and Steps with made-up
+// job counts.
+func (s *gallery) drawCharts(c *ui.Canvas, r ui.Rect) {
+	if s.bars.Categories == nil {
+		s.bars = ui.BarChart{
+			Categories: []string{"small", "medium", "large"},
+			Stacked:    true,
+			Series: []ui.ChartSeries{
+				{Name: "ok", Values: []float64{40, 22, 9}},
+				{Name: "failed", Values: []float64{5, 2, 3}},
+				{Name: "skipped", Values: []float64{8, 14, 0}},
+			},
+		}
+		s.bars.OnClick = func(cat, series int) {
+			s.picked = s.bars.Categories[cat] + ": " + s.bars.Series[series].Name
+		}
+		s.days = ui.BarChart{
+			Categories: []string{"Mon", "Tue", "Wed", "Thu", "Fri"},
+			Columns:    true,
+			Series: []ui.ChartSeries{
+				{Name: "read", Values: []float64{900, 400, 700, 300, 550}},
+				{Name: "written", Values: []float64{200, 300, 100, 150, 80}},
+			},
+		}
+		s.steps = ui.Steps{Items: []ui.Step{
+			{Title: "small", Badge: "required", Chips: []string{"alice", "bob"}},
+			{Title: "medium", Chips: []string{"example.com"}},
+			{Title: "large"},
+		}}
+	}
+	cols := ui.Across(r.Inset(8), c.Cols(12, 2), ui.Flex(2), ui.Flex(1))
+	rows := ui.Down(cols[0], c.Rows(12, 1), ui.Flex(1), ui.Flex(1))
+	s.bars.Draw(c, rows[0])
+	s.days.Draw(c, rows[1])
+	s.steps.Draw(c, cols[1].X, cols[1].Y, cols[1].W)
+	s.status = "Hover for values"
+	if s.picked != "" {
+		s.status = s.picked
+	}
 }
 
 // drawMap shows a Graph of a made-up LAN on the Map tab.
