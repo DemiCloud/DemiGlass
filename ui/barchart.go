@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -19,6 +21,12 @@ type ChartSeries struct {
 // Bars lie flat, one row per category, unless Columns is set. Series are
 // told apart by a pattern as well as by colour, unless Solid is set, and a
 // legend is drawn for two or more. Keep the BarChart between frames.
+//
+// The bar under the pointer is framed and named by a tooltip. To zoom, click a
+// category's name to show it alone, its series side by side, or a legend entry
+// to show that series alone; the value axis rescales to what is shown. Without
+// OnClick, clicking a bar zooms in on its category, then on it. Click × in the
+// legend to show everything.
 type BarChart struct {
 	Categories []string
 	Series     []ChartSeries
@@ -32,12 +40,115 @@ type BarChart struct {
 	Solid bool
 	// Format renders values; nil prints the shortest number.
 	Format func(float64) string
-	// OnClick, if set, makes the bars clickable and the chart a Tab stop.
+	// OnClick, if set, is what clicking a bar does, in place of zooming.
 	OnClick func(category, series int)
 
 	app           *App
 	at            int // keyboard place: category*len(Series) + series
 	focused, kbOn bool
+	// What the chart is zoomed on.
+	onlyCat, onlySeries pick
+}
+
+// pick is a category or series shown alone, found again by name when the data
+// moves.
+type pick struct {
+	on   bool
+	at   int
+	name string
+}
+
+// find keeps p on its name among n names, or clears it.
+func (p *pick) find(n int, name func(int) string) {
+	if !p.on || p.at < n && name(p.at) == p.name {
+		return
+	}
+	for i := range n {
+		if name(i) == p.name {
+			p.at = i
+			return
+		}
+	}
+	*p = pick{}
+}
+
+// shown lists the indexes of n that p leaves in view.
+func (p pick) shown(n int) []int {
+	if p.on {
+		return []int{p.at}
+	}
+	all := make([]int, n)
+	for i := range all {
+		all[i] = i
+	}
+	return all
+}
+
+func (p pick) has(i int) bool { return !p.on || p.at == i }
+
+// stacked reports whether the series are drawn end to end: a category shown
+// alone has them side by side.
+func (b *BarChart) stacked() bool { return b.Stacked && !b.onlyCat.on }
+
+func (b *BarChart) zoomed() bool { return b.onlyCat.on || b.onlySeries.on }
+
+func (b *BarChart) reset() {
+	b.onlyCat, b.onlySeries = pick{}, pick{}
+	b.app.Invalidate()
+}
+
+func (b *BarChart) toggleCategory(cat int) {
+	if b.onlyCat.on {
+		b.onlyCat = pick{}
+	} else {
+		b.onlyCat = pick{true, cat, b.Categories[cat]}
+		b.at = cat*len(b.Series) + b.at%len(b.Series)
+	}
+	b.app.Invalidate()
+}
+
+func (b *BarChart) toggleSeries(s int) {
+	if b.onlySeries.on && b.onlySeries.at == s {
+		b.onlySeries = pick{}
+	} else {
+		b.onlySeries = pick{true, s, b.Series[s].Name}
+		b.at = b.at/len(b.Series)*len(b.Series) + s
+	}
+	b.app.Invalidate()
+}
+
+// zoomIn shows the bar's category alone, then the bar alone, and reports
+// whether there was a step to take.
+func (b *BarChart) zoomIn(cat, s int) bool {
+	switch {
+	case !b.onlyCat.on && (len(b.Categories) > 1 || b.Stacked && len(b.Series) > 1):
+		b.toggleCategory(cat)
+	case !b.onlySeries.on && len(b.Series) > 1:
+		b.toggleSeries(s)
+	default:
+		return false
+	}
+	return true
+}
+
+// zoomOut undoes the last step of zoomIn.
+func (b *BarChart) zoomOut() {
+	if b.onlySeries.on {
+		b.onlySeries = pick{}
+	} else {
+		b.onlyCat = pick{}
+	}
+	b.app.Invalidate()
+}
+
+// press is what clicking a bar does.
+func (b *BarChart) press(cat, s int) {
+	b.at = cat*len(b.Series) + s
+	if b.OnClick != nil {
+		b.OnClick(cat, s)
+	} else if !b.zoomIn(cat, s) {
+		b.reset()
+	}
 }
 
 // chartGlyphs fill the cells of the first to fourth series.
@@ -68,16 +179,16 @@ func (b *BarChart) color(s int) RGBA {
 
 // peak is the value that fills the chart.
 func (b *BarChart) peak() (peak float64) {
-	for cat := range b.Categories {
+	for _, cat := range b.onlyCat.shown(len(b.Categories)) {
 		total := 0.0
-		for s := range b.Series {
+		for _, s := range b.onlySeries.shown(len(b.Series)) {
 			v := b.value(cat, s)
 			total += v
-			if !b.Stacked {
+			if !b.stacked() {
 				peak = max(peak, v)
 			}
 		}
-		if b.Stacked {
+		if b.stacked() {
 			peak = max(peak, total)
 		}
 	}
@@ -88,11 +199,11 @@ func (b *BarChart) peak() (peak float64) {
 func (b *BarChart) label(cat int) string {
 	var parts []string
 	total := 0.0
-	for s := range b.Series {
+	for _, s := range b.onlySeries.shown(len(b.Series)) {
 		total += b.value(cat, s)
 		parts = append(parts, b.format(b.value(cat, s)))
 	}
-	if b.Stacked {
+	if b.stacked() {
 		return b.format(total)
 	}
 	return strings.Join(parts, " / ")
@@ -151,8 +262,9 @@ func (b *BarChart) solid() bool {
 }
 
 // legend draws the series' names across the top of r and returns its height.
+// Each shows its series alone; × leads them while the chart is zoomed.
 func (b *BarChart) legend(c *Canvas, r Rect) int32 {
-	if len(b.Series) < 2 {
+	if len(b.Series) < 2 && !b.zoomed() {
 		return 0
 	}
 	a := b.app
@@ -162,14 +274,40 @@ func (b *BarChart) legend(c *Canvas, r Rect) int32 {
 		box = 2 * cellW
 	}
 	x, y := r.X, r.Y
-	for s := range b.Series {
-		w := box + pad + c.TextWidth(b.Series[s].Name, 13, false)
+	// entry places w more pixels of the legend and makes them a button.
+	entry := func(w int32, name string, on bool, fn func()) Rect {
 		if x > r.X && x+w > r.X+r.W {
 			x, y = r.X, y+lh
 		}
-		b.swatch(c, s, Rect{x, y + a.halo(), box, lh - 2*a.halo()})
-		c.Text(b.Series[s].Name, x+box+pad, y, 13, false, a.theme.Muted)
+		at := Rect{x, y, w, lh}
 		x += w + 2*pad
+		c.HandCursor(at)
+		c.OnClick(at, func(bool) { fn() })
+		a.note(Node{Role: RoleButton, Name: name, R: at, Invoke: fn, Checked: on})
+		return at
+	}
+	if b.zoomed() {
+		text := "×"
+		if b.onlyCat.on {
+			text += " " + b.onlyCat.name
+		}
+		at := entry(c.TextWidth(text, 13, false), text, false, b.reset)
+		c.Text(text, at.X, at.Y, 13, false, a.theme.Text)
+	}
+	for s := range b.Series {
+		if len(b.Series) < 2 {
+			break
+		}
+		name := b.Series[s].Name
+		at := entry(box+pad+c.TextWidth(name, 13, false), name, b.onlySeries.on && b.onlySeries.at == s,
+			func() { b.toggleSeries(s) })
+		key := Rect{at.X, at.Y + a.halo(), box, lh - 2*a.halo()}
+		if b.onlySeries.has(s) {
+			b.swatch(c, s, key)
+		} else if !a.rd.cell {
+			c.Fill(key, a.theme.Line)
+		}
+		c.Text(name, at.X+box+pad, at.Y, 13, false, a.theme.Muted)
 	}
 	return y + lh - r.Y + a.uy(a.metrics().Gap)
 }
@@ -179,13 +317,13 @@ func (b *BarChart) Draw(c *Canvas, r Rect) {
 	b.app = c.a
 	a := b.app
 	b.at = max(0, min(b.at, len(b.Categories)*len(b.Series)-1))
-	if b.OnClick != nil {
-		a.kbStop(b, r, func() {
-			if ns := len(b.Series); ns > 0 && len(b.Categories) > 0 {
-				b.OnClick(b.at/ns, b.at%ns)
-			}
-		}, &b.focused, &b.kbOn)
-	}
+	b.onlyCat.find(len(b.Categories), func(i int) string { return b.Categories[i] })
+	b.onlySeries.find(len(b.Series), func(i int) string { return b.Series[i].Name })
+	a.kbStop(b, r, func() {
+		if ns := len(b.Series); ns > 0 && len(b.Categories) > 0 {
+			b.press(b.at/ns, b.at%ns)
+		}
+	}, &b.focused, &b.kbOn)
 	if len(b.Categories) == 0 || len(b.Series) == 0 {
 		return
 	}
@@ -203,14 +341,85 @@ func (b *BarChart) Draw(c *Canvas, r Rect) {
 	}
 }
 
+// barItem is one drawn value: its bar, and where the pointer finds it.
+type barItem struct {
+	cat, s    int
+	seg, over Rect
+}
+
+// tips names the bar under the pointer and frames it. Where the pointer is
+// within reach of two, the smaller value wins, so that a sliver can be had.
+func (b *BarChart) tips(c *Canvas, items []barItem) {
+	slices.SortStableFunc(items, func(x, y barItem) int { return cmp.Compare(b.value(y.cat, y.s), b.value(x.cat, x.s)) })
+	var hit *barItem
+	for i := range items {
+		it := &items[i]
+		name := b.Categories[it.cat]
+		if series := b.Series[it.s].Name; series != "" {
+			name += " · " + series
+		}
+		c.tooltipAfter(it.over, name+": "+b.format(b.value(it.cat, it.s)), 0)
+		if c.Hovered(it.over) {
+			hit = it
+		}
+	}
+	if hit != nil {
+		b.frame(c, hit.s, hit.seg)
+	}
+}
+
+// frame marks the bar at seg as the one under the pointer.
+func (b *BarChart) frame(c *Canvas, s int, seg Rect) {
+	a := b.app
+	if a.rd.cell {
+		for y := seg.Y; y < seg.Y+seg.H; y += cellH {
+			c.Text(strings.Repeat(chartGlyphs[s%len(chartGlyphs)], int(seg.W/cellW)), seg.X, y, 13, false, a.theme.Text)
+		}
+		return
+	}
+	seg = b.mark(seg)
+	d := max(a.halo()/2, 1)
+	out := Rect{seg.X - d, seg.Y - d, seg.W + 2*d, seg.H + 2*d}
+	c.Fill(Rect{out.X, out.Y, out.W, d}, a.theme.Text)
+	c.Fill(Rect{out.X, out.Y + out.H - d, out.W, d}, a.theme.Text)
+	c.Fill(Rect{out.X, out.Y, d, out.H}, a.theme.Text)
+	c.Fill(Rect{out.X + out.W - d, out.Y, d, out.H}, a.theme.Text)
+}
+
+// mark gives a bar of 0 the place it would start, so that it can be framed.
+func (b *BarChart) mark(seg Rect) Rect {
+	a := b.app
+	if seg.W <= 0 {
+		seg.W = a.either(a.metrics().PadSmall, cellW)
+	}
+	if seg.H <= 0 {
+		seg.H = a.either(a.metrics().PadSmall, cellH)
+		seg.Y -= seg.H
+	}
+	return seg
+}
+
+// category draws a category's name, which zooms on it when clicked.
+func (b *BarChart) category(c *Canvas, cat int, x, y, room int32, col RGBA) {
+	a := b.app
+	text := c.Ellipsize(b.Categories[cat], room, 13, false)
+	c.Text(text, x, y, 13, false, col)
+	at := Rect{x, y, min(c.TextWidth(text, 13, false), room), c.LineHeight(13, false)}
+	toggle := func() { b.toggleCategory(cat) }
+	c.HandCursor(at)
+	c.OnClick(at, func(bool) { toggle() })
+	a.note(Node{Role: RoleButton, Name: b.Categories[cat], R: at, Invoke: toggle, Checked: b.onlyCat.on})
+}
+
 // bars draws one row per category.
 func (b *BarChart) bars(c *Canvas, r Rect) {
 	a := b.app
 	pad, lh := a.padX(), c.LineHeight(13, false)
-	n, ns := int32(len(b.Categories)), int32(len(b.Series))
+	cats, shown := b.onlyCat.shown(len(b.Categories)), b.onlySeries.shown(len(b.Series))
+	n, ns := int32(len(cats)), int32(len(shown))
 	var names, values int32
-	for cat, name := range b.Categories {
-		names = max(names, c.TextWidth(name, 13, false))
+	for _, cat := range cats {
+		names = max(names, c.TextWidth(b.Categories[cat], 13, false))
 		values = max(values, c.TextWidth(b.label(cat), 13, false))
 	}
 	names = min(names, r.W/3)
@@ -221,38 +430,47 @@ func (b *BarChart) bars(c *Canvas, r Rect) {
 	x := r.X + names + pad
 	room := r.X + r.W - x - values - pad
 	lanes := ns
-	if b.Stacked {
+	if b.stacked() {
 		lanes = 1
 	}
 	band := max(r.H/n/row*row, row)
 	thick := max(min(band*3/4/lanes, lh)/row*row, row)
+	reach := a.either(a.metrics().PadSmall, cellW) // the least a segment of a stack is found by
 	peak := b.peak()
-	for cat := range b.Categories {
-		top := r.Y + int32(cat)*band
+	var items []barItem
+	for k, cat := range cats {
+		top := r.Y + int32(k)*band
 		y := top + (band-thick*lanes)/2/row*row
-		c.Text(c.Ellipsize(b.Categories[cat], names, 13, false), r.X, y+(thick*lanes-lh)/2/row*row, 13, false, a.theme.Text)
+		b.category(c, cat, r.X, y+(thick*lanes-lh)/2/row*row, names, a.theme.Text)
 		at, end := x, x
-		for s := range b.Series {
+		for j, s := range shown {
 			w := barLen(b.value(cat, s), peak, room, unit)
-			if b.Stacked {
-				b.bar(c, cat, s, Rect{at, y, w, thick}, Rect{x, top, room, band})
+			if b.stacked() {
+				seg := Rect{at, y, w, thick}
+				b.bar(c, cat, s, j, seg)
+				if w > 0 {
+					items = append(items, barItem{cat, s, seg, Rect{at, top, max(w, reach), band}})
+				}
 				at += w
 				end = at
 			} else {
-				seg := Rect{x, y + int32(s)*thick, w, thick}
-				b.bar(c, cat, s, seg, Rect{x, seg.Y, room, thick})
+				seg := Rect{x, y + int32(j)*thick, w, thick}
+				b.bar(c, cat, s, j, seg)
+				items = append(items, barItem{cat, s, seg, Rect{x, seg.Y, room, thick}})
 				end = max(end, x+w)
 			}
 		}
 		c.Text(b.label(cat), end+pad, y+(thick*lanes-lh)/2/row*row, 13, false, a.theme.Muted)
 	}
+	b.tips(c, items)
 }
 
 // columns draws one stack or group of columns per category.
 func (b *BarChart) columns(c *Canvas, r Rect) {
 	a := b.app
 	lh := c.LineHeight(13, false)
-	n, ns := int32(len(b.Categories)), int32(len(b.Series))
+	cats, shown := b.onlyCat.shown(len(b.Categories)), b.onlySeries.shown(len(b.Series))
+	n, ns := int32(len(cats)), int32(len(shown))
 	unit, col := int32(1), int32(1)
 	if a.rd.cell {
 		unit, col = cellH, cellW
@@ -263,47 +481,56 @@ func (b *BarChart) columns(c *Canvas, r Rect) {
 	room := base - r.Y - lh
 	band := max(r.W/n/col*col, col)
 	lanes := ns
-	if b.Stacked {
+	if b.stacked() {
 		lanes = 1
 	}
 	wide := max(band*3/4/lanes/col*col, col)
 	var names int32
-	for _, name := range b.Categories {
-		names = max(names, c.TextWidth(name, 13, false))
+	for _, cat := range cats {
+		names = max(names, c.TextWidth(b.Categories[cat], 13, false))
 	}
 	// Name every skip-th category, so that the names do not run together.
 	skip := max((names+a.padX()+band-1)/band, 1)
-	for cat, name := range b.Categories {
-		left := r.X + int32(cat)*band
+	reach := a.either(a.metrics().PadSmall, cellH)
+	var items []barItem
+	for k, cat := range cats {
+		left := r.X + int32(k)*band
 		x := left + max(band-wide*lanes, 0)/2/col*col
-		if int32(cat)%skip == 0 {
-			c.Text(c.Ellipsize(name, band*skip, 13, false), left, base, 13, false, a.theme.Muted)
+		if int32(k)%skip == 0 {
+			b.category(c, cat, left, base, band*skip, a.theme.Muted)
 		}
 		y := base
-		for s := range b.Series {
+		for j, s := range shown {
 			h := barLen(b.value(cat, s), peak, room, unit)
-			if b.Stacked {
+			if b.stacked() {
 				y -= h
-				b.bar(c, cat, s, Rect{x, y, wide, h}, Rect{left, r.Y + lh, band, room})
+				seg := Rect{x, y, wide, h}
+				b.bar(c, cat, s, j, seg)
+				if h > 0 {
+					grow := max(reach-h, 0)
+					items = append(items, barItem{cat, s, seg, Rect{left, y - grow, band, h + grow}})
+				}
 			} else {
-				bx := x + int32(s)*wide
-				b.bar(c, cat, s, Rect{bx, base - h, wide, h}, Rect{bx, r.Y + lh, wide, room})
+				seg := Rect{x + int32(j)*wide, base - h, wide, h}
+				b.bar(c, cat, s, j, seg)
+				items = append(items, barItem{cat, s, seg, Rect{seg.X, r.Y + lh, wide, room}})
 			}
 		}
 	}
 	if !a.rd.cell {
 		c.Fill(Rect{r.X, base, r.W, a.halo() / 2}, a.theme.Line)
 	}
+	b.tips(c, items)
 }
 
-// bar draws one value at seg, with its hover, click and accessibility
-// over hit: seg's lane, which a stack shares.
-func (b *BarChart) bar(c *Canvas, cat, s int, seg, hit Rect) {
+// bar draws one value at seg, place in its stack or group, with its click and
+// accessibility.
+func (b *BarChart) bar(c *Canvas, cat, s, place int, seg Rect) {
 	a := b.app
 	fill := seg
 	// Flat colours of a stack are parted by a gap: at the start of a lying
 	// segment, at the foot of a standing one.
-	if gap := a.halo(); b.solid() && b.Stacked && s > 0 {
+	if gap := a.halo(); b.solid() && b.stacked() && place > 0 {
 		if b.Columns && fill.H > 2*gap {
 			fill.H -= gap
 		} else if !b.Columns && fill.W > 2*gap {
@@ -311,63 +538,68 @@ func (b *BarChart) bar(c *Canvas, cat, s int, seg, hit Rect) {
 		}
 	}
 	b.swatch(c, s, fill)
-	name, series := b.Categories[cat], b.Series[s].Name
-	value := b.format(b.value(cat, s))
-	if !b.Stacked {
-		c.Tooltip(hit, strings.TrimSuffix(name+": "+series, ": ")+" "+value)
-	} else if s == 0 {
-		var all []string
-		for i := range b.Series {
-			all = append(all, strings.TrimSpace(b.Series[i].Name+" "+b.format(b.value(cat, i))))
-		}
-		c.Tooltip(hit, name+": "+strings.Join(all, ", "))
-	}
-	node := Node{Role: RoleText, Name: strings.TrimSuffix(name+", "+series, ", "), Value: value, R: seg}
 	i := cat*len(b.Series) + s
-	if click := b.OnClick; click != nil {
-		act := func() { b.at = i; click(cat, s) }
-		node.Role, node.Invoke = RoleButton, act
-		node.Focused = b.kbOn && i == b.at
-		if seg.W > 0 && seg.H > 0 {
-			c.HandCursor(seg)
-			c.OnClick(seg, func(bool) { act() })
-		}
-		if b.kbOn && i == b.at {
-			mark := seg
-			// A value of 0 has no bar: mark the place it would start.
-			if mark.W <= 0 {
-				mark.W = a.either(a.metrics().PadSmall, cellW)
-			}
-			if mark.H <= 0 {
-				mark.H = a.either(a.metrics().PadSmall, cellH)
-				mark.Y -= mark.H
-			}
-			d := a.halo()
-			a.focusFrame(Rect{mark.X - d, mark.Y - d, mark.W + 2*d, mark.H + 2*d}, a.theme.Text)
-		}
+	act := func() { b.press(cat, s) }
+	node := Node{Role: RoleText, Name: strings.TrimSuffix(b.Categories[cat]+", "+b.Series[s].Name, ", "), Value: b.format(b.value(cat, s)), R: seg, Invoke: act}
+	if b.OnClick != nil {
+		node.Role = RoleButton
+	}
+	node.Focused = b.kbOn && i == b.at
+	if seg.W > 0 && seg.H > 0 {
+		c.HandCursor(seg)
+		c.OnClick(seg, func(bool) { act() })
+	}
+	if node.Focused {
+		mark, d := b.mark(seg), a.halo()
+		a.focusFrame(Rect{mark.X - d, mark.Y - d, mark.W + 2*d, mark.H + 2*d}, a.theme.Text)
 	}
 	a.note(node)
 }
 
 // Event moves between bars with the arrows, Home and End; Enter and Space
-// click the current one. Pass it the View's events.
+// click the current one. + zooms in on it and - zooms out. Pass it the View's
+// events.
 func (b *BarChart) Event(e Event) bool {
-	if !b.focused || b.OnClick == nil || e.Kind != EventKey || b.app.popup != nil {
+	if !b.focused || b.app.popup != nil {
 		return false
 	}
-	n := len(b.Categories) * len(b.Series)
+	ns := len(b.Series)
+	n := len(b.Categories) * ns
 	if n == 0 {
 		return false
 	}
+	if e.Kind == EventText {
+		switch e.Text {
+		case "+":
+			b.zoomIn(b.at/ns, b.at%ns)
+		case "-":
+			b.zoomOut()
+		default:
+			return false
+		}
+		return true
+	}
+	if e.Kind != EventKey {
+		return false
+	}
+	// move goes to the first bar in view from i, stepping by d.
+	move := func(i, d int) {
+		for ; i >= 0 && i < n; i += d {
+			if b.onlyCat.has(i/ns) && b.onlySeries.has(i%ns) {
+				b.at = i
+				return
+			}
+		}
+	}
 	switch e.Key {
 	case scLeft, scUp:
-		b.at = max(b.at-1, 0)
+		move(b.at-1, -1)
 	case scRight, scDown:
-		b.at = min(b.at+1, n-1)
+		move(b.at+1, 1)
 	case scHome:
-		b.at = 0
+		move(0, 1)
 	case scEnd:
-		b.at = n - 1
+		move(n-1, -1)
 	default:
 		return false
 	}

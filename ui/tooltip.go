@@ -7,8 +7,9 @@ import "time"
 const tipDelay = 500 * time.Millisecond
 
 type tipKey struct {
-	r Rect
-	s string
+	r    Rect
+	s    string
+	wait time.Duration // the rest before it shows
 }
 
 // tipState is the tooltip bookkeeping inside App.
@@ -23,12 +24,15 @@ type tipState struct {
 // rested over r for half a second. Call it every frame from Draw, like any
 // widget. Moving the pointer, clicking or pressing a key dismisses the tip
 // until the pointer moves again.
-func (c *Canvas) Tooltip(r Rect, text string) {
+func (c *Canvas) Tooltip(r Rect, text string) { c.tooltipAfter(r, text, tipDelay) }
+
+// tooltipAfter is Tooltip with its own delay, for data read by pointing.
+func (c *Canvas) tooltipAfter(r Rect, text string, wait time.Duration) {
 	if text != "" && c.a.ax.on {
 		c.a.ax.tips = append(c.a.ax.tips, a11yRegion{r, text})
 	}
 	if text != "" && c.Hovered(r) {
-		c.a.tipNext = tipKey{r, text}
+		c.a.tipNext = tipKey{r, text, wait}
 	}
 }
 
@@ -58,7 +62,7 @@ func (a *App) resolveTip() {
 	if a.tipHide || a.popup != nil {
 		return
 	}
-	if a.now().Sub(a.tipSince) < tipDelay {
+	if a.now().Sub(a.tipSince) < k.wait {
 		a.dirty = true
 		return
 	}

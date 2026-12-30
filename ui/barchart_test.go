@@ -109,3 +109,67 @@ func TestBarChartCell(t *testing.T) {
 	s.Frame()
 	t.Log("\n" + s.Grid())
 }
+
+func TestBarChartHoverAndZoom(t *testing.T) {
+	v := newChartView()
+	s := NewSim(Config{Root: v}, 640, 340)
+	defer s.Close()
+	s.Frame()
+	over := func(name string) {
+		n, ok := s.FindNode(RoleText, name)
+		if !ok {
+			t.Fatalf("no bar %q", name)
+		}
+		s.Move(n.R.X+n.R.W/2, n.R.Y+n.R.H/2)
+		s.Frame()
+	}
+	over("haiku, ok") // a sliver
+	if !s.Has("haiku · ok: 1") || s.Has("haiku · failed: 3") {
+		t.Fatalf("the tooltip should name the one segment:\n%s", s.Dump())
+	}
+	if p := os.Getenv("SHOT"); p != "" {
+		s.PNG(p)
+	}
+	width := func() int32 {
+		n, _ := s.FindNode(RoleText, "haiku, failed")
+		return n.R.W
+	}
+	before := width()
+	if err := s.Invoke(RoleButton, "haiku"); err != nil {
+		t.Fatal(err)
+	}
+	s.Frame()
+	if _, ok := s.FindNode(RoleText, "local, ok"); ok {
+		t.Fatal("a category shown alone must hide the others")
+	}
+	if width() <= before {
+		t.Fatalf("zooming must lengthen the bar: %d, was %d", width(), before)
+	}
+	if p := os.Getenv("SHOT2"); p != "" {
+		s.PNG(p)
+	}
+	before = width()
+	over("haiku, failed")
+	n, _ := s.FindNode(RoleText, "haiku, failed")
+	s.Click(n.R.X+n.R.W/2, n.R.Y+n.R.H/2) // on to the one bar
+	if _, ok := s.FindNode(RoleText, "haiku, ok"); ok {
+		t.Fatal("the second step shows the bar alone")
+	}
+	s.App().Focus(&v.rows)
+	s.Frame()
+	if err := s.Invoke(RoleButton, "× haiku"); err != nil {
+		t.Fatal(err)
+	}
+	s.Frame()
+	if _, ok := s.FindNode(RoleText, "local, ok"); !ok {
+		t.Fatal("× must show everything again")
+	}
+	s.Type("+")
+	if !v.rows.onlyCat.on {
+		t.Fatal("+ must zoom in")
+	}
+	s.Type("-")
+	if v.rows.zoomed() {
+		t.Fatal("- must zoom out")
+	}
+}

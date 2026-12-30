@@ -518,7 +518,7 @@ func (s *gallery) Event(e ui.Event) bool {
 	if s.page == 2 && s.tabs.Selected == 4 && s.tl.Event(e) {
 		return true
 	}
-	if s.page == 2 && s.tabs.Selected == 6 && s.bars.Event(e) {
+	if s.page == 2 && s.tabs.Selected == 6 && (s.bars.Event(e) || s.days.Event(e)) {
 		return true
 	}
 	if s.page == 2 && s.tabs.Selected == 5 && s.gr.Event(e) {
