@@ -192,7 +192,18 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 			item := s.list.Items[from]
 			s.list.Items = slices.Insert(slices.Delete(s.list.Items, from, from+1), to, item)
 		}
-		s.list.OnRemove = func(i int) { // the trash can, or Delete
+		s.list.OnEdit = func(i int) { s.list.Items[i] += " (edited)" } // the pencil
+		s.list.OnMenu = func(i int) []ui.MenuItem {                    // ⋮ or a right click
+			if i < 0 {
+				return nil
+			}
+			return []ui.MenuItem{{Label: "Move to top", Do: func() {
+				item := s.list.Items[i]
+				s.list.Items = slices.Insert(slices.Delete(s.list.Items, i, i+1), 0, item)
+				s.list.Selected = 0
+			}}}
+		}
+		s.list.OnRemove = func(i int) { // the X, or Delete
 			s.list.Items = slices.Delete(s.list.Items, i, i+1)
 			if s.list.Selected > i || s.list.Selected >= len(s.list.Items) {
 				s.list.Selected--

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"os"
 	"slices"
 	"testing"
 )
@@ -82,4 +83,70 @@ func TestListReorderCell(t *testing.T) {
 		t.Errorf("moved %v, want [0 2]", moved)
 	}
 	t.Log("\n" + preview)
+}
+
+func TestListButtonsAndLift(t *testing.T) {
+	var edited, removed []int
+	l := &List{Items: []string{"alpha", "beta", "gamma", "delta"}, Selected: -1}
+	l.OnMove = func(int, int) {}
+	l.OnEdit = func(i int) { edited = append(edited, i) }
+	l.OnRemove = func(i int) { removed = append(removed, i) }
+	s := NewSim(Config{Root: fullList{listView{l}}}, 300, 160)
+	defer s.Close()
+	s.Frame()
+	in := l.inner()
+	mid := func(i int) int32 { return in.Y + int32(i)*l.rowH + l.rowH/2 }
+	s.Click(in.X+in.W-l.rowH-l.rowH/2, mid(1))
+	s.Click(in.X+in.W-l.rowH/2, mid(2))
+	if !slices.Equal(edited, []int{1}) || !slices.Equal(removed, []int{2}) || l.Selected != -1 {
+		t.Errorf("edited %v removed %v selected %d", edited, removed, l.Selected)
+	}
+	s.send(Event{Kind: EventMouseDown, X: 10, Y: mid(0), Button: 1, Clicks: 1})
+	s.Move(40, mid(2)-l.rowH/6)
+	s.Frame()
+	if y := l.liftY(); y != mid(2)-l.rowH/6-l.rowH/2 || l.target() != 2 {
+		t.Errorf("lifted to %d, target %d", y, l.target())
+	}
+	if path := os.Getenv("SHOT"); path != "" {
+		if err := s.PNG(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestListMenu(t *testing.T) {
+	var asked []int
+	l := &List{Items: []string{"alpha", "beta"}, Selected: -1}
+	l.OnMenu = func(i int) []MenuItem {
+		asked = append(asked, i)
+		return []MenuItem{{Label: "Open"}}
+	}
+	s := NewSim(Config{Root: fullList{listView{l}}}, 300, 200)
+	defer s.Close()
+	s.Frame()
+	in := l.inner()
+	mid := func(i int) int32 { return in.Y + int32(i)*l.rowH + l.rowH/2 }
+	shut := func() {
+		t.Helper()
+		s.Frame()
+		if !s.Has("Open") {
+			t.Error("no menu")
+		}
+		s.Key(scEscape)
+		s.Frame()
+	}
+	s.Click(in.X+in.W-l.rowH/2, mid(1))
+	shut()
+	if l.Selected != -1 {
+		t.Errorf("the ⋮ button selected row %d", l.Selected)
+	}
+	s.RightClick(20, mid(0))
+	shut()
+	s.Key(scF10, "shift")
+	shut()
+	s.RightClick(20, mid(4))
+	shut()
+	if !slices.Equal(asked, []int{1, 0, 0, -1}) {
+		t.Errorf("menus asked for %v", asked)
+	}
 }

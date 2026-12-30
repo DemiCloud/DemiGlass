@@ -8,9 +8,11 @@ package ui
 // keyboard, Up, Down, PageUp, PageDown, Home and End move the choice, and
 // typing the start of a row's text chooses it.
 //
-// With OnMove set, rows are reordered by dragging, or with Alt+Up and
-// Alt+Down. With OnRemove set, each row ends in a trash can, and Delete
-// removes the chosen row.
+// With OnMove set, each row starts with a grip and rows are reordered by
+// dragging, or with Alt+Up and Alt+Down. With OnEdit set, each row has a
+// pencil; with OnRemove set, it ends in an X, and Delete removes the chosen
+// row. With OnMenu set, each row ends in a ⋮ button for its menu, which a
+// right click and Shift+F10 or the Menu key open too.
 type List struct {
 	Items      []string
 	Selected   int         // the chosen row; -1 for none (the zero value is row 0)
@@ -22,6 +24,10 @@ type List struct {
 	// OnRemove asks to remove row i. The list changes nothing itself, so it
 	// can be confirmed first; then update Items and Selected.
 	OnRemove func(i int)
+	// OnEdit asks to edit row i.
+	OnEdit func(i int)
+	// OnMenu gives the menu of row i, or of the empty space (-1).
+	OnMenu func(i int) []MenuItem
 
 	app     *App
 	rect    Rect
@@ -36,9 +42,17 @@ type List struct {
 	moving        bool  // it has moved far enough to be a drag
 	from          int   // the pressed row
 	pressY, dragY int32 // where it was pressed, and the pointer now
+	grab          int32 // how far below the pressed row's top it was held
 	outside       bool  // the pointer is beside the list: releasing drops nothing
-	trash         int   // 1 + the row whose trash can is pressed
+	btnRow        int   // 1 + the row whose button is pressed
+	btn           int   // which button that is: listEdit or listRemove
 }
+
+const (
+	listEdit = iota + 1
+	listRemove
+	listMenu
+)
 
 // Select chooses row i, scrolls it into view, and reports it to OnChange.
 func (l *List) Select(i int) {
@@ -76,19 +90,20 @@ func (l *List) move(from, to int) {
 	l.app.dirty = true
 }
 
-// target is the index the dragged row would end up at, and the gap (0 to
-// len(Items)) it would go into.
-func (l *List) target() (to, gap int) {
+// liftY is where the top of the dragged row is.
+func (l *List) liftY() int32 {
+	in := l.inner()
+	return max(in.Y, min(l.dragY-l.grab, in.Y+in.H-l.rowH))
+}
+
+// target is the index the dragged row would end up at.
+func (l *List) target() int {
 	in, n := l.inner(), len(l.Items)
+	y := l.liftY() + l.rowH/2
 	if l.app.rd.cell { // a row is one cell: the row under the pointer is the place
-		to = max(0, min(l.top+int((l.dragY-in.Y)/l.rowH), n-1))
-		return to, to
+		y = l.dragY
 	}
-	gap = max(0, min(l.top+int((l.dragY-in.Y+l.rowH/2)/l.rowH), n))
-	if gap > l.from {
-		return gap - 1, gap
-	}
-	return gap, gap
+	return max(0, min(l.top+int((y-in.Y)/l.rowH), n-1))
 }
 
 // rowRect is where row i sits, clear of the scrollbar.
@@ -101,40 +116,130 @@ func (l *List) rowRect(i int) Rect {
 	return r
 }
 
-// trashRect is the trash can's place at the end of row.
-func (l *List) trashRect(row Rect) Rect {
-	w := row.H
+// buttonW is the width of a row's button.
+func (l *List) buttonW(row Rect) int32 {
 	if l.app.rd.cell {
-		w = l.app.ux(3)
+		return l.app.ux(3)
 	}
-	return Rect{row.X + row.W - w, row.Y, w, row.H}
+	return row.H
 }
 
-func (l *List) drawTrash(c *Canvas, i int, row Rect) {
+// gripRect is the grip's place at the start of row.
+func (l *List) gripRect(row Rect) Rect {
+	return Rect{row.X, row.Y, l.buttonW(row), row.H}
+}
+
+// buttonRect is the place of button which at the end of row; it is empty when
+// the list does not have that button.
+func (l *List) buttonRect(row Rect, which int) Rect {
+	w, x := l.buttonW(row), row.X+row.W
+	if l.OnMenu != nil {
+		x -= w
+		if which == listMenu {
+			return Rect{x, row.Y, w, row.H}
+		}
+	}
+	if l.OnRemove != nil {
+		x -= w
+		if which == listRemove {
+			return Rect{x, row.Y, w, row.H}
+		}
+	}
+	if which == listEdit && l.OnEdit != nil {
+		return Rect{x - w, row.Y, w, row.H}
+	}
+	return Rect{}
+}
+
+// openMenu shows row i's menu at x, y.
+func (l *List) openMenu(i int, x, y int32) {
+	if items := l.OnMenu(i); len(items) > 0 {
+		l.app.openItems(x, y, items, nil)
+		l.app.dirty = true
+	}
+}
+
+// rowMenu opens row i's menu under its ⋮ button.
+func (l *List) rowMenu(i int) {
+	r := l.buttonRect(l.rowRect(i), listMenu)
+	l.openMenu(i, r.X, r.Y+r.H)
+}
+
+// drawRow draws what row shows of item i, over its background.
+func (l *List) drawRow(c *Canvas, i int, row Rect, room int32) {
 	a := c.a
-	r := l.trashRect(row)
-	ink := a.theme.Muted
-	if c.Hovered(r) && !l.moving {
-		ink = a.theme.Text
-		c.Fill(r, a.theme.SurfaceHover)
+	x := row.X + a.padX()
+	if l.OnMove != nil {
+		r := l.gripRect(row)
+		a.note(Node{Role: RoleButton, Name: "Move " + l.Items[i], R: r, Invoke: func() { l.Select(i) }})
+		if !l.moving {
+			c.Tooltip(r, "Move")
+		}
+		l.drawIcon(c, r, "≡", a.theme.Muted)
+		room -= r.X + r.W - x
+		x = r.X + r.W
 	}
-	a.note(Node{Role: RoleButton, Name: "Remove " + l.Items[i], R: r, Invoke: func() { l.OnRemove(i) }})
-	if !l.moving {
-		c.Tooltip(r, "Remove")
+	for _, b := range [...]struct {
+		which       int
+		name, glyph string
+		do          func(int)
+	}{{listEdit, "Edit", "✎", l.OnEdit}, {listRemove, "Remove", "×", l.OnRemove}, {listMenu, "More", "⋮", l.rowMenu}} {
+		r := l.buttonRect(row, b.which)
+		if r.W == 0 {
+			continue
+		}
+		room -= r.W
+		ink := a.theme.Muted
+		if c.Hovered(r) && !l.moving {
+			ink = a.theme.Text
+			c.Fill(r, a.theme.SurfaceHover)
+		}
+		a.note(Node{Role: RoleButton, Name: b.name + " " + l.Items[i], R: r, Invoke: func() { b.do(i) }})
+		if !l.moving {
+			c.Tooltip(r, b.name)
+		}
+		l.drawIcon(c, r, b.glyph, ink)
 	}
-	if a.rd.cell {
-		c.Text("×", r.X+(r.W-c.TextWidth("×", 13, false))/2, r.Y, 13, false, ink)
+	s := c.Ellipsize(l.Items[i], room, 13, false)
+	c.Text(s, x, row.Y+(l.rowH-c.LineHeight(13, false))/2, 13, false, a.theme.Text)
+}
+
+// drawIcon draws a row's icon in r: the glyph itself on a terminal, else a
+// drawing of it, which looks the same whatever fonts there are.
+func (l *List) drawIcon(c *Canvas, r Rect, glyph string, ink RGBA) {
+	if c.a.rd.cell {
+		c.Text(glyph, r.X+(r.W-c.TextWidth(glyph, 13, false))/2, r.Y, 13, false, ink)
 		return
 	}
-	u := max(l.rowH/22, 1) // a can: handle, lid and body with two ribs
+	u := max(l.rowH/22, 1)
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	c.Fill(Rect{x - 2*u, y - 7*u, 4 * u, 2 * u}, ink)
-	c.Fill(Rect{x - 6*u, y - 5*u, 12 * u, 2 * u}, ink)
-	c.Fill(Rect{x - 5*u, y - 2*u, u, 9 * u}, ink)
-	c.Fill(Rect{x + 4*u, y - 2*u, u, 9 * u}, ink)
-	c.Fill(Rect{x - 5*u, y + 6*u, 10 * u, u}, ink)
-	c.Fill(Rect{x - 2*u, y - u, u, 6 * u}, ink)
-	c.Fill(Rect{x + u, y - u, u, 6 * u}, ink)
+	switch glyph {
+	case "⋮":
+		for k := int32(-1); k <= 1; k++ {
+			c.Fill(Rect{x - u, y + 5*u*k - u, 2 * u, 2 * u}, ink)
+		}
+	case "≡":
+		for k := int32(-1); k <= 1; k++ {
+			c.Fill(Rect{x - 5*u, y + 4*u*k - u/2, 11 * u, u}, ink)
+		}
+	case "×":
+		for k := -4 * u; k <= 4*u; k++ {
+			c.Fill(Rect{x + k, y + k, u + 1, u + 1}, ink)
+			c.Fill(Rect{x + k, y - k, u + 1, u + 1}, ink)
+		}
+	case "✎": // in outline: two long sides, the far end and the point
+		line := func(x0, y0, dx, dy, n int32) {
+			for k := int32(0); k <= n*u; k++ {
+				c.Fill(Rect{x + x0*u + dx*k, y + y0*u + dy*k, u, u}, ink)
+			}
+		}
+		line(-5, 2, 1, -1, 8) // upper side
+		line(-2, 5, 1, -1, 8) // lower side
+		line(3, -6, 1, 1, 3)  // far end
+		line(1, -4, 1, 1, 3)  // the band below it
+		line(-5, 2, 0, 1, 3)  // point
+		line(-5, 5, 1, 0, 3)
+	}
 }
 
 // inner is the area the rows use, inside the border.
@@ -183,18 +288,24 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	in := l.inner()
 	a.note(Node{Role: RoleList, R: r})
 	c.PushClip(in)
-	pad := a.padX()
-	scroll := len(l.Items) > l.pageRows()
-	room := in.W - 2*pad
-	if scroll {
+	room := in.W - 2*a.padX()
+	if len(l.Items) > l.pageRows() {
 		room -= a.padX()
 	}
 	dragging := l.moving && !l.outside && l.from < len(l.Items)
+	to := 0
+	if dragging {
+		to = l.target()
+	}
+	item := func(i int, row Rect) {
+		a.note(Node{Role: RoleListItem, Name: l.Items[i], Pos: i + 1, Of: len(l.Items), R: row, Focused: l.kbOn && i == l.Selected, Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
+		l.drawRow(c, i, row, room)
+	}
 	for k := l.top; k < len(l.Items); k++ {
 		i := k // the item shown at place k
-		if dragging && a.rd.cell {
-			// No room for a line between cells: show the order it would make.
-			if to, _ := l.target(); k == to {
+		if dragging {
+			// The other rows close up and open a gap where the row will land.
+			if k == to {
 				i = l.from
 			} else {
 				if k > to {
@@ -206,9 +317,12 @@ func (l *List) Draw(c *Canvas, r Rect) {
 			}
 		}
 		row := l.rowRect(k)
-		y := row.Y
-		if y >= in.Y+in.H {
+		if row.Y >= in.Y+in.H {
 			break
+		}
+		if dragging && k == to && !a.rd.cell {
+			c.Fill(row, th.SurfaceHover)
+			continue
 		}
 		switch {
 		case i == l.Selected:
@@ -219,22 +333,17 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		case c.Hovered(row) && !l.moving:
 			c.Fill(row, th.SurfaceHover)
 		}
-		a.note(Node{Role: RoleListItem, Name: l.Items[i], Pos: i + 1, Of: len(l.Items), R: row, Focused: l.kbOn && i == l.Selected, Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
-		w := room
-		if l.OnRemove != nil {
-			w -= l.trashRect(row).W
-		}
-		s := c.Ellipsize(l.Items[i], w, 13, false)
-		c.Text(s, in.X+pad, y+(l.rowH-c.LineHeight(13, false))/2, 13, false, th.Text)
-		if l.OnRemove != nil {
-			l.drawTrash(c, i, row)
-		}
+		item(i, row)
 	}
-	if dragging && !a.rd.cell {
-		_, gap := l.target()
-		h := max(l.rowH/12, 2)
-		y := in.Y + int32(gap-l.top)*l.rowH - h/2
-		c.Fill(Rect{in.X, max(in.Y, min(y, in.Y+in.H-h)), in.W, h}, th.Accent)
+	if dragging && !a.rd.cell { // the lifted row follows the pointer
+		row := l.rowRect(l.top)
+		row.Y = l.liftY()
+		a.dropShadow(row.X, row.Y, row.W, row.H, 0)
+		c.Outline(row, 0, 1, th.Accent, th.Field)
+		if l.from == l.Selected {
+			c.Fill(Rect{row.X + 1, row.Y + 1, row.W - 2, row.H - 2}, th.Selection)
+		}
+		item(l.from, row)
 	}
 	c.Scrollbar(in.X+in.W-a.scrollOff(), in.Y, in.H, l.top, l.pageRows(), len(l.Items))
 	c.PopClip()
@@ -257,9 +366,19 @@ func (l *List) Event(e Event) bool {
 		if a.popup != nil {
 			return false
 		}
-		l.held, l.moving, l.trash = false, false, 0
+		l.held, l.moving, l.btnRow = false, false, 0
 		in := l.inRect(e.X, e.Y)
 		l.focused = in
+		if in && e.Button == 3 && l.OnMenu != nil {
+			i := l.top + int((e.Y-l.inner().Y)/l.rowH)
+			if e.Y < l.inner().Y || i >= len(l.Items) {
+				i = -1
+			} else {
+				l.Select(i)
+			}
+			l.openMenu(i, e.X, e.Y)
+			return true
+		}
 		if !in || e.Button != 1 {
 			return false
 		}
@@ -268,15 +387,18 @@ func (l *List) Event(e Event) bool {
 			return true
 		}
 		if i := l.top + int((e.Y-l.inner().Y)/l.rowH); e.Y >= l.inner().Y && i < len(l.Items) {
-			if l.OnRemove != nil && l.trashRect(l.rowRect(i)).has(e.X, e.Y) {
-				l.trash = i + 1
-				return true
+			for _, which := range [...]int{listEdit, listRemove, listMenu} {
+				if l.buttonRect(l.rowRect(i), which).has(e.X, e.Y) {
+					l.btnRow, l.btn = i+1, which
+					return true
+				}
 			}
+			grab := (e.Y - l.inner().Y) % l.rowH
 			l.Select(i)
 			if e.Clicks >= 2 && l.OnActivate != nil {
 				l.OnActivate(i)
 			} else if l.OnMove != nil {
-				l.held, l.from, l.pressY, l.dragY, l.outside = true, i, e.Y, e.Y, false
+				l.held, l.from, l.pressY, l.dragY, l.grab, l.outside = true, i, e.Y, e.Y, grab, false
 			}
 		}
 		return true
@@ -305,11 +427,18 @@ func (l *List) Event(e Event) bool {
 		l.top = l.bar.at(a, box.Y, box.H, l.pageRows(), len(l.Items), e.Y)
 		return true
 	case EventMouseUp:
-		if i := l.trash - 1; i >= 0 {
-			l.trash = 0
+		if i := l.btnRow - 1; i >= 0 {
+			l.btnRow = 0
 			// Like a button, it acts on a release over where it was pressed.
-			if i < len(l.Items) && l.trashRect(l.rowRect(i)).has(e.X, e.Y) {
-				l.OnRemove(i)
+			if i < len(l.Items) && l.buttonRect(l.rowRect(i), l.btn).has(e.X, e.Y) {
+				switch l.btn {
+				case listEdit:
+					l.OnEdit(i)
+				case listRemove:
+					l.OnRemove(i)
+				default:
+					l.rowMenu(i)
+				}
 			}
 			return true
 		}
@@ -318,8 +447,7 @@ func (l *List) Event(e Event) bool {
 			l.held, l.moving = false, false
 			if drop {
 				l.dragY = e.Y
-				to, _ := l.target()
-				l.move(l.from, to)
+				l.move(l.from, l.target())
 			}
 			a.dirty = true
 			return true
@@ -347,6 +475,12 @@ func (l *List) Event(e Event) bool {
 	case EventKey:
 		if !l.focused || a.popup != nil || len(l.Items) == 0 {
 			return false
+		}
+		if l.OnMenu != nil && l.Selected >= 0 && (e.Key == KeyMenu || e.Key == scF10 && e.Shift) {
+			l.reveal(l.Selected)
+			r := l.rowRect(l.Selected)
+			l.openMenu(l.Selected, r.X+a.padX(), r.Y+r.H)
+			return true
 		}
 		n := len(l.Items)
 		switch e.Key {
