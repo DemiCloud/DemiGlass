@@ -203,6 +203,10 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 				s.list.Selected = 0
 			}}}
 		}
+		s.list.OnAdd = func(int32, int32) { // the dashed + row
+			s.list.Items = append(s.list.Items, fmt.Sprintf("Item %d", len(s.list.Items)+1))
+			s.list.Select(len(s.list.Items) - 1)
+		}
 		s.list.OnRemove = func(i int) { // the X, or Delete
 			s.list.Items = slices.Delete(s.list.Items, i, i+1)
 			if s.list.Selected > i || s.list.Selected >= len(s.list.Items) {

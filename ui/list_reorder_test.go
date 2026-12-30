@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -148,5 +149,65 @@ func TestListMenu(t *testing.T) {
 	shut()
 	if !slices.Equal(asked, []int{1, 0, 0, -1}) {
 		t.Errorf("menus asked for %v", asked)
+	}
+}
+
+func TestListAddRow(t *testing.T) {
+	cell := &List{Selected: -1, OnAdd: func(int32, int32) {}}
+	term := NewCellSim(Config{Root: fullList{listView{cell}}}, 30, 8)
+	term.Frame()
+	if g := term.Grid(); !strings.Contains(g, "╌╌ + ╌╌") {
+		t.Errorf("no add row on a terminal:\n%s", g)
+	}
+
+	var l *List
+	adds := 0
+	var x, y int32
+	l = &List{Selected: -1, AddLabel: "Add server", OnAdd: func(px, py int32) { adds, x, y = adds+1, px, py }}
+	s := NewSim(Config{Root: fullList{listView{l}}}, 240, 140)
+	defer s.Close()
+	s.Frame()
+
+	// Empty: the row is the only stop, and Enter and Space use it.
+	s.Key(scTab)
+	s.Key(scReturn)
+	s.Key(scSpace)
+	if adds != 2 || x <= 0 || y <= 0 {
+		t.Fatalf("keys on the empty list: %d adds at %d,%d", adds, x, y)
+	}
+	if err := s.Invoke(RoleButton, "Add server"); err != nil || adds != 3 {
+		t.Fatalf("Invoke: %v, %d adds\n%s", err, adds, s.Dump())
+	}
+
+	l.Items, l.Selected = []string{"alpha", "beta"}, 0
+	s.Key(scDown)
+	s.Key(scDown) // onto the add row
+	s.Key(scDown)
+	if l.Selected != 1 || !l.atAdd() {
+		t.Fatalf("Down: Selected %d, atAdd %v", l.Selected, l.atAdd())
+	}
+	s.Key(scReturn)
+	if adds != 4 {
+		t.Fatalf("Enter on the add row: %d adds", adds)
+	}
+	s.Key(scUp)
+	if l.Selected != 1 || l.atAdd() {
+		t.Fatalf("Up: Selected %d, atAdd %v", l.Selected, l.atAdd())
+	}
+	s.Key(scDown)
+	l.Selected = 0 // the program's own choice takes the keys with it
+	if l.atAdd() {
+		t.Fatal("still on the add row after Selected changed")
+	}
+
+	r := l.rowRect(len(l.Items))
+	s.Click(r.X+r.W/2, r.Y+r.H/2)
+	if adds != 5 || l.Selected != 0 || x != r.X+r.W/2 {
+		t.Fatalf("click: %d adds at %d, Selected %d", adds, x, l.Selected)
+	}
+	if path := os.Getenv("SHOT"); path != "" {
+		if err := s.PNG(path); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

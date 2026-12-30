@@ -13,6 +13,10 @@ package ui
 // pencil; with OnRemove set, it ends in an X, and Delete removes the chosen
 // row. With OnMenu set, each row ends in a ⋮ button for its menu, which a
 // right click and Shift+F10 or the Menu key open too.
+//
+// With OnAdd set, the list ends in a dashed "+" row. It is not an item: it is
+// never Selected, moved or removed. Down from the last row reaches it, and a
+// click, Enter or Space calls OnAdd.
 type List struct {
 	Items      []string
 	Selected   int         // the chosen row; -1 for none (the zero value is row 0)
@@ -28,6 +32,9 @@ type List struct {
 	OnEdit func(i int)
 	// OnMenu gives the menu of row i, or of the empty space (-1).
 	OnMenu func(i int) []MenuItem
+	// OnAdd asks for a new item; x, y is where to open a menu for it.
+	OnAdd    func(x, y int32)
+	AddLabel string // names the add row and is its tooltip; "Add" if empty
 
 	app     *App
 	rect    Rect
@@ -45,13 +52,16 @@ type List struct {
 	grab          int32 // how far below the pressed row's top it was held
 	outside       bool  // the pointer is beside the list: releasing drops nothing
 	btnRow        int   // 1 + the row whose button is pressed
-	btn           int   // which button that is: listEdit or listRemove
+	btn           int   // which button that is: listEdit, listRemove, ...
+	onAdd         bool  // the keys are on the add row,
+	addSel        int   // while Selected is still this
 }
 
 const (
 	listEdit = iota + 1
 	listRemove
 	listMenu
+	listAdd
 )
 
 // Select chooses row i, scrolls it into view, and reports it to OnChange.
@@ -59,6 +69,7 @@ func (l *List) Select(i int) {
 	if i < 0 || i >= len(l.Items) {
 		return
 	}
+	l.onAdd = false
 	l.reveal(i)
 	if i == l.Selected {
 		return
@@ -90,6 +101,78 @@ func (l *List) move(from, to int) {
 	l.app.dirty = true
 }
 
+// rows counts the rows shown: the items and the add row.
+func (l *List) rows() int {
+	if l.OnAdd != nil {
+		return len(l.Items) + 1
+	}
+	return len(l.Items)
+}
+
+// atAdd reports whether the keys are on the add row.
+func (l *List) atAdd() bool {
+	return l.OnAdd != nil && (len(l.Items) == 0 || l.onAdd && l.Selected == l.addSel)
+}
+
+// toAdd puts the keys on the add row.
+func (l *List) toAdd() {
+	l.onAdd, l.addSel = true, l.Selected
+	l.reveal(len(l.Items))
+	l.app.dirty = true
+}
+
+// add calls OnAdd for a menu under the add row.
+func (l *List) add() {
+	r := l.rowRect(len(l.Items))
+	l.OnAdd(r.X+l.app.padX(), r.Y+r.H)
+	l.app.dirty = true
+}
+
+func (l *List) addLabel() string {
+	if l.AddLabel == "" {
+		return "Add"
+	}
+	return l.AddLabel
+}
+
+// drawAdd draws the add row: a dashed outline around a plus.
+func (l *List) drawAdd(c *Canvas, row Rect) {
+	a := c.a
+	th := a.theme
+	ink := th.Muted
+	if c.Hovered(row) && !l.moving {
+		ink = th.Text
+		c.Fill(row, th.SurfaceHover)
+	}
+	a.note(Node{Role: RoleButton, Name: l.addLabel(), R: row, Focused: l.kbOn && l.atAdd(), Invoke: l.add})
+	if !l.moving {
+		c.Tooltip(row, l.addLabel())
+	}
+	if a.rd.cell {
+		const glyph = "╌╌ + ╌╌"
+		c.Text(glyph, row.X+(row.W-c.TextWidth(glyph, 13, false))/2, row.Y, 13, false, ink)
+	} else {
+		u := max(l.rowH/22, 1)
+		box := Rect{row.X + 3*u, row.Y + 2*u, row.W - 6*u, row.H - 4*u}
+		for x := box.X; x < box.X+box.W; x += 7 * u {
+			w := min(4*u, box.X+box.W-x)
+			c.Fill(Rect{x, box.Y, w, u}, ink)
+			c.Fill(Rect{x, box.Y + box.H - u, w, u}, ink)
+		}
+		for y := box.Y; y < box.Y+box.H; y += 7 * u {
+			h := min(4*u, box.Y+box.H-y)
+			c.Fill(Rect{box.X, y, u, h}, ink)
+			c.Fill(Rect{box.X + box.W - u, y, u, h}, ink)
+		}
+		x, y := row.X+row.W/2, row.Y+row.H/2
+		c.Fill(Rect{x - 5*u, y - u/2, 11 * u, u}, ink)
+		c.Fill(Rect{x - u/2, y - 5*u, u, 11 * u}, ink)
+	}
+	if l.focused && l.atAdd() {
+		a.rowFocus(row, th.Accent)
+	}
+}
+
 // liftY is where the top of the dragged row is.
 func (l *List) liftY() int32 {
 	in := l.inner()
@@ -110,7 +193,7 @@ func (l *List) target() int {
 func (l *List) rowRect(i int) Rect {
 	in := l.inner()
 	r := Rect{in.X, in.Y + int32(i-l.top)*l.rowH, in.W, l.rowH}
-	if len(l.Items) > l.pageRows() {
+	if l.rows() > l.pageRows() {
 		r.W -= l.app.scrollOff() + l.app.scrollW()
 	}
 	return r
@@ -255,7 +338,7 @@ func (l *List) pageRows() int {
 }
 
 func (l *List) clamp() {
-	l.top = max(0, min(l.top, len(l.Items)-l.pageRows()))
+	l.top = max(0, min(l.top, l.rows()-l.pageRows()))
 }
 
 func (l *List) reveal(i int) {
@@ -277,7 +360,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		l.Selected = len(l.Items) - 1
 	}
 	l.clamp()
-	if len(l.Items) > 0 {
+	if l.rows() > 0 {
 		a.kbStop(l, r, nil, &l.focused, &l.kbOn)
 	}
 	border := a.controlLine()
@@ -289,7 +372,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	a.note(Node{Role: RoleList, R: r})
 	c.PushClip(in)
 	room := in.W - 2*a.padX()
-	if len(l.Items) > l.pageRows() {
+	if l.rows() > l.pageRows() {
 		room -= a.padX()
 	}
 	dragging := l.moving && !l.outside && l.from < len(l.Items)
@@ -298,7 +381,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		to = l.target()
 	}
 	item := func(i int, row Rect) {
-		a.note(Node{Role: RoleListItem, Name: l.Items[i], Pos: i + 1, Of: len(l.Items), R: row, Focused: l.kbOn && i == l.Selected, Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
+		a.note(Node{Role: RoleListItem, Name: l.Items[i], Pos: i + 1, Of: len(l.Items), R: row, Focused: l.kbOn && i == l.Selected && !l.atAdd(), Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
 		l.drawRow(c, i, row, room)
 	}
 	for k := l.top; k < len(l.Items); k++ {
@@ -327,13 +410,18 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		switch {
 		case i == l.Selected:
 			c.Fill(row, th.Selection)
-			if l.focused {
+			if l.focused && !l.atAdd() {
 				a.rowFocus(row, th.Accent)
 			}
 		case c.Hovered(row) && !l.moving:
 			c.Fill(row, th.SurfaceHover)
 		}
 		item(i, row)
+	}
+	if n := len(l.Items); l.OnAdd != nil && n >= l.top {
+		if row := l.rowRect(n); row.Y < in.Y+in.H {
+			l.drawAdd(c, row)
+		}
 	}
 	if dragging && !a.rd.cell { // the lifted row follows the pointer
 		row := l.rowRect(l.top)
@@ -345,7 +433,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		}
 		item(l.from, row)
 	}
-	c.Scrollbar(in.X+in.W-a.scrollOff(), in.Y, in.H, l.top, l.pageRows(), len(l.Items))
+	c.Scrollbar(in.X+in.W-a.scrollOff(), in.Y, in.H, l.top, l.pageRows(), l.rows())
 	c.PopClip()
 }
 
@@ -382,8 +470,8 @@ func (l *List) Event(e Event) bool {
 		if !in || e.Button != 1 {
 			return false
 		}
-		if box := l.inner(); len(l.Items) > l.pageRows() && e.X >= box.X+box.W-a.barStrip() {
-			l.top = l.bar.press(a, box.Y, box.H, l.top, l.pageRows(), len(l.Items), e.Y)
+		if box := l.inner(); l.rows() > l.pageRows() && e.X >= box.X+box.W-a.barStrip() {
+			l.top = l.bar.press(a, box.Y, box.H, l.top, l.pageRows(), l.rows(), e.Y)
 			return true
 		}
 		if i := l.top + int((e.Y-l.inner().Y)/l.rowH); e.Y >= l.inner().Y && i < len(l.Items) {
@@ -400,6 +488,10 @@ func (l *List) Event(e Event) bool {
 			} else if l.OnMove != nil {
 				l.held, l.from, l.pressY, l.dragY, l.grab, l.outside = true, i, e.Y, e.Y, grab, false
 			}
+		}
+		if n := len(l.Items); l.OnAdd != nil && l.rowRect(n).has(e.X, e.Y) && l.inner().has(e.X, e.Y) {
+			l.toAdd()
+			l.btnRow, l.btn = n+1, listAdd
 		}
 		return true
 	case EventMouseMove:
@@ -424,12 +516,18 @@ func (l *List) Event(e Event) bool {
 			return false
 		}
 		box := l.inner()
-		l.top = l.bar.at(a, box.Y, box.H, l.pageRows(), len(l.Items), e.Y)
+		l.top = l.bar.at(a, box.Y, box.H, l.pageRows(), l.rows(), e.Y)
 		return true
 	case EventMouseUp:
 		if i := l.btnRow - 1; i >= 0 {
 			l.btnRow = 0
 			// Like a button, it acts on a release over where it was pressed.
+			if l.btn == listAdd {
+				if l.OnAdd != nil && l.rowRect(len(l.Items)).has(e.X, e.Y) {
+					l.OnAdd(e.X, e.Y)
+				}
+				return true
+			}
 			if i < len(l.Items) && l.buttonRect(l.rowRect(i), l.btn).has(e.X, e.Y) {
 				switch l.btn {
 				case listEdit:
@@ -473,8 +571,11 @@ func (l *List) Event(e Event) bool {
 		l.Select(i)
 		return true
 	case EventKey:
-		if !l.focused || a.popup != nil || len(l.Items) == 0 {
+		if !l.focused || a.popup != nil || l.rows() == 0 {
 			return false
+		}
+		if l.atAdd() {
+			return l.addKey(e)
 		}
 		if l.OnMenu != nil && l.Selected >= 0 && (e.Key == KeyMenu || e.Key == scF10 && e.Shift) {
 			l.reveal(l.Selected)
@@ -497,6 +598,10 @@ func (l *List) Event(e Event) bool {
 		case scDown:
 			if e.Alt && l.OnMove != nil {
 				l.move(l.Selected, l.Selected+1)
+				break
+			}
+			if l.OnAdd != nil && l.Selected == n-1 {
+				l.toAdd()
 				break
 			}
 			l.Select(min(l.Selected+1, n-1))
@@ -525,4 +630,25 @@ func (l *List) Event(e Event) bool {
 		return true
 	}
 	return false
+}
+
+// addKey handles a key while on the add row.
+func (l *List) addKey(e Event) bool {
+	n := len(l.Items)
+	switch e.Key {
+	case scReturn, scKPEnter, scSpace:
+		l.add()
+	case scUp:
+		l.Select(n - 1)
+	case scPageUp:
+		l.Select(max(n-l.pageRows(), 0))
+	case scHome:
+		l.Select(0)
+	case scEnd:
+		l.Select(n - 1)
+	case scDown, scPageDown:
+	default:
+		return false
+	}
+	return true
 }
