@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -182,6 +183,16 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 		s.list = ui.List{Selected: -1}
 		for i := 1; i <= 40; i++ {
 			s.list.Items = append(s.list.Items, fmt.Sprintf("Item %d", i))
+		}
+		s.list.OnMove = func(from, to int) { // drag a row, or Alt+Up/Down
+			item := s.list.Items[from]
+			s.list.Items = slices.Insert(slices.Delete(s.list.Items, from, from+1), to, item)
+		}
+		s.list.OnRemove = func(i int) { // the trash can, or Delete
+			s.list.Items = slices.Delete(s.list.Items, i, i+1)
+			if s.list.Selected > i || s.list.Selected >= len(s.list.Items) {
+				s.list.Selected--
+			}
 		}
 		s.tiles = ui.VirtualGrid{
 			Selected: -1,

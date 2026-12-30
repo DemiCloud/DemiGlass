@@ -7,11 +7,21 @@ package ui
 // row and a double click (or Enter) activates it. Once the list has the
 // keyboard, Up, Down, PageUp, PageDown, Home and End move the choice, and
 // typing the start of a row's text chooses it.
+//
+// With OnMove set, rows are reordered by dragging, or with Alt+Up and
+// Alt+Down. With OnRemove set, each row ends in a trash can, and Delete
+// removes the chosen row.
 type List struct {
 	Items      []string
 	Selected   int         // the chosen row; -1 for none (the zero value is row 0)
 	OnChange   func(i int) // the user (or Select) chose row i
 	OnActivate func(i int) // double click, or Enter on the chosen row
+	// OnMove asks for row from to end up at index to: reorder Items there.
+	// Selected has already followed its row.
+	OnMove func(from, to int)
+	// OnRemove asks to remove row i. The list changes nothing itself, so it
+	// can be confirmed first; then update Items and Selected.
+	OnRemove func(i int)
 
 	app     *App
 	rect    Rect
@@ -21,6 +31,13 @@ type List struct {
 	kbOn    bool // had the Tab focus last frame
 	bar     barDrag
 	ta      typeahead
+
+	held          bool  // a row is pressed and may be dragged
+	moving        bool  // it has moved far enough to be a drag
+	from          int   // the pressed row
+	pressY, dragY int32 // where it was pressed, and the pointer now
+	outside       bool  // the pointer is beside the list: releasing drops nothing
+	trash         int   // 1 + the row whose trash can is pressed
 }
 
 // Select chooses row i, scrolls it into view, and reports it to OnChange.
@@ -39,6 +56,85 @@ func (l *List) Select(i int) {
 	if l.app != nil {
 		l.app.dirty = true
 	}
+}
+
+// move asks for row from to end up at to.
+func (l *List) move(from, to int) {
+	if from < 0 || from >= len(l.Items) || to < 0 || to >= len(l.Items) || to == from {
+		return
+	}
+	switch sel := l.Selected; {
+	case sel == from:
+		l.Selected = to
+		l.reveal(to)
+	case from < sel && sel <= to:
+		l.Selected--
+	case to <= sel && sel < from:
+		l.Selected++
+	}
+	l.OnMove(from, to)
+	l.app.dirty = true
+}
+
+// target is the index the dragged row would end up at, and the gap (0 to
+// len(Items)) it would go into.
+func (l *List) target() (to, gap int) {
+	in, n := l.inner(), len(l.Items)
+	if l.app.rd.cell { // a row is one cell: the row under the pointer is the place
+		to = max(0, min(l.top+int((l.dragY-in.Y)/l.rowH), n-1))
+		return to, to
+	}
+	gap = max(0, min(l.top+int((l.dragY-in.Y+l.rowH/2)/l.rowH), n))
+	if gap > l.from {
+		return gap - 1, gap
+	}
+	return gap, gap
+}
+
+// rowRect is where row i sits, clear of the scrollbar.
+func (l *List) rowRect(i int) Rect {
+	in := l.inner()
+	r := Rect{in.X, in.Y + int32(i-l.top)*l.rowH, in.W, l.rowH}
+	if len(l.Items) > l.pageRows() {
+		r.W -= l.app.scrollOff() + l.app.scrollW()
+	}
+	return r
+}
+
+// trashRect is the trash can's place at the end of row.
+func (l *List) trashRect(row Rect) Rect {
+	w := row.H
+	if l.app.rd.cell {
+		w = l.app.ux(3)
+	}
+	return Rect{row.X + row.W - w, row.Y, w, row.H}
+}
+
+func (l *List) drawTrash(c *Canvas, i int, row Rect) {
+	a := c.a
+	r := l.trashRect(row)
+	ink := a.theme.Muted
+	if c.Hovered(r) && !l.moving {
+		ink = a.theme.Text
+		c.Fill(r, a.theme.SurfaceHover)
+	}
+	a.note(Node{Role: RoleButton, Name: "Remove " + l.Items[i], R: r, Invoke: func() { l.OnRemove(i) }})
+	if !l.moving {
+		c.Tooltip(r, "Remove")
+	}
+	if a.rd.cell {
+		c.Text("×", r.X+(r.W-c.TextWidth("×", 13, false))/2, r.Y, 13, false, ink)
+		return
+	}
+	u := max(l.rowH/22, 1) // a can: handle, lid and body with two ribs
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	c.Fill(Rect{x - 2*u, y - 7*u, 4 * u, 2 * u}, ink)
+	c.Fill(Rect{x - 6*u, y - 5*u, 12 * u, 2 * u}, ink)
+	c.Fill(Rect{x - 5*u, y - 2*u, u, 9 * u}, ink)
+	c.Fill(Rect{x + 4*u, y - 2*u, u, 9 * u}, ink)
+	c.Fill(Rect{x - 5*u, y + 6*u, 10 * u, u}, ink)
+	c.Fill(Rect{x - 2*u, y - u, u, 6 * u}, ink)
+	c.Fill(Rect{x + u, y - u, u, 6 * u}, ink)
 }
 
 // inner is the area the rows use, inside the border.
@@ -93,14 +189,26 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	if scroll {
 		room -= a.padX()
 	}
-	for i := l.top; i < len(l.Items); i++ {
-		y := in.Y + int32(i-l.top)*l.rowH
+	dragging := l.moving && !l.outside && l.from < len(l.Items)
+	for k := l.top; k < len(l.Items); k++ {
+		i := k // the item shown at place k
+		if dragging && a.rd.cell {
+			// No room for a line between cells: show the order it would make.
+			if to, _ := l.target(); k == to {
+				i = l.from
+			} else {
+				if k > to {
+					i--
+				}
+				if i >= l.from {
+					i++
+				}
+			}
+		}
+		row := l.rowRect(k)
+		y := row.Y
 		if y >= in.Y+in.H {
 			break
-		}
-		row := Rect{in.X, y, in.W, l.rowH}
-		if scroll {
-			row.W -= a.scrollOff() + a.scrollW() // leave the scrollbar clear
 		}
 		switch {
 		case i == l.Selected:
@@ -108,13 +216,25 @@ func (l *List) Draw(c *Canvas, r Rect) {
 			if l.focused {
 				a.rowFocus(row, th.Accent)
 			}
-		case c.Hovered(row):
+		case c.Hovered(row) && !l.moving:
 			c.Fill(row, th.SurfaceHover)
 		}
-		i := i
 		a.note(Node{Role: RoleListItem, Name: l.Items[i], Pos: i + 1, Of: len(l.Items), R: row, Focused: l.kbOn && i == l.Selected, Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
-		s := c.Ellipsize(l.Items[i], room, 13, false)
+		w := room
+		if l.OnRemove != nil {
+			w -= l.trashRect(row).W
+		}
+		s := c.Ellipsize(l.Items[i], w, 13, false)
 		c.Text(s, in.X+pad, y+(l.rowH-c.LineHeight(13, false))/2, 13, false, th.Text)
+		if l.OnRemove != nil {
+			l.drawTrash(c, i, row)
+		}
+	}
+	if dragging && !a.rd.cell {
+		_, gap := l.target()
+		h := max(l.rowH/12, 2)
+		y := in.Y + int32(gap-l.top)*l.rowH - h/2
+		c.Fill(Rect{in.X, max(in.Y, min(y, in.Y+in.H-h)), in.W, h}, th.Accent)
 	}
 	c.Scrollbar(in.X+in.W-a.scrollOff(), in.Y, in.H, l.top, l.pageRows(), len(l.Items))
 	c.PopClip()
@@ -137,6 +257,7 @@ func (l *List) Event(e Event) bool {
 		if a.popup != nil {
 			return false
 		}
+		l.held, l.moving, l.trash = false, false, 0
 		in := l.inRect(e.X, e.Y)
 		l.focused = in
 		if !in || e.Button != 1 {
@@ -147,13 +268,36 @@ func (l *List) Event(e Event) bool {
 			return true
 		}
 		if i := l.top + int((e.Y-l.inner().Y)/l.rowH); e.Y >= l.inner().Y && i < len(l.Items) {
+			if l.OnRemove != nil && l.trashRect(l.rowRect(i)).has(e.X, e.Y) {
+				l.trash = i + 1
+				return true
+			}
 			l.Select(i)
 			if e.Clicks >= 2 && l.OnActivate != nil {
 				l.OnActivate(i)
+			} else if l.OnMove != nil {
+				l.held, l.from, l.pressY, l.dragY, l.outside = true, i, e.Y, e.Y, false
 			}
 		}
 		return true
 	case EventMouseMove:
+		if l.held {
+			// The threshold keeps a shaky click from reordering.
+			slop := l.rowH / 4
+			l.moving = l.moving || e.Y-l.pressY > slop || l.pressY-e.Y > slop
+			if l.moving {
+				box := l.inner()
+				l.dragY, l.outside = e.Y, e.X < l.rect.X || e.X >= l.rect.X+l.rect.W
+				if e.Y < box.Y {
+					l.top--
+				} else if e.Y >= box.Y+box.H {
+					l.top++
+				}
+				l.clamp()
+				a.dirty = true
+			}
+			return true
+		}
 		if !l.bar.on {
 			return false
 		}
@@ -161,6 +305,25 @@ func (l *List) Event(e Event) bool {
 		l.top = l.bar.at(a, box.Y, box.H, l.pageRows(), len(l.Items), e.Y)
 		return true
 	case EventMouseUp:
+		if i := l.trash - 1; i >= 0 {
+			l.trash = 0
+			// Like a button, it acts on a release over where it was pressed.
+			if i < len(l.Items) && l.trashRect(l.rowRect(i)).has(e.X, e.Y) {
+				l.OnRemove(i)
+			}
+			return true
+		}
+		if l.held {
+			drop := l.moving && !l.outside && l.from < len(l.Items)
+			l.held, l.moving = false, false
+			if drop {
+				l.dragY = e.Y
+				to, _ := l.target()
+				l.move(l.from, to)
+			}
+			a.dirty = true
+			return true
+		}
 		was := l.bar.on
 		l.bar.on = false
 		return was
@@ -187,9 +350,27 @@ func (l *List) Event(e Event) bool {
 		}
 		n := len(l.Items)
 		switch e.Key {
+		case scEscape:
+			if !l.moving {
+				return false
+			}
+			l.held, l.moving = false, false
+		case scDelete:
+			if l.OnRemove == nil || l.Selected < 0 {
+				return false
+			}
+			l.OnRemove(l.Selected)
 		case scDown:
+			if e.Alt && l.OnMove != nil {
+				l.move(l.Selected, l.Selected+1)
+				break
+			}
 			l.Select(min(l.Selected+1, n-1))
 		case scUp:
+			if e.Alt && l.OnMove != nil {
+				l.move(l.Selected, l.Selected-1)
+				break
+			}
 			l.Select(max(l.Selected-1, 0))
 		case scPageDown:
 			l.Select(min(max(l.Selected, 0)+l.pageRows(), n-1))
