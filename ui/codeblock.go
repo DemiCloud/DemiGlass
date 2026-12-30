@@ -7,10 +7,10 @@ import (
 	"unicode"
 )
 
-// CodeBlock is a read-only, monospaced view of source text with syntax
+// CodeBlock is a monospaced view, read-only unless ReadOnly is cleared, of source text with syntax
 // colours, line numbers, selection and copy. Its language picks the colouring
 // from those registered with RegisterLanguage ("go", "json", "toml" (also ini,
-// cfg, conf) and "yaml" are built in); text in an unknown language is drawn
+// cfg, conf) and "yaml" and "markdown" (md) are built in); text in an unknown language is drawn
 // plain. SetHighlighter gives one block its own colouring. Draw one with
 // Canvas.CodeBlock.
 type CodeBlock struct {
@@ -32,7 +32,8 @@ func (b *CodeBlock) color() {
 	if h == nil {
 		h = languageOf(b.lang)
 	}
-	b.hl = highlight(h, b.lines)
+	b.recolor, b.hlSrc = h, nil
+	b.colorEdits()
 }
 
 // Set replaces the text and colours it again.
@@ -148,6 +149,8 @@ func init() {
 		RegisterLanguage(n, cfg.Highlight)
 	}
 	RegisterLanguage("yaml", Grammar{Words: Words(TokenKeyword, "true false null yes no"), LineComments: []string{"#"}, Quotes: "\"'", Keyed: true, WordChars: "-."}.Highlight, ".yaml", ".yml")
+	RegisterLanguage("markdown", markdownHighlight, ".md", ".markdown")
+	RegisterLanguage("md", markdownHighlight)
 }
 
 // Words returns a Grammar word set that gives every word in list the kind k.
@@ -375,12 +378,18 @@ func (a *App) syntaxColor(k TokenKind, text RGBA) RGBA {
 }
 
 // drawSpans draws a line of r, whose first shown rune is left, in colours.
+// Runes no span covers are drawn in text.
 func (a *App) drawSpans(r []rune, spans []Token, left int, tx, ly, cw int32, text RGBA) {
-	for _, s := range spans {
-		from, to := max(s.From, left), min(s.To, len(r))
-		if to <= from {
-			continue
+	at := left // the first rune not yet drawn
+	draw := func(to int, col RGBA) {
+		if to > at {
+			a.monoText(string(r[at:to]), tx+cw*int32(at-left), ly, col)
+			at = to
 		}
-		a.monoText(string(r[from:to]), tx+cw*int32(from-left), ly, a.syntaxColor(s.Kind, text))
 	}
+	for _, s := range spans {
+		draw(min(s.From, len(r)), text)
+		draw(min(s.To, len(r)), a.syntaxColor(s.Kind, text))
+	}
+	draw(len(r), text)
 }

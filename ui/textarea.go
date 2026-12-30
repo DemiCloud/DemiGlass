@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -55,6 +56,9 @@ type TextArea struct {
 	maxw   int       // the longest line, in runes, as last drawn
 	seen   pos       // the caret when the view last followed it
 	hl     [][]Token // syntax colours per line, when the text has any
+
+	recolor Highlighter // recomputes hl when the lines differ from hlSrc
+	hlSrc   []string    // the lines hl was computed from
 }
 
 // NewTextArea returns a multi-line editor holding s.
@@ -75,6 +79,20 @@ func (t *TextArea) set(s string) {
 }
 
 func (t *TextArea) text() string { return strings.Join(t.lines, "\n") }
+
+// colorEdits colours the text again if it changed since it was last coloured.
+// Checking at draw time catches every way of editing.
+func (t *TextArea) colorEdits() {
+	if t.recolor == nil {
+		t.hl = nil
+		return
+	}
+	if t.hlSrc != nil && slices.Equal(t.hlSrc, t.lines) {
+		return
+	}
+	t.hlSrc = slices.Clone(t.lines)
+	t.hl = highlight(t.recolor, t.hlSrc)
+}
 
 // insert types s at the caret; newlines split the line.
 func (t *TextArea) insert(s string) {
@@ -367,6 +385,7 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 	t.gx, t.gy, t.glh, t.gcw, t.gtx = x, y+pad, lh, cw, tx
 	a.pushClip(x, y, w, h)
 	ly := y + pad
+	t.colorEdits()
 	for i := t.top; i < len(t.lines) && i < t.top+rows; i++ {
 		if !t.NoLineNumbers {
 			n := itoa(i + 1)

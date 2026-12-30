@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
 
 func kindsOf(lang, line string) map[string]TokenKind {
 	out := map[string]TokenKind{}
@@ -68,5 +72,43 @@ func TestCustomLanguageAndHighlighter(t *testing.T) {
 	b.SetHighlighter(nil)
 	if len(b.hl) != 2 {
 		t.Fatal("nil goes back to the language")
+	}
+}
+
+// Runes a Highlighter leaves out are still drawn.
+func TestCodeBlockDrawsUncoveredRunes(t *testing.T) {
+	b := NewCodeBlock("abcdef", "")
+	b.SetHighlighter(func(l []string) [][]Token { return [][]Token{{{1, 2, TokenKeyword}, {3, 4, TokenString}}} })
+	s := NewCellSim(Config{Root: codeView{b}}, 40, 5)
+	if g := s.Grid(); !strings.Contains(g, "abcdef") {
+		t.Fatalf("uncovered text missing:\n%s", g)
+	}
+}
+
+func TestCodeBlockRecolorsEdits(t *testing.T) {
+	b := NewCodeBlock("x", "go")
+	b.ReadOnly = false
+	s := NewCellSim(Config{Root: codeView{b}}, 40, 5)
+	b.Set("")
+	b.Insert("func")
+	s.Frame()
+	if len(b.hl) != 1 || len(b.hl[0]) != 1 || b.hl[0][0].Kind != TokenKeyword {
+		t.Fatalf("after typing: %v", b.hl)
+	}
+}
+
+func TestHighlightMarkdown(t *testing.T) {
+	got := markdownHighlight([]string{"# Title", "- see [docs](x) and `go`", "```", "# not a heading", "```", "plain", "2) two"})
+	want := [][]Token{
+		{{0, 7, TokenKeyword}},
+		{{0, 1, TokenKey}, {6, 12, TokenKey}, {12, 15, TokenType}, {20, 24, TokenString}},
+		{{0, 3, TokenString}},
+		{{0, 15, TokenString}},
+		{{0, 3, TokenString}},
+		nil,
+		{{0, 2, TokenKey}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v", got)
 	}
 }
