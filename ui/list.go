@@ -10,9 +10,9 @@ package ui
 //
 // With OnMove set, each row starts with a grip and rows are reordered by
 // dragging, or with Alt+Up and Alt+Down. With OnEdit set, each row has a
-// pencil; with OnRemove set, it ends in an X, and Delete removes the chosen
-// row. With OnMenu set, each row ends in a ⋮ button for its menu, which a
-// right click and Shift+F10 or the Menu key open too.
+// pencil; with OnMenu set, a ⋮ button for its menu, which a right click and
+// Shift+F10 or the Menu key open too; with OnRemove set, it ends in an X, and
+// Delete removes the chosen row.
 //
 // With OnAdd set, the list ends in a "+" row, framed if AddOutline says so. It is not an item: it is never
 // Selected, moved or removed. Down from the last row reaches it, and a click,
@@ -489,15 +489,15 @@ func (l *List) gripRect(row Rect) Rect {
 // the list does not have that button.
 func (l *List) buttonRect(row Rect, which int) Rect {
 	w, x := l.buttonW(row), row.X+row.W
-	if l.OnMenu != nil {
-		x -= w
-		if which == listMenu {
-			return Rect{x, row.Y, w, row.H}
-		}
-	}
 	if l.OnRemove != nil {
 		x -= w
 		if which == listRemove {
+			return Rect{x, row.Y, w, row.H}
+		}
+	}
+	if l.OnMenu != nil {
+		x -= w
+		if which == listMenu {
 			return Rect{x, row.Y, w, row.H}
 		}
 	}
@@ -546,7 +546,7 @@ func (l *List) drawRow(c *Canvas, i int, row Rect, room int32, cells []ListCell)
 		which       int
 		name, glyph string
 		do          func(int)
-	}{{listEdit, "Edit", "✎", l.OnEdit}, {listRemove, "Remove", "×", l.OnRemove}, {listMenu, "More", "⋮", l.rowMenu}} {
+	}{{listEdit, "Edit", "✎", l.OnEdit}, {listMenu, "More", "⋮", l.rowMenu}, {listRemove, "Remove", "×", l.OnRemove}} {
 		r := l.buttonRect(row, b.which)
 		if r.W == 0 {
 			continue
@@ -847,7 +847,7 @@ func (l *List) Event(e Event) bool {
 			return true
 		}
 		if i := l.top + int((e.Y-l.inner().Y)/l.rowH); e.Y >= l.inner().Y && i < len(l.Items) {
-			for _, which := range [...]int{listEdit, listRemove, listMenu} {
+			for _, which := range [...]int{listEdit, listMenu, listRemove} {
 				if l.buttonRect(l.rowRect(i), which).has(e.X, e.Y) {
 					l.btnRow, l.btn = i+1, which
 					return true

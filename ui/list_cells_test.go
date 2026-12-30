@@ -76,3 +76,25 @@ func TestListCells(t *testing.T) {
 		}
 	}
 }
+
+// The row buttons are, left to right, edit, menu, remove.
+func TestListButtonOrder(t *testing.T) {
+	l := &List{
+		Items:    []string{"alpha"},
+		OnEdit:   func(int) {},
+		OnMenu:   func(int) []MenuItem { return nil },
+		OnRemove: func(int) {},
+	}
+	s := NewSim(Config{Root: fullList{listView{l}}}, 300, 80)
+	defer s.Close()
+	s.Frame()
+	x := map[string]int32{}
+	for _, n := range s.Nodes() {
+		if n.Role == RoleButton {
+			x[strings.Fields(n.Name)[0]] = n.R.X
+		}
+	}
+	if len(x) != 3 || x["Edit"] >= x["More"] || x["More"] >= x["Remove"] {
+		t.Errorf("button x: %v", x)
+	}
+}
