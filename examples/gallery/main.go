@@ -204,6 +204,7 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 				s.list.Selected = 0
 			}}}
 		}
+		s.list.AddOutline = ui.OutlineDashed
 		s.list.OnAdd = func() { // the + row
 			s.list.Items = append(s.list.Items, "")
 			s.list.Edit(len(s.list.Items)-1, "")

@@ -159,6 +159,16 @@ func TestListAddRow(t *testing.T) {
 	if g := term.Grid(); !strings.Contains(g, "+") {
 		t.Errorf("no add row on a terminal:\n%s", g)
 	}
+	for _, f := range []struct {
+		o    Outline
+		want string
+	}{{OutlineDashed, "╌╌ + ╌╌"}, {OutlineSolid, "── + ──"}} {
+		cell.AddOutline = f.o
+		term.Frame()
+		if g := term.Grid(); !strings.Contains(g, f.want) {
+			t.Errorf("outline %d: want %q in\n%s", f.o, f.want, g)
+		}
+	}
 
 	adds := 0
 	l := &List{Selected: -1, AddLabel: "Add server", OnAdd: func() { adds++ }}

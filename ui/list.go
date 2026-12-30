@@ -14,7 +14,7 @@ package ui
 // row. With OnMenu set, each row ends in a ⋮ button for its menu, which a
 // right click and Shift+F10 or the Menu key open too.
 //
-// With OnAdd set, the list ends in a "+" row. It is not an item: it is never
+// With OnAdd set, the list ends in a "+" row, framed if AddOutline says so. It is not an item: it is never
 // Selected, moved or removed. Down from the last row reaches it, and a click,
 // Enter or Space calls OnAdd.
 //
@@ -42,6 +42,8 @@ type List struct {
 	// Edit it.
 	OnAdd    func()
 	AddLabel string // names the add row and is its tooltip; "Add" if empty
+	// AddOutline frames the add row's plus; OutlineNone unless set.
+	AddOutline Outline
 	// OnRename takes the text typed for row i: update Items there. False
 	// refuses it, and the row stays a field.
 	OnRename func(i int, text string) bool
@@ -380,7 +382,16 @@ func (l *List) addLabel() string {
 	return l.AddLabel
 }
 
-// drawAdd draws the add row: a row holding only a plus.
+// Outline is a kind of frame.
+type Outline int
+
+const (
+	OutlineNone Outline = iota
+	OutlineDashed
+	OutlineSolid
+)
+
+// drawAdd draws the add row: a plus, framed as AddOutline says.
 func (l *List) drawAdd(c *Canvas, row Rect) {
 	a := c.a
 	th := a.theme
@@ -397,7 +408,33 @@ func (l *List) drawAdd(c *Canvas, row Rect) {
 	if !l.moving {
 		c.Tooltip(row, l.addLabel())
 	}
-	c.Text("+", row.X+(row.W-c.TextWidth("+", 13, false))/2, row.Y+(l.rowH-c.LineHeight(13, false))/2, 13, false, ink)
+	glyph := "+"
+	switch {
+	case l.AddOutline == OutlineNone:
+	case a.rd.cell: // a row is one line: the frame is its two ends
+		glyph = "╌╌ + ╌╌"
+		if l.AddOutline == OutlineSolid {
+			glyph = "── + ──"
+		}
+	default:
+		u := max(l.rowH/22, 1)
+		box := Rect{row.X + 3*u, row.Y + 2*u, row.W - 6*u, row.H - 4*u}
+		dash, step := 4*u, 7*u
+		if l.AddOutline == OutlineSolid {
+			dash, step = max(box.W, box.H), max(box.W, box.H)
+		}
+		for x := box.X; x < box.X+box.W; x += step {
+			w := min(dash, box.X+box.W-x)
+			c.Fill(Rect{x, box.Y, w, u}, ink)
+			c.Fill(Rect{x, box.Y + box.H - u, w, u}, ink)
+		}
+		for y := box.Y; y < box.Y+box.H; y += step {
+			h := min(dash, box.Y+box.H-y)
+			c.Fill(Rect{box.X, y, u, h}, ink)
+			c.Fill(Rect{box.X + box.W - u, y, u, h}, ink)
+		}
+	}
+	c.Text(glyph, row.X+(row.W-c.TextWidth(glyph, 13, false))/2, row.Y+(l.rowH-c.LineHeight(13, false))/2, 13, false, ink)
 }
 
 // liftY is where the top of the dragged row is.
