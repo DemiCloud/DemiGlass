@@ -21,7 +21,10 @@ package ui
 // Rows are dragged to another list named in DragTo, if that list has OnReceive.
 // Such a drag has no key of its own: offer the same move in OnMenu.
 //
-// Edit turns a row into a text field. Enter, or the field losing the keyboard,
+// With Cells set, the items are the first of several columns, sized by Widths.
+// Give every row as many cells, or a width for each column, so they line up.
+//
+// Edit turns a row's item into a text field. Enter, or the field losing the keyboard,
 // offers the text to OnRename; Escape drops it and calls OnCancel.
 type List struct {
 	Items      []string
@@ -44,6 +47,12 @@ type List struct {
 	AddLabel string // names the add row and is its tooltip; "Add" if empty
 	// AddOutline frames the add row's plus; OutlineNone unless set.
 	AddOutline Outline
+	// Cells gives the columns of row i after its item.
+	Cells func(i int) []ListCell
+	// Widths are the column widths in logical pixels, the item's first. A
+	// column with 0, or none given, shares what is left. Lists of one width
+	// with the same buttons line up.
+	Widths []float64
 	// OnRename takes the text typed for row i: update Items there. False
 	// refuses it, and the row stays a field.
 	OnRename func(i int, text string) bool
@@ -513,7 +522,7 @@ func (l *List) rowMenu(i int) {
 }
 
 // drawRow draws what row shows of item i, over its background.
-func (l *List) drawRow(c *Canvas, i int, row Rect, room int32) {
+func (l *List) drawRow(c *Canvas, i int, row Rect, room int32, cells []ListCell) {
 	a := c.a
 	x := row.X + a.padX()
 	if l.draggable() {
@@ -526,10 +535,13 @@ func (l *List) drawRow(c *Canvas, i int, row Rect, room int32) {
 		room -= r.X + r.W - x
 		x = r.X + r.W
 	}
-	if e := l.ed; e != nil && e.row == i {
+	e := l.ed
+	editing := e != nil && e.row == i
+	if editing && l.Cells == nil {
 		a.drawFieldIn(&e.f, x, row.Y, row.X+row.W-x, l.rowH, false)
 		return
 	}
+	end := row.X + row.W // where the buttons start
 	for _, b := range [...]struct {
 		which       int
 		name, glyph string
@@ -540,6 +552,10 @@ func (l *List) drawRow(c *Canvas, i int, row Rect, room int32) {
 			continue
 		}
 		room -= r.W
+		end = min(end, r.X)
+		if editing {
+			continue
+		}
 		ink := a.theme.Muted
 		if c.Hovered(r) && !l.moving {
 			ink = a.theme.Text
@@ -551,8 +567,20 @@ func (l *List) drawRow(c *Canvas, i int, row Rect, room int32) {
 		}
 		l.drawIcon(c, r, b.glyph, ink)
 	}
-	s := c.Ellipsize(l.Items[i], room, 13, false)
-	c.Text(s, x, row.Y+(l.rowH-c.LineHeight(13, false))/2, 13, false, a.theme.Text)
+	if l.Cells == nil {
+		s := c.Ellipsize(l.Items[i], room, 13, false)
+		c.Text(s, x, row.Y+(l.rowH-c.LineHeight(13, false))/2, 13, false, a.theme.Text)
+		return
+	}
+	cols := l.columns(x, max(0, min(room, end-x)), max(len(cells), len(l.Widths)-1))
+	if editing {
+		a.drawFieldIn(&e.f, cols[0].X, row.Y, cols[0].W, l.rowH, false)
+	} else {
+		l.drawCell(c, cols[0], row, ListCell{Text: l.Items[i]})
+	}
+	for k, cell := range cells {
+		l.drawCell(c, cols[k+1], row, cell)
+	}
 }
 
 // drawIcon draws a row's icon in r: the glyph itself on a terminal, else a
@@ -691,8 +719,12 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		last--
 	}
 	item := func(i int, row Rect) {
-		a.note(Node{Role: RoleListItem, Name: l.Items[i], Pos: i + 1, Of: len(l.Items), R: row, Focused: l.kbOn && i == l.Selected && !l.atAdd(), Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
-		l.drawRow(c, i, row, room)
+		var cells []ListCell
+		if l.Cells != nil {
+			cells = l.Cells(i)
+		}
+		a.note(Node{Role: RoleListItem, Name: l.Items[i], Value: cellValue(cells), Pos: i + 1, Of: len(l.Items), R: row, Focused: l.kbOn && i == l.Selected && !l.atAdd(), Selected: i == l.Selected, Invoke: func() { l.Select(i) }})
+		l.drawRow(c, i, row, room, cells)
 	}
 	for k := l.top; k < last; k++ {
 		i := k // the item shown at place k
