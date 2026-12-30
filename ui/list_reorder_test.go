@@ -153,17 +153,15 @@ func TestListMenu(t *testing.T) {
 }
 
 func TestListAddRow(t *testing.T) {
-	cell := &List{Selected: -1, OnAdd: func(int32, int32) {}}
+	cell := &List{Selected: -1, OnAdd: func() {}}
 	term := NewCellSim(Config{Root: fullList{listView{cell}}}, 30, 8)
 	term.Frame()
-	if g := term.Grid(); !strings.Contains(g, "╌╌ + ╌╌") {
+	if g := term.Grid(); !strings.Contains(g, "+") {
 		t.Errorf("no add row on a terminal:\n%s", g)
 	}
 
-	var l *List
 	adds := 0
-	var x, y int32
-	l = &List{Selected: -1, AddLabel: "Add server", OnAdd: func(px, py int32) { adds, x, y = adds+1, px, py }}
+	l := &List{Selected: -1, AddLabel: "Add server", OnAdd: func() { adds++ }}
 	s := NewSim(Config{Root: fullList{listView{l}}}, 240, 140)
 	defer s.Close()
 	s.Frame()
@@ -172,8 +170,8 @@ func TestListAddRow(t *testing.T) {
 	s.Key(scTab)
 	s.Key(scReturn)
 	s.Key(scSpace)
-	if adds != 2 || x <= 0 || y <= 0 {
-		t.Fatalf("keys on the empty list: %d adds at %d,%d", adds, x, y)
+	if adds != 2 {
+		t.Fatalf("keys on the empty list: %d adds", adds)
 	}
 	if err := s.Invoke(RoleButton, "Add server"); err != nil || adds != 3 {
 		t.Fatalf("Invoke: %v, %d adds\n%s", err, adds, s.Dump())
@@ -202,12 +200,148 @@ func TestListAddRow(t *testing.T) {
 
 	r := l.rowRect(len(l.Items))
 	s.Click(r.X+r.W/2, r.Y+r.H/2)
-	if adds != 5 || l.Selected != 0 || x != r.X+r.W/2 {
-		t.Fatalf("click: %d adds at %d, Selected %d", adds, x, l.Selected)
+	if adds != 5 || l.Selected != 0 {
+		t.Fatalf("click: %d adds, Selected %d", adds, l.Selected)
+	}
+}
+
+func TestListRename(t *testing.T) {
+	var cancelled []int
+	l := &List{Items: []string{"alpha", "beta"}, Selected: -1, Borderless: true}
+	l.OnAdd = func() {
+		l.Items = append(l.Items, "")
+		l.Edit(len(l.Items)-1, "")
+	}
+	l.OnEdit = func(i int) { l.Edit(i, l.Items[i]) }
+	l.OnRename = func(i int, text string) bool {
+		if text == "bad" {
+			return false
+		}
+		l.Items[i] = text
+		return true
+	}
+	l.OnCancel = func(i int) {
+		cancelled = append(cancelled, i)
+		if l.Items[i] == "" {
+			l.Items = slices.Delete(l.Items, i, i+1)
+		}
+	}
+	s := NewSim(Config{Root: fullList{listView{l}}}, 240, 200)
+	defer s.Close()
+	s.Frame()
+	click := func(i int) {
+		r := l.rowRect(i)
+		s.Click(r.X+r.H*2, r.Y+r.H/2)
+		s.Frame()
+	}
+	check := func(what string, editing int, items ...string) {
+		t.Helper()
+		s.Frame()
+		if l.Editing() != editing || !slices.Equal(l.Items, items) || (editing >= 0) != l.typing() {
+			t.Fatalf("%s: editing %d (typing %v), items %q\n%s", what, l.Editing(), l.typing(), l.Items, s.Tree())
+		}
+	}
+	add := func() {
+		t.Helper()
+		if err := s.Invoke(RoleButton, "Add"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	add()
+	check("add", 2, "alpha", "beta", "")
+	if n, ok := s.FindNode(RoleEdit, "Name"); !ok || !n.Focused {
+		t.Fatalf("no focused field:\n%s", s.Tree())
+	}
+	s.Type("gamma")
+	s.Key(scReturn)
+	check("Enter", -1, "alpha", "beta", "gamma")
+	s.Key(scUp) // the keys are back on the list
+	if l.Selected != 1 {
+		t.Fatalf("Up after Enter: Selected %d", l.Selected)
+	}
+
+	add()
+	s.Key(scEscape)
+	check("Escape", -1, "alpha", "beta", "gamma")
+	if !slices.Equal(cancelled, []int{3}) {
+		t.Fatalf("cancelled %v", cancelled)
+	}
+
+	// Space on the add row opens a field without typing into it.
+	s.Key(scDown)
+	s.Key(scDown)
+	s.Key(scDown)
+	s.Key(scSpace)
+	s.Type(" ")
+	check("Space", 3, "alpha", "beta", "gamma", "")
+	if l.ed.f.Text != "" {
+		t.Fatalf("Space typed %q", l.ed.f.Text)
+	}
+	s.Key(scEscape)
+
+	l.Edit(0, "alpha")
+	s.Frame()
+	s.Type("one") // replaces the selected text
+	click(1)
+	check("click away", -1, "one", "beta", "gamma")
+
+	l.Edit(0, "one")
+	s.Frame()
+	s.Type("two")
+	s.Key(scTab)
+	check("Tab", -1, "two", "beta", "gamma")
+
+	l.Edit(0, "two")
+	s.Frame()
+	s.Type("bad")
+	s.Key(scReturn)
+	check("refused Enter", 0, "two", "beta", "gamma")
+	click(1)
+	check("refused click", 0, "two", "beta", "gamma")
+	if l.Selected != 0 {
+		t.Fatalf("refused click: Selected %d", l.Selected)
+	}
+	if l.Edit(1, "x") {
+		t.Fatal("Edit over a refused edit")
+	}
+	s.Key(scEscape)
+	check("Escape after refusal", -1, "two", "beta", "gamma")
+
+	if err := s.Invoke(RoleButton, "Edit two"); err != nil {
+		t.Fatal(err)
+	}
+	if l.Editing() < 0 {
+		t.Fatalf("the pencil opened no field\n%s", s.Tree())
 	}
 	if path := os.Getenv("SHOT"); path != "" {
+		s.Frame()
 		if err := s.PNG(path); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestComboHints(t *testing.T) {
+	s, cb, _ := newComboSim()
+	defer s.Close()
+	cb.Hints = []string{"first letter", "second letter"}
+	cb.Selected = 0
+	s.Frame()
+	s.Move(30, 20)
+	s.Advance(2 * tipDelay)
+	if !s.Has("first letter") {
+		t.Errorf("no hint on the closed combo:\n%s", s.Dump())
+	}
+	s.Click(30, 20)
+	s.Frame()
+	r, ok := s.Find("Beta")
+	if !ok {
+		t.Fatalf("not open:\n%s", s.Dump())
+	}
+	s.Move(r.Rect.X+2, r.Rect.Y+2)
+	s.Advance(2 * tipDelay)
+	if !s.Has("second letter") {
+		t.Errorf("no hint on an item:\n%s", s.Dump())
 	}
 }

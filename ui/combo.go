@@ -45,7 +45,10 @@ type Combo struct {
 	Disabled    bool
 	Mode        ComboMode      // ComboPick (zero), ComboFilter or ComboEdit
 	Groups      map[int]string // Groups[i] heads a group of items starting at i, shown as a non-selectable row; "" is just a divider
-	OnChange    func(i int)    // the user (or Select) chose item i; -1 for free text
+	// Hints is hover text for Items, by index: on each item in the open list,
+	// and on the closed box for the chosen one.
+	Hints    []string
+	OnChange func(i int) // the user (or Select) chose item i; -1 for free text
 
 	app     *App
 	rect    Rect
@@ -118,6 +121,9 @@ func (cb *Combo) Draw(c *Canvas, x, y, w int32) int32 {
 	th := a.theme
 	h := a.uy(a.metrics().ControlH)
 	cb.rect = Rect{x, y, w, h}
+	if i := cb.Selected; i >= 0 && i < len(cb.Hints) && i < len(cb.Items) && a.popup == nil {
+		(&Canvas{a}).Tooltip(cb.rect, cb.Hints[i])
+	}
 	if !cb.Disabled && (cb.typing() || len(cb.Items) > 0) {
 		a.kbStop(cb, cb.rect, cb.open, &cb.focused, &cb.kbOn)
 	}
@@ -250,8 +256,22 @@ func (cb *Combo) open() {
 			cb.focused = true
 		}
 	})
-	a.popup.off, a.popup.head = off, head
+	a.popup.off, a.popup.head, a.popup.hints = off, head, cb.rowHints(idx)
 	a.dropdown(cb.rect.Y)
+}
+
+// rowHints is Hints by row of the drop-down, idx mapping rows to items.
+func (cb *Combo) rowHints(idx []int) []string {
+	if len(cb.Hints) == 0 {
+		return nil
+	}
+	h := make([]string, len(idx))
+	for r, i := range idx {
+		if i >= 0 && i < len(cb.Hints) {
+			h[r] = cb.Hints[i]
+		}
+	}
+	return h
 }
 
 // refilter shows the list narrowed to the items containing the typed text
@@ -283,6 +303,7 @@ func (cb *Combo) refilter() {
 	if cb.isOpenNow() {
 		p := a.popup
 		p.items, p.current, p.kb, p.first, p.tgt, p.off, p.head = names, cur, 0, 0, 0, off, head
+		p.hints = cb.rowHints(idx)
 		a.dirty = true
 		return
 	}
@@ -294,7 +315,7 @@ func (cb *Combo) refilter() {
 		cb.Select(cb.match[i])
 		cb.focused = true
 	})
-	a.popup.off, a.popup.head = off, head
+	a.popup.off, a.popup.head, a.popup.hints = off, head, cb.rowHints(idx)
 	a.dropdown(cb.rect.Y)
 	a.popup.onKey = cb.listKey
 }

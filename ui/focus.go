@@ -2,6 +2,12 @@ package ui
 
 import "time"
 
+// inlineEditor is a widget editing in place; it sees keys before the focus
+// keys, so that Tab, Enter and Escape end the edit.
+type inlineEditor interface {
+	editKey(sc int32, ctrl, alt bool) bool
+}
+
 // focusState is where keyboard input goes: at most one of a text Field or a
 // TextArea holds the caret, and focusKey names the tab stop (button, check,
 // list...) that Space and Enter act on. App embeds it, so a.focus and friends
@@ -9,12 +15,12 @@ import "time"
 type focusState struct {
 	focus     *Field
 	focusArea *TextArea
-	focusKey  any       // key of the keyboard-focused stop, nil none
-	flashEnd  time.Time // until when the focused button shows pressed after Enter or Space
-	focusSeen bool      // the focused Field or TextArea was drawn this frame
-	cellEd    *Table    // the table with a cell being edited, whose editor has the focus
-	moved     bool      // App.Focus moved the keyboard since the last frame began
-	dropping  bool      // this frame takes it from widgets that only had it by a click
+	focusKey  any          // key of the keyboard-focused stop, nil none
+	flashEnd  time.Time    // until when the focused button shows pressed after Enter or Space
+	focusSeen bool         // the focused Field or TextArea was drawn this frame
+	inline    inlineEditor // the widget with a field over one of its rows or cells
+	moved     bool         // App.Focus moved the keyboard since the last frame began
+	dropping  bool         // this frame takes it from widgets that only had it by a click
 
 	stops []tabStop   // the controls Tab visits, in draw order
 	stopN map[any]int // how often each stop key was used this frame

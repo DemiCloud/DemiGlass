@@ -7,9 +7,10 @@ import "time"
 const tipDelay = 500 * time.Millisecond
 
 type tipKey struct {
-	r    Rect
-	s    string
-	wait time.Duration // the rest before it shows
+	r     Rect
+	s     string
+	wait  time.Duration // the rest before it shows
+	popup bool          // asked for by an item of an open popup
 }
 
 // tipState is the tooltip bookkeeping inside App.
@@ -32,7 +33,7 @@ func (c *Canvas) tooltipAfter(r Rect, text string, wait time.Duration) {
 		c.a.ax.tips = append(c.a.ax.tips, a11yRegion{r, text})
 	}
 	if text != "" && c.Hovered(r) {
-		c.a.tipNext = tipKey{r, text, wait}
+		c.a.tipNext = tipKey{r: r, s: text, wait: wait}
 	}
 }
 
@@ -59,7 +60,7 @@ func (a *App) resolveTip() {
 	if k != a.tipShown {
 		a.tipShown, a.tipSince, a.tipHide = k, a.now(), false
 	}
-	if a.tipHide || a.popup != nil {
+	if a.tipHide || a.popup != nil && !k.popup {
 		return
 	}
 	if a.now().Sub(a.tipSince) < k.wait {

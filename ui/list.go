@@ -14,9 +14,12 @@ package ui
 // row. With OnMenu set, each row ends in a ⋮ button for its menu, which a
 // right click and Shift+F10 or the Menu key open too.
 //
-// With OnAdd set, the list ends in a dashed "+" row. It is not an item: it is
-// never Selected, moved or removed. Down from the last row reaches it, and a
-// click, Enter or Space calls OnAdd.
+// With OnAdd set, the list ends in a "+" row. It is not an item: it is never
+// Selected, moved or removed. Down from the last row reaches it, and a click,
+// Enter or Space calls OnAdd.
+//
+// Edit turns a row into a text field. Enter, or the field losing the keyboard,
+// offers the text to OnRename; Escape drops it and calls OnCancel.
 type List struct {
 	Items      []string
 	Selected   int         // the chosen row; -1 for none (the zero value is row 0)
@@ -32,9 +35,17 @@ type List struct {
 	OnEdit func(i int)
 	// OnMenu gives the menu of row i, or of the empty space (-1).
 	OnMenu func(i int) []MenuItem
-	// OnAdd asks for a new item; x, y is where to open a menu for it.
-	OnAdd    func(x, y int32)
+	// OnAdd asks for a new item. To name it in place, append a blank item and
+	// Edit it.
+	OnAdd    func()
 	AddLabel string // names the add row and is its tooltip; "Add" if empty
+	// OnRename takes the text typed for row i: update Items there. False
+	// refuses it, and the row stays a field.
+	OnRename func(i int, text string) bool
+	// OnCancel reports that Escape dropped the edit of row i.
+	OnCancel func(i int)
+	// Borderless draws the rows with no border or background behind them.
+	Borderless bool
 
 	app     *App
 	rect    Rect
@@ -55,6 +66,17 @@ type List struct {
 	btn           int   // which button that is: listEdit, listRemove, ...
 	onAdd         bool  // the keys are on the add row,
 	addSel        int   // while Selected is still this
+	spaceTyped    bool  // Space pressed the add row: its text is not typing
+	ed            *listRename
+}
+
+// listRename is the text field laid over the row being renamed.
+type listRename struct {
+	row     int
+	orig    string // the item's text, to notice that Items changed under it
+	f       Field
+	pending bool // the next Draw gives it the keyboard
+	had     bool // it had the keyboard when last drawn
 }
 
 const (
@@ -81,6 +103,128 @@ func (l *List) Select(i int) {
 	if l.app != nil {
 		l.app.dirty = true
 	}
+}
+
+// Edit chooses row i and turns it into a text field holding text, selected.
+// An edit already open is committed first; false if that was refused, or there
+// is no row i.
+func (l *List) Edit(i int, text string) bool {
+	if !l.commit() {
+		if l.ed != nil && l.app != nil {
+			l.takeEdit() // the refused one stays in front of the user
+		}
+		return false
+	}
+	if i < 0 || i >= len(l.Items) {
+		return false
+	}
+	l.Select(i)
+	l.onAdd = false
+	l.ed = &listRename{row: i, orig: l.Items[i], f: Field{Text: text, Placeholder: "Name"}, pending: true}
+	l.ed.f.anchor, l.ed.f.cur, l.ed.f.on = pos{0, 0}, len(text), true
+	if l.app != nil {
+		l.reveal(i)
+		l.takeEdit()
+		l.app.dirty = true
+	}
+	return true
+}
+
+// Editing is the row being renamed, or -1.
+func (l *List) Editing() int {
+	if l.ed == nil {
+		return -1
+	}
+	return l.ed.row
+}
+
+// takeEdit gives the keyboard to the row's field.
+func (l *List) takeEdit() {
+	a := l.app
+	a.focus, a.focusArea, a.focusKey = &l.ed.f, nil, nil
+	a.inline = l
+}
+
+// typing reports whether the row's field has the keyboard.
+func (l *List) typing() bool {
+	return l.ed != nil && l.app != nil && l.app.focus == &l.ed.f
+}
+
+// endEdit closes the field and returns it, or nil when none is open.
+func (l *List) endEdit() *listRename {
+	e := l.ed
+	if e == nil {
+		return nil
+	}
+	l.ed = nil
+	if a := l.app; a != nil {
+		if a.focus == &e.f {
+			a.focus = nil
+		}
+		if a.inline == inlineEditor(l) {
+			a.inline = nil
+		}
+		a.dirty = true
+	}
+	return e
+}
+
+// commit offers the typed text to OnRename and reports whether no field is
+// left open for it. An edit whose item has gone or changed is just dropped.
+func (l *List) commit() bool {
+	e := l.endEdit()
+	if e == nil || e.row >= len(l.Items) || l.Items[e.row] != e.orig || l.OnRename == nil || l.OnRename(e.row, e.f.Text) {
+		return true
+	}
+	if l.ed == nil {
+		e.had = false
+		l.ed = e
+		if l.app != nil {
+			l.app.inline = l
+		}
+	}
+	return false
+}
+
+// cancel drops the edit.
+func (l *List) cancel() {
+	if e := l.endEdit(); e != nil && l.OnCancel != nil {
+		l.OnCancel(e.row)
+	}
+}
+
+// keysBack returns the keyboard to the list after a key ended an edit.
+func (l *List) keysBack() {
+	l.app.focusKey, l.focused = l, true
+}
+
+// editKey handles the keys that end a rename.
+func (l *List) editKey(sc int32, ctrl, alt bool) bool {
+	a := l.app
+	if !l.typing() || a.popup != nil || ctrl || alt {
+		return false
+	}
+	switch sc {
+	case scReturn, scKPEnter:
+		if l.commit() {
+			l.keysBack()
+		} else if l.ed != nil {
+			l.takeEdit()
+		}
+	case scEscape:
+		l.keysBack()
+		l.cancel()
+	case scTab: // commit, and let Tab go on from the list
+		if !l.commit() {
+			l.takeEdit()
+			return true
+		}
+		l.keysBack()
+		return false
+	default:
+		return false
+	}
+	return true
 }
 
 // move asks for row from to end up at to.
@@ -121,10 +265,9 @@ func (l *List) toAdd() {
 	l.app.dirty = true
 }
 
-// add calls OnAdd for a menu under the add row.
+// add calls OnAdd.
 func (l *List) add() {
-	r := l.rowRect(len(l.Items))
-	l.OnAdd(r.X+l.app.padX(), r.Y+r.H)
+	l.OnAdd()
 	l.app.dirty = true
 }
 
@@ -135,42 +278,24 @@ func (l *List) addLabel() string {
 	return l.AddLabel
 }
 
-// drawAdd draws the add row: a dashed outline around a plus.
+// drawAdd draws the add row: a row holding only a plus.
 func (l *List) drawAdd(c *Canvas, row Rect) {
 	a := c.a
 	th := a.theme
 	ink := th.Muted
-	if c.Hovered(row) && !l.moving {
+	on := l.focused && l.atAdd()
+	if on || c.Hovered(row) && !l.moving {
 		ink = th.Text
 		c.Fill(row, th.SurfaceHover)
+	}
+	if on {
+		a.rowFocus(row, th.Accent)
 	}
 	a.note(Node{Role: RoleButton, Name: l.addLabel(), R: row, Focused: l.kbOn && l.atAdd(), Invoke: l.add})
 	if !l.moving {
 		c.Tooltip(row, l.addLabel())
 	}
-	if a.rd.cell {
-		const glyph = "╌╌ + ╌╌"
-		c.Text(glyph, row.X+(row.W-c.TextWidth(glyph, 13, false))/2, row.Y, 13, false, ink)
-	} else {
-		u := max(l.rowH/22, 1)
-		box := Rect{row.X + 3*u, row.Y + 2*u, row.W - 6*u, row.H - 4*u}
-		for x := box.X; x < box.X+box.W; x += 7 * u {
-			w := min(4*u, box.X+box.W-x)
-			c.Fill(Rect{x, box.Y, w, u}, ink)
-			c.Fill(Rect{x, box.Y + box.H - u, w, u}, ink)
-		}
-		for y := box.Y; y < box.Y+box.H; y += 7 * u {
-			h := min(4*u, box.Y+box.H-y)
-			c.Fill(Rect{box.X, y, u, h}, ink)
-			c.Fill(Rect{box.X + box.W - u, y, u, h}, ink)
-		}
-		x, y := row.X+row.W/2, row.Y+row.H/2
-		c.Fill(Rect{x - 5*u, y - u/2, 11 * u, u}, ink)
-		c.Fill(Rect{x - u/2, y - 5*u, u, 11 * u}, ink)
-	}
-	if l.focused && l.atAdd() {
-		a.rowFocus(row, th.Accent)
-	}
+	c.Text("+", row.X+(row.W-c.TextWidth("+", 13, false))/2, row.Y+(l.rowH-c.LineHeight(13, false))/2, 13, false, ink)
 }
 
 // liftY is where the top of the dragged row is.
@@ -262,6 +387,10 @@ func (l *List) drawRow(c *Canvas, i int, row Rect, room int32) {
 		room -= r.X + r.W - x
 		x = r.X + r.W
 	}
+	if e := l.ed; e != nil && e.row == i {
+		a.drawFieldIn(&e.f, x, row.Y, row.X+row.W-x, l.rowH, false)
+		return
+	}
 	for _, b := range [...]struct {
 		which       int
 		name, glyph string
@@ -325,8 +454,11 @@ func (l *List) drawIcon(c *Canvas, r Rect, glyph string, ink RGBA) {
 	}
 }
 
-// inner is the area the rows use, inside the border.
+// inner is the area the rows use, inside the border if there is one.
 func (l *List) inner() Rect {
+	if l.Borderless {
+		return l.rect
+	}
 	return Rect{l.rect.X + 1, l.rect.Y + 1, max(l.rect.W-2, 0), max(l.rect.H-2, 0)}
 }
 
@@ -360,6 +492,24 @@ func (l *List) Draw(c *Canvas, r Rect) {
 		l.Selected = len(l.Items) - 1
 	}
 	l.clamp()
+	if e := l.ed; e != nil {
+		switch {
+		case e.row >= len(l.Items) || l.Items[e.row] != e.orig:
+			l.endEdit()
+		case e.pending:
+			e.pending, e.had = false, true
+			l.reveal(e.row)
+			l.takeEdit()
+		case a.behindModal(): // a dialog has the keyboard for now
+		case a.focus == &e.f:
+			e.had, a.inline = true, l
+		case e.had:
+			l.commit()
+		}
+	}
+	if l.typing() {
+		a.focusSeen = true // also when its row is scrolled out of view
+	}
 	if l.rows() > 0 {
 		a.kbStop(l, r, nil, &l.focused, &l.kbOn)
 	}
@@ -367,7 +517,9 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	if l.focused {
 		border = th.Accent
 	}
-	a.panel(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field)
+	if !l.Borderless {
+		a.panel(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field)
+	}
 	in := l.inner()
 	a.note(Node{Role: RoleList, R: r})
 	c.PushClip(in)
@@ -451,8 +603,20 @@ func (l *List) Event(e Event) bool {
 	}
 	switch e.Kind {
 	case EventMouseDown:
+		l.spaceTyped = false
 		if a.popup != nil {
 			return false
+		}
+		if ed := l.ed; ed != nil {
+			if l.typing() {
+				return l.inRect(e.X, e.Y) // the press was the field's
+			}
+			// The press took the keyboard from the field: finish the edit
+			// before the rows can move.
+			if ed.had && l.inRect(e.X, e.Y) && !l.commit() {
+				l.takeEdit()
+				return true
+			}
 		}
 		l.held, l.moving, l.btnRow = false, false, 0
 		in := l.inRect(e.X, e.Y)
@@ -524,7 +688,7 @@ func (l *List) Event(e Event) bool {
 			// Like a button, it acts on a release over where it was pressed.
 			if l.btn == listAdd {
 				if l.OnAdd != nil && l.rowRect(len(l.Items)).has(e.X, e.Y) {
-					l.OnAdd(e.X, e.Y)
+					l.add()
 				}
 				return true
 			}
@@ -561,7 +725,11 @@ func (l *List) Event(e Event) bool {
 		l.clamp()
 		return true
 	case EventText:
-		if !l.focused || a.popup != nil {
+		if l.spaceTyped && e.Text == " " {
+			l.spaceTyped = false
+			return true
+		}
+		if !l.focused || a.popup != nil || l.typing() {
 			return false
 		}
 		i := l.ta.find(a.now(), e.Text, l.Selected, len(l.Items), func(i int) string { return l.Items[i] })
@@ -571,8 +739,19 @@ func (l *List) Event(e Event) bool {
 		l.Select(i)
 		return true
 	case EventKey:
-		if !l.focused || a.popup != nil || l.rows() == 0 {
+		l.spaceTyped = false
+		if !l.focused || a.popup != nil || l.rows() == 0 || l.typing() {
 			return false
+		}
+		if l.ed != nil { // a refused edit left open
+			switch e.Key {
+			case scReturn, scKPEnter:
+				l.takeEdit()
+				return true
+			case scEscape:
+				l.cancel()
+				return true
+			}
 		}
 		if l.atAdd() {
 			return l.addKey(e)
@@ -637,6 +816,7 @@ func (l *List) addKey(e Event) bool {
 	n := len(l.Items)
 	switch e.Key {
 	case scReturn, scKPEnter, scSpace:
+		l.spaceTyped = e.Key == scSpace
 		l.add()
 	case scUp:
 		l.Select(n - 1)

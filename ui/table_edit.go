@@ -88,7 +88,7 @@ func (t *Table) Edit(row, col int) bool {
 	e.f.anchor, e.f.cur, e.f.on = pos{0, 0}, len(e.f.Text), true
 	t.ed = e
 	a.focus, a.focusArea, a.focusKey = &e.f, nil, nil
-	a.cellEd = t
+	a.inline = t
 	t.focused = true
 	t.sel = map[int]bool{row: true}
 	t.cur, t.anc, t.curCol = row, row, col
@@ -125,8 +125,8 @@ func (t *Table) endEdit() *cellEdit {
 		if a.focus == &e.f {
 			a.focus = nil
 		}
-		if a.cellEd == t {
-			a.cellEd = nil
+		if a.inline == inlineEditor(t) {
+			a.inline = nil
 		}
 		a.dirty = true
 	}
@@ -364,11 +364,11 @@ func (t *Table) drawChoiceEdit(c *Canvas, e *cellEdit, x, y, w int32) {
 	}
 }
 
-// cellEditKey handles the keys that end a cell edit; it runs before the
+// editKey handles the keys that end a cell edit; it runs before the
 // focus keys so Tab commits instead of leaving the editor.
-func (a *App) cellEditKey(sc int32, ctrl, alt bool) bool {
-	t := a.cellEd
-	if t == nil || t.ed == nil || a.focus != &t.ed.f || a.popup != nil || ctrl {
+func (t *Table) editKey(sc int32, ctrl, alt bool) bool {
+	a := t.app
+	if t.ed == nil || a.focus != &t.ed.f || a.popup != nil || ctrl {
 		return false
 	}
 	if e := t.ed; (len(e.items) > 0 || e.dp != nil) && (sc == scF4 || alt && sc == scDown) {

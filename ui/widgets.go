@@ -787,6 +787,7 @@ type popup struct {
 	dot     map[int]RGBA        // items with a coloured status dot
 	keep    map[int]bool        // items that leave the menu open when chosen
 	mark    string              // lower-case text to pick out in each row, or empty
+	hints   []string            // hover text by row
 	owner   *MenuBar            // the menu bar it belongs to, if any
 	tab     Rect                // a menu bar menu's label, drawn joined to the popup
 	drop    bool                // a drop-down under a control: capped in height, scrolls, may open above
@@ -1129,6 +1130,15 @@ func (a *App) drawPopupLevel(p *popup) {
 				hover = false // on its way to the submenu: not choosing this row
 			} else if p.childOf != i && !p.holdAt.IsZero() && now.Sub(p.moved) > aimStop {
 				p.holdAt = time.Time{}
+			}
+		}
+		if i < len(p.hints) && p.hints[i] != "" {
+			r := Rect{x, iy, w, ih}
+			if a.ax.on {
+				a.ax.tips = append(a.ax.tips, a11yRegion{r, p.hints[i]})
+			}
+			if hover {
+				a.tipNext = tipKey{r: r, s: p.hints[i], wait: tipDelay, popup: true}
 			}
 		}
 		if hover && p.lastM != [2]int32{a.mx, a.my} {

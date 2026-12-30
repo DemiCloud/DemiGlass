@@ -192,8 +192,8 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 			item := s.list.Items[from]
 			s.list.Items = slices.Insert(slices.Delete(s.list.Items, from, from+1), to, item)
 		}
-		s.list.OnEdit = func(i int) { s.list.Items[i] += " (edited)" } // the pencil
-		s.list.OnMenu = func(i int) []ui.MenuItem {                    // ⋮ or a right click
+		s.list.OnEdit = func(i int) { s.list.Edit(i, s.list.Items[i]) } // the pencil
+		s.list.OnMenu = func(i int) []ui.MenuItem {                     // ⋮ or a right click
 			if i < 0 {
 				return nil
 			}
@@ -203,10 +203,24 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 				s.list.Selected = 0
 			}}}
 		}
-		s.list.OnAdd = func(int32, int32) { // the dashed + row
-			s.list.Items = append(s.list.Items, fmt.Sprintf("Item %d", len(s.list.Items)+1))
-			s.list.Select(len(s.list.Items) - 1)
+		s.list.OnAdd = func() { // the + row
+			s.list.Items = append(s.list.Items, "")
+			s.list.Edit(len(s.list.Items)-1, "")
 		}
+		drop := func(i int) { // a new item left blank goes again
+			if s.list.Items[i] == "" {
+				s.list.Items = slices.Delete(s.list.Items, i, i+1)
+			}
+		}
+		s.list.OnRename = func(i int, text string) bool {
+			if text = strings.TrimSpace(text); text == "" {
+				drop(i)
+			} else {
+				s.list.Items[i] = text
+			}
+			return true
+		}
+		s.list.OnCancel = drop
 		s.list.OnRemove = func(i int) { // the X, or Delete
 			s.list.Items = slices.Delete(s.list.Items, i, i+1)
 			if s.list.Selected > i || s.list.Selected >= len(s.list.Items) {
