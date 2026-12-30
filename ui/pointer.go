@@ -10,6 +10,9 @@ type pointerState struct {
 	pressFn       func() // what releasing over press does
 	pressOn       bool
 	passing       bool // a click the popup let through is looking for its target
+	pressView     View // the view the last press went to,
+	pressGen      int  // and modalGen at that time
+	modalGen      int  // counts modals opened and closed
 	hits          []hit
 	pastes        []pasteHit // where a middle click pastes
 }

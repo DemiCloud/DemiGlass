@@ -736,6 +736,19 @@ func (a *App) give(e Event) bool {
 	return a.view().Event(e)
 }
 
+// releaseCovered sends the release to the view that had the press, when a
+// modal has opened or closed since, so that no drag is left running in it.
+func (a *App) releaseCovered(up Event) {
+	if a.pressGen == a.modalGen || a.pressView == nil {
+		return
+	}
+	a.pressGen = a.modalGen
+	if p := a.active; p != nil && p.Body != nil {
+		p.Body.Event(up)
+	}
+	a.pressView.Event(up)
+}
+
 func (a *App) event(e Event) {
 	a.dirty = true
 	a.tipEvent(e)
@@ -909,6 +922,8 @@ func (a *App) event(e Event) {
 		if e.Button == 1 {
 			a.publishPrimary()
 		}
+		up := Event{Kind: EventMouseUp, X: a.mx, Y: a.my, Button: e.Button}
+		a.releaseCovered(up)
 		if a.drag.release(a.top()) {
 			a.tsel.drag = false
 			a.dragFld, a.dragArea, a.dragBar = nil, nil, nil
@@ -916,10 +931,11 @@ func (a *App) event(e Event) {
 		}
 		a.tsel.drag = false
 		a.dragFld, a.dragArea, a.dragBar = nil, nil, nil
-		a.give(Event{Kind: EventMouseUp, X: a.mx, Y: a.my, Button: e.Button})
+		a.give(up)
 	case EventMouseDown:
 		a.mx, a.my = int32(float64(e.X)*a.win.ratio), int32(float64(e.Y)*a.win.ratio)
 		v := a.view() // a click may close a modal: it still gets the press
+		a.pressView, a.pressGen = v, a.modalGen
 		if e.Button == 1 {
 			a.held = true
 		}

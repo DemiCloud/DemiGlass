@@ -25,6 +25,7 @@ type overlayState struct {
 // the loop (an event, a click or a Post func).
 func (a *App) PushModal(v View) {
 	a.modals = append(a.modals, modalEntry{v, a.saveFocus()})
+	a.modalGen++
 	a.popup = nil
 	a.dirty = true
 }
@@ -44,6 +45,7 @@ func (a *App) PopModal() {
 	}
 	m := a.modals[n-1]
 	a.modals = a.modals[:n-1]
+	a.modalGen++
 	a.restoreFocus(m.focus)
 	a.popup = nil
 	if c, ok := m.view.(interface{ Closed() }); ok {
