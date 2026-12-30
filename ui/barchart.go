@@ -17,8 +17,8 @@ type ChartSeries struct {
 
 // BarChart draws one bar, or one stack or group of bars, per category.
 // Bars lie flat, one row per category, unless Columns is set. Series are
-// told apart by a pattern as well as by colour, and a legend is drawn
-// for two or more. Keep the BarChart between frames.
+// told apart by a pattern as well as by colour, unless Solid is set, and a
+// legend is drawn for two or more. Keep the BarChart between frames.
 type BarChart struct {
 	Categories []string
 	Series     []ChartSeries
@@ -26,6 +26,10 @@ type BarChart struct {
 	Stacked bool
 	// Columns stands the bars up, categories left to right.
 	Columns bool
+	// Solid tells series apart by colour alone, with no patterns, leaving a
+	// gap between stacked segments. A high-contrast theme keeps the patterns,
+	// and a terminal its glyphs.
+	Solid bool
 	// Format renders values; nil prints the shortest number.
 	Format func(float64) string
 	// OnClick, if set, makes the bars clickable and the chart a Tab stop.
@@ -58,7 +62,7 @@ func (b *BarChart) color(s int) RGBA {
 	if c := b.Series[s].Color; c != (RGBA{}) {
 		return c
 	}
-	palette := [...]RGBA{b.app.theme.Accent, {224, 142, 52, 255}, {76, 168, 100, 255}, {170, 112, 214, 255}}
+	palette := [...]RGBA{b.app.theme.Accent, {230, 150, 30, 255}, {30, 160, 160, 255}, {170, 40, 90, 255}}
 	return palette[s%len(palette)]
 }
 
@@ -116,6 +120,9 @@ func (b *BarChart) swatch(c *Canvas, s int, r Rect) {
 		return
 	}
 	c.Fill(r, b.color(s))
+	if b.solid() {
+		return
+	}
 	u := max(c.LineHeight(13, false)/9, 2)
 	bg := a.theme.Background
 	c.PushClip(r)
@@ -136,6 +143,11 @@ func (b *BarChart) swatch(c *Canvas, s int, r Rect) {
 			}
 		}
 	}
+}
+
+// solid reports whether bars are drawn in flat colour.
+func (b *BarChart) solid() bool {
+	return b.Solid && !b.app.rd.cell && !b.app.theme.HighContrast
 }
 
 // legend draws the series' names across the top of r and returns its height.
@@ -288,7 +300,17 @@ func (b *BarChart) columns(c *Canvas, r Rect) {
 // over hit: seg's lane, which a stack shares.
 func (b *BarChart) bar(c *Canvas, cat, s int, seg, hit Rect) {
 	a := b.app
-	b.swatch(c, s, seg)
+	fill := seg
+	// Flat colours of a stack are parted by a gap: at the start of a lying
+	// segment, at the foot of a standing one.
+	if gap := a.halo(); b.solid() && b.Stacked && s > 0 {
+		if b.Columns && fill.H > 2*gap {
+			fill.H -= gap
+		} else if !b.Columns && fill.W > 2*gap {
+			fill.X, fill.W = fill.X+gap, fill.W-gap
+		}
+	}
+	b.swatch(c, s, fill)
 	name, series := b.Categories[cat], b.Series[s].Name
 	value := b.format(b.value(cat, s))
 	if !b.Stacked {

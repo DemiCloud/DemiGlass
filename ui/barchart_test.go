@@ -90,6 +90,19 @@ func TestBarChartLengths(t *testing.T) {
 	}
 }
 
+func TestBarChartSolid(t *testing.T) {
+	v := newChartView()
+	v.rows.Solid = true
+	s := NewSim(Config{Root: v}, 640, 340)
+	s.Frame()
+	if !v.rows.solid() || v.cols.solid() {
+		t.Fatal("Solid must apply to the chart that sets it, and only that one")
+	}
+	if p := os.Getenv("SHOT"); p != "" {
+		s.PNG(p)
+	}
+}
+
 func TestBarChartCell(t *testing.T) {
 	v := newChartView()
 	s := NewCellSim(Config{Root: v}, 64, 17)

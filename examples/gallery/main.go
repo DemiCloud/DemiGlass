@@ -625,6 +625,7 @@ func (s *gallery) drawCharts(c *ui.Canvas, r ui.Rect) {
 		s.days = ui.BarChart{
 			Categories: []string{"Mon", "Tue", "Wed", "Thu", "Fri"},
 			Columns:    true,
+			Solid:      true,
 			Series: []ui.ChartSeries{
 				{Name: "read", Values: []float64{900, 400, 700, 300, 550}},
 				{Name: "written", Values: []float64{200, 300, 100, 150, 80}},
