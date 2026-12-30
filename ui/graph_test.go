@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"image"
+	"image/color"
 	"math"
 	"os"
 	"path/filepath"
@@ -337,5 +339,14 @@ func TestGraphLabelsAvoidNodes(t *testing.T) {
 	s.Frame()
 	if dir := os.Getenv("SHOTS_DIR"); dir != "" {
 		s.PNG(filepath.Join(dir, "graph-labels.png"))
+	}
+}
+
+// A screenshot shows the braille of slanted edges, which the font lacks.
+func TestCellImageDrawsBraille(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, cellW, cellH))
+	ink := color.NRGBA{255, 255, 255, 255}
+	if !drawCellShape(img, 0x2801, 0, 0, ink) || img.NRGBAAt(1, 1) != ink || img.NRGBAAt(5, 1) == ink {
+		t.Error("dot 1 should light the top left only")
 	}
 }

@@ -23,7 +23,8 @@ func (s *CellSim) Bold(col, row int) bool { return s.cellAt(col, row).attr&attrB
 func (s *CellSim) Dim(col, row int) bool { return s.cellAt(col, row).attr&attrDim != 0 }
 
 // Image renders the grid as a terminal would show it: colours, bold, dim,
-// underline, strike, reverse, box-drawing and block glyphs, and app images.
+// underline, strike, reverse, box-drawing, block and braille glyphs, and app
+// images.
 // Each cell is 8 x 16 pixels.
 func (s *CellSim) Image() image.Image {
 	p := s.p
@@ -96,9 +97,9 @@ func (s *CellSim) PNG(path string) error {
 	return f.Close()
 }
 
-// drawCellShape draws box-drawing (U+2500-257F) and block (U+2580-259F)
-// runes as lines and fills, so they join between cells whatever the font
-// holds. It reports whether r was one of them.
+// drawCellShape draws box-drawing (U+2500-257F), block (U+2580-259F) and
+// braille (U+2800-28FF) runes as lines, fills and dots, so they join between
+// cells and show whatever the font holds. It reports whether r was one of them.
 func drawCellShape(img *image.NRGBA, r rune, x0, y0 int, c color.NRGBA) bool {
 	fill := func(x, y, w, h int) {
 		draw.Draw(img, image.Rect(x0+x, y0+y, x0+x+w, y0+y+h), image.NewUniform(c), image.Point{}, draw.Src)
@@ -108,6 +109,15 @@ func drawCellShape(img *image.NRGBA, r rune, x0, y0 int, c color.NRGBA) bool {
 		draw.Draw(img, image.Rect(x0, y0, x0+cellW, y0+cellH), image.NewUniform(blend(bg, c, a)), image.Point{}, draw.Src)
 	}
 	switch {
+	case r >= 0x2800 && r <= 0x28FF:
+		for y, row := range gBraille {
+			for x, bit := range row {
+				if (r-0x2800)&bit != 0 {
+					fill(x*cellW/2+1, y*cellH/4+1, 2, 2)
+				}
+			}
+		}
+		return true
 	case r >= 0x2580 && r <= 0x259F:
 		switch {
 		case r == 0x2580:
