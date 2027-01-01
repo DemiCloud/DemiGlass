@@ -11,6 +11,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+const (
+	hrFalse   = 1          // S_FALSE
+	hrNotImpl = 0x80004001 // E_NOTIMPL
+)
+
 // OLE drop target: files and text dragged in from other applications, with
 // hover. WM_DROPFILES stays as the fallback if OLE cannot start.
 

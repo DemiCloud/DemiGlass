@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Spin is a number box with an up and a down arrow on its right. Value stays
@@ -190,7 +191,15 @@ func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
 	if s.editing {
 		txt = s.buf
 	}
-	a.note(Node{Role: RoleEdit, Value: txt, R: s.rect, Focused: s.kbOn && !s.Disabled, Disabled: s.Disabled})
+	node := Node{Role: RoleEdit, Value: txt, R: s.rect, Focused: s.kbOn && !s.Disabled, Disabled: s.Disabled}
+	if s.editing { // the caret stays at the end; a fresh value is all selected
+		node.text, node.caret = true, utf8.RuneCountInString(txt)
+		node.from, node.to = node.caret, node.caret
+		if s.fresh {
+			node.from = 0
+		}
+	}
+	a.note(node)
 	txt = c.Ellipsize(txt, w-aw-2*pad, 13, false)
 	lh := c.LineHeight(13, false)
 	ty := y + (h-lh)/2

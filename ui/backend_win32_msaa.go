@@ -28,8 +28,6 @@ var (
 )
 
 const (
-	hrFalse   = 1
-	hrNotImpl = 0x80004001
 	hrInvalid = 0x80070057
 
 	// Slots of the standard accessible object that this one borrows for the

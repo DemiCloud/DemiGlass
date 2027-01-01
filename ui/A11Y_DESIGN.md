@@ -34,8 +34,13 @@ name already says it).
    `UiaReturnRawElementProvider`. Elements: window root plus one per node,
    supporting `IRawElementProviderSimple`, `IRawElementProviderFragment`,
    `IRawElementProviderFragmentRoot`, and the Invoke, Toggle and Value
-   patterns. Focus changes raise `UiaRaiseAutomationEvent`.
-2. Linux: AT-SPI over D-Bus (pure Go), `ui/atspi_linux.go`: application, window and one object per node, paths by frame position, window-relative extents; focus and `Announce` events; Action (click) and read-only Text. Joins only when the session reports a screen reader stack enabled (`org.a11y.Status`). Tested against the session bus, not yet against Orca.
+   patterns, plus Selection, SelectionItem, ExpandCollapse and (read-only)
+   RangeValue. Focus changes raise `UiaRaiseAutomationEvent`. It is served
+   only with `DEMIGLASS_A11Y=uia`; MSAA is the default until NVDA has been
+   checked against it. Missing: `ElementProviderFromPoint`, `SetFocus`,
+   RangeValue `SetValue` and TextPattern (so no caret or selection on
+   Windows).
+2. Linux: AT-SPI over D-Bus (pure Go), `ui/atspi_linux.go`: application, window and one object per node, paths by frame position, window-relative extents; focus and `Announce` events; Action (click) and read-only Text with caret and selection. Joins only when the session reports a screen reader stack enabled (`org.a11y.Status`). Tested against the session bus, not yet against Orca.
 3. macOS: NSAccessibility through the purego bridge.
    Done in `ui/a11y_darwin.go`: one NSAccessibilityElement per node under the content view (press action, focus and announcement notifications), recording starts once VoiceOver is on. Written without a Mac at hand and cross-compiled only; needs a VoiceOver pass by a tester.
 
@@ -53,8 +58,13 @@ the backend: MSAA WinEvents (and UIA property changes when UIA is served),
 AT-SPI `PropertyChange`, `StateChanged` and `TextChanged`, and NSAccessibility
 notifications. Sliders and progress bars expose AT-SPI's Value interface.
 
+Text fields also report the caret and selection (rune offsets, on the masked
+text for passwords): AT-SPI `TextCaretMoved` and `TextSelectionChanged`, and
+on macOS the selected-range attributes (UTF-16 units) with the selected-text
+notification.
+
 Not reported yet: controls appearing or disappearing, and caret or selection
-movement in text.
+movement on Windows.
 
 ## Live announcements
 

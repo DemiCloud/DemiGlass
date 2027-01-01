@@ -85,6 +85,10 @@ const (
 	ifInvoke
 	ifToggle
 	ifValue
+	ifSelection
+	ifSelItem
+	ifExpand
+	ifRange
 	ifCount
 )
 
@@ -123,6 +127,14 @@ func comPtr(u uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer
 func comPut(at uintptr, v uintptr) {
 	if at != 0 {
 		*(*uintptr)(comPtr(at)) = v
+	}
+}
+
+// comPut32 answers a BOOL, int or enum result: 4 bytes, where writing a
+// pointer's 8 would clear whatever the caller keeps next to it.
+func comPut32(at uintptr, v int32) {
+	if at != 0 {
+		*(*int32)(comPtr(at)) = v
 	}
 }
 
@@ -190,6 +202,14 @@ func (o *uiaObj) queryOf(g comGUID) int {
 		return ifToggle
 	case iidValue:
 		return ifValue
+	case iidSelection:
+		return ifSelection
+	case iidSelItem:
+		return ifSelItem
+	case iidExpand:
+		return ifExpand
+	case iidRange:
+		return ifRange
 	}
 	return -1
 }
@@ -299,7 +319,7 @@ func initVtables() {
 		simple := append(unk(ifSimple),
 			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_ProviderOptions
 				uiaLog("ProviderOptions")
-				comPut(ret, 0x101) // ServerSideProvider | UseComThreading: calls come back on our UI thread
+				comPut32(ret, 0x22) // ServerSideProvider | UseComThreading: calls come back on our UI thread
 				return hrOK
 			}),
 			syscall.NewCallback(func(this, pattern, ret uintptr) uintptr { // GetPatternProvider
@@ -325,6 +345,22 @@ func initVtables() {
 				case uiaValuePattern:
 					if n.Role == RoleEdit {
 						k = ifValue
+					}
+				case uiaSelectionPattern:
+					if holdsSelection(n) {
+						k = ifSelection
+					}
+				case uiaSelectionItemPattern:
+					if selectable(n) {
+						k = ifSelItem
+					}
+				case uiaExpandCollapsePattern:
+					if n.Expandable {
+						k = ifExpand
+					}
+				case uiaRangeValuePattern:
+					if _, ok := rangeOf(n); ok {
+						k = ifRange
 					}
 				}
 				if k >= 0 {
@@ -358,8 +394,10 @@ func initVtables() {
 					} else {
 						setVariant(ret, vtBSTR, comBstr(n.Name))
 					}
-				case 30020: // NativeWindowHandle: ties the tree to its window
-					setVariant(ret, vtI4, o.p.hwnd())
+				case 30020: // NativeWindowHandle: the window's only, or a control passes for it
+					if root {
+						setVariant(ret, vtI4, o.p.hwnd())
+					}
 				case 30008: // HasKeyboardFocus (the window's is the host's to answer)
 					if !root {
 						setVariant(ret, vtBool, b2v(n.Focused || o.p.foc.Load() == int32(o.idx+1)))
@@ -550,10 +588,10 @@ func initVtables() {
 		toggle := append(unk(ifToggle), act(ifToggle),
 			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_ToggleState
 				o := comSelf(this, ifToggle)
-				comPut(ret, 0)
+				comPut32(ret, 0)
 				if o != nil {
 					if n, ok := o.node(); ok && n.Checked {
-						comPut(ret, 1)
+						comPut32(ret, 1)
 					}
 				}
 				return hrOK
@@ -579,7 +617,8 @@ func initVtables() {
 			}),
 		)
 
-		vtabs = [ifCount][]uintptr{simple, frag, root, invoke, toggle, value}
+		vtabs = [ifCount][]uintptr{simple, frag, root, invoke, toggle, value,
+			selectionVtable(), selItemVtable(), expandVtable(), rangeVtable()}
 	})
 }
 
@@ -595,9 +634,10 @@ func newUIA(hwnd func() uintptr, title string, br *a11yBridge) *uiaProvider {
 }
 
 // msaaOnly withholds the UI Automation provider, so clients see a legacy
-// window and follow its MSAA events: NVDA drops those events for a window
-// that answers UI Automation, and never hears our UIA focus events. Set
-// DEMIGLASS_A11Y=uia to serve UI Automation anyway.
+// window and follow its MSAA events. Set DEMIGLASS_A11Y=uia to serve UI
+// Automation instead. It is not the default until NVDA has been heard to
+// follow focus with it: it did not while the provider was broken, and a test
+// cannot tell, as focus events name the window while it is in the background.
 var msaaOnly = os.Getenv("DEMIGLASS_A11Y") != "uia"
 
 // getObject answers WM_GETOBJECT; ok is false when the message is not for UI Automation.
@@ -645,12 +685,7 @@ func (p *uiaProvider) focusChanged(i int) {
 	hr := call(pUiaRaiseEvent, p.obj(i).iface(ifSimple), uiaFocusChangedEvent)
 	uiaLog("raise focus event for node %d: hr=%#x", i, hr)
 	// Fallback for clients that only watch properties: HasKeyboardFocus false -> true.
-	var oldV, newV [2]uint64
-	setVariant(uintptr(unsafe.Pointer(&oldV)), vtBool, b2v(false))
-	setVariant(uintptr(unsafe.Pointer(&newV)), vtBool, b2v(true))
-	hr = call(pUiaRaiseProp, p.obj(i).iface(ifSimple), 30008,
-		uintptr(unsafe.Pointer(&oldV)), uintptr(unsafe.Pointer(&newV)))
-	uiaLog("raise HasKeyboardFocus change for node %d: hr=%#x", i, hr)
+	p.raise(i, 30008, vtBool, b2v(false), b2v(true))
 }
 
 // changed tells clients what differs from the last frame: WinEvents for MSAA
@@ -685,6 +720,19 @@ func (p *uiaProvider) changed(cs []a11yChange) {
 		}
 		if c.what&axValue != 0 && c.now.Role == RoleEdit {
 			p.raiseString(c.i, 30045, c.old.Value, c.now.Value)
+		}
+		if v, ok := rangeOf(c.now); ok && c.what&axValue != 0 {
+			was, _ := rangeOf(c.old)
+			p.raiseDouble(c.i, 30047, was, v)
+		}
+		if c.what&axSelected != 0 && selectable(c.now) {
+			p.raise(c.i, 30079, vtBool, b2v(c.old.Selected), b2v(c.now.Selected))
+			if c.now.Selected {
+				call(pUiaRaiseEvent, p.obj(c.i).iface(ifSimple), uiaElementSelectedEvent)
+			}
+		}
+		if c.what&axExpanded != 0 && c.now.Expandable {
+			p.raise(c.i, 30070, vtI4, b2i(c.old.Expanded), b2i(c.now.Expanded))
 		}
 		if c.what&axChecked != 0 && (c.now.Role == RoleCheckBox || c.now.Role == RoleSwitch) {
 			p.raise(c.i, 30086, vtI4, b2i(c.old.Checked), b2i(c.now.Checked))

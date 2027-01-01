@@ -77,8 +77,20 @@ func (a *App) stop(key any, r Rect, fn func(), f *Field) bool {
 	if n > 0 {
 		key = dupKey{key, n}
 	}
-	a.stops = append(a.stops, tabStop{r, fn, f, key})
+	a.stops = append(a.stops, tabStop{r: r, fn: fn, fld: f, key: key})
 	return key == a.focusKey
+}
+
+// keyButton makes r, drawn by the caller, a button to the keyboard and to
+// screen readers: a Tab stop that Enter and Space press, framed while it has
+// the focus.
+func (a *App) keyButton(key any, r Rect, n Node, fn func()) {
+	if a.layer >= a.top() && a.stop(key, r, fn, nil) {
+		n.Focused = true
+		a.focusFrame(r, a.theme.Accent)
+	}
+	n.Role, n.R, n.Invoke = RoleButton, r, fn
+	a.note(n)
 }
 
 // kbStop registers a widget as a tab stop and keeps its flags: focused is
@@ -444,6 +456,19 @@ func (f *Field) deleteSel() bool {
 	return true
 }
 
+// axText adds the caret and selection to the field's node, counted in what
+// the node shows (a password's bullets).
+func (f *Field) axText(n Node) Node {
+	f.clamp()
+	at := func(i int) int { return utf8.RuneCountInString(f.shown(f.Text[:i])) }
+	lo, hi := f.span()
+	n.text, n.caret, n.from, n.to = true, at(f.cur), at(lo), at(hi)
+	if lo == hi {
+		n.from, n.to = n.caret, n.caret
+	}
+	return n
+}
+
 // move sets the caret, extending the selection while Shift is held.
 func (f *Field) move(to int) {
 	f.begin(pos{0, f.cur})
@@ -623,7 +648,7 @@ func (a *App) drawFieldIn(f *Field, x, y, w, h int32, stop bool) {
 		border, tcol = a.theme.Disabled, a.theme.Faint
 	}
 	a.border(x, y, w, h, a.deco(6), a.hair(), border, a.theme.Field, focused)
-	a.note(Node{Role: RoleEdit, Name: f.Placeholder, Value: f.shown(f.Text), R: Rect{X: x, Y: y, W: w, H: h}, Focused: focused, Disabled: f.Disabled})
+	a.note(f.axText(Node{Role: RoleEdit, Name: f.Placeholder, Value: f.shown(f.Text), R: Rect{X: x, Y: y, W: w, H: h}, Focused: focused, Disabled: f.Disabled}))
 	lh := a.lineHeight(13, false)
 	ty := y + (h-lh)/2
 	fp := a.padX() + a.ux(a.metrics().PadSmall)

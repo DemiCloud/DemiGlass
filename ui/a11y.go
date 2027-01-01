@@ -48,6 +48,12 @@ type Node struct {
 	Min, Max   float64 // the range of a slider or progress bar
 	Invoke     func()  // default action, run on the UI goroutine; nil if none
 	up         int     // 1 + index of the containing node in the frame; 0 = the window
+
+	// An editable text: where the caret is and what is selected, as rune
+	// offsets in Value. from and to are the caret when nothing is selected.
+	text            bool
+	multiline       bool
+	caret, from, to int
 }
 
 // Region marks r as one block of text for a screen reader: the lines drawn

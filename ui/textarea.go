@@ -313,6 +313,26 @@ func (t *TextArea) keyRaw(sc int32, ctrl bool, page int) bool {
 	return true
 }
 
+// axNode is the area as a screen reader sees it: its whole text, with the
+// caret and selection as offsets in it.
+func (t *TextArea) axNode(r Rect, focused bool) Node {
+	at := func(p pos) int {
+		n := 0
+		for _, l := range t.lines[:p.row] {
+			n += utf8.RuneCountInString(l) + 1
+		}
+		return n + utf8.RuneCountInString(t.lines[p.row][:p.col])
+	}
+	n := Node{Role: RoleEdit, Value: t.text(), R: r, Focused: focused, Disabled: t.Disabled, text: true, multiline: true}
+	cur := pos{t.row, t.col}
+	lo, hi := t.bounds(cur)
+	n.caret, n.from, n.to = at(cur), at(lo), at(hi)
+	if lo == hi {
+		n.from, n.to = n.caret, n.caret
+	}
+	return n
+}
+
 // drawTextArea draws t in a box, keeping the caret in view, and places
 // the caret where a click lands.
 func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
@@ -321,6 +341,10 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 	}
 	if a.focusArea == t {
 		a.focusSeen = true
+	}
+	if !t.Disabled && a.layer >= a.top() {
+		a.stop(t, Rect{x, y, w, h}, nil, nil)
+		a.stops[len(a.stops)-1].area = t
 	}
 	tcol := a.theme.Text
 	if t.Disabled {
@@ -340,6 +364,9 @@ func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
 	}
 	cols := max(10, int((w-2*pad-gutter)/cw))
 	t.grows = int32(rows)
+	if a.ax.on { // joining the lines is only worth it for a screen reader
+		defer func() { a.note(t.axNode(Rect{x, y, w, h}, focused)) }()
+	}
 	if a.dragArea == t {
 		// A drag held above or below the box keeps scrolling and selecting.
 		below, above := a.my > y+h-pad, a.my < y+pad

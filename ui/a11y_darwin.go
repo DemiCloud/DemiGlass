@@ -41,6 +41,7 @@ type cocoaAX struct {
 	selectNote objc.ID // NSAccessibilitySelectedChildrenChangedNotification
 	openNote   objc.ID // NSAccessibilityRowExpandedNotification
 	closeNote  objc.ID // NSAccessibilityRowCollapsedNotification
+	textNote   objc.ID // NSAccessibilitySelectedTextChangedNotification
 }
 
 var axRoles = map[Role]string{
@@ -105,6 +106,7 @@ func (d *cocoa) axStart() {
 	ax.selectNote = d.axSym(lib, "NSAccessibilitySelectedChildrenChangedNotification")
 	ax.openNote = d.axSym(lib, "NSAccessibilityRowExpandedNotification")
 	ax.closeNote = d.axSym(lib, "NSAccessibilityRowCollapsedNotification")
+	ax.textNote = d.axSym(lib, "NSAccessibilitySelectedTextChangedNotification")
 }
 
 // axPoll runs once per event-loop pass on the UI thread: it turns recording on
@@ -161,6 +163,9 @@ func (d *cocoa) axRebuild(nodes []Node) {
 		if role == "" {
 			role = "AXGroup"
 		}
+		if n.multiline {
+			role = "AXTextArea"
+		}
 		d.send(el, "setAccessibilityRole:", d.str(role))
 		d.send(el, "setAccessibilityLabel:", d.str(n.Name))
 		var help objc.ID
@@ -179,6 +184,17 @@ func (d *cocoa) axRebuild(nodes []Node) {
 			d.send(el, "setAccessibilityValue:", d.str(n.Value))
 		default:
 			d.send(el, "setAccessibilityValue:", objc.ID(0))
+		}
+		// VoiceOver reads the caret and selection from these (UTF-16 units).
+		if n.text {
+			loc, sel := utf16Span(n.Value, n.from, n.to)
+			all, _ := utf16Span(n.Value, len(n.Value), len(n.Value))
+			line := lineOf(n.Value, n.caret)
+			d.send(el, "setAccessibilityNumberOfCharacters:", all)
+			d.send(el, "setAccessibilityVisibleCharacterRange:", nsRange{0, uint(all)})
+			d.send(el, "setAccessibilitySelectedTextRange:", nsRange{uint(loc), uint(sel)})
+			d.send(el, "setAccessibilitySelectedText:", d.str(selectedText(n.Value, n.from, n.to)))
+			d.send(el, "setAccessibilityInsertionPointLineNumber:", line)
 		}
 		d.send(el, "setAccessibilitySelected:", n.Selected)
 		d.send(el, "setAccessibilityExpanded:", n.Expanded)
@@ -240,6 +256,9 @@ func (d *cocoa) axChanged(cs []a11yChange) {
 		}
 		if c.what&(axValue|axChecked) != 0 {
 			post(el, ax.valueNote)
+		}
+		if c.what&(axCaret|axSelection) != 0 {
+			post(el, ax.textNote)
 		}
 		if c.what&axSelected != 0 && c.now.Selected {
 			parent := d.view

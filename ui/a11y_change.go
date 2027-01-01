@@ -14,6 +14,8 @@ const (
 	axSelected
 	axExpanded
 	axEnabled
+	axCaret
+	axSelection
 )
 
 // a11yChange is node i before and after a frame.
@@ -46,6 +48,9 @@ func diffNodes(old, now []Node) []a11yChange {
 		flag(o.Selected != n.Selected, axSelected)
 		flag(o.Expanded != n.Expanded, axExpanded)
 		flag(o.Disabled != n.Disabled, axEnabled)
+		flag(o.caret != n.caret, axCaret)
+		// A caret moving with nothing selected is not a change of selection.
+		flag((o.from != o.to || n.from != n.to) && (o.from != n.from || o.to != n.to), axSelection)
 		if what != 0 {
 			out = append(out, a11yChange{i, what, o, n})
 		}

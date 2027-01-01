@@ -306,6 +306,9 @@ func (t *Tree) Event(e Event) bool {
 		t.Select(t.rows[i].n)
 		return true
 	case EventKey:
+		if t.focused && a.popup == nil && t.OnMenu != nil && isMenuKey(e) {
+			return t.keyMenu()
+		}
 		if !t.focused || a.popup != nil || len(t.rows) == 0 {
 			return false
 		}
@@ -355,6 +358,23 @@ func (t *Tree) Event(e Event) bool {
 		return true
 	}
 	return false
+}
+
+// keyMenu is the Menu key: the selected node's menu, under it.
+func (t *Tree) keyMenu() bool {
+	var n *TreeNode
+	box := t.inner()
+	y := box.Y
+	if i := t.index(t.Selected); i >= 0 {
+		n = t.Selected
+		t.reveal(i)
+		y = min(box.Y+int32(i-t.top+1)*t.rowH, box.Y+box.H)
+	}
+	items := t.OnMenu(n)
+	if len(items) > 0 {
+		t.app.openItems(box.X+t.app.padX(), y, items, nil)
+	}
+	return len(items) > 0
 }
 
 // disclose draws a filled triangle centred in r: pointing down when open,

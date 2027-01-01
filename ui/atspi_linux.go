@@ -76,6 +76,7 @@ const (
 	atStateSensitive  = 24
 	atStateShowing    = 25
 	atStateSingleLine = 26
+	atStateMultiLine  = 17
 	atStateVisible    = 30
 )
 
@@ -177,9 +178,14 @@ func newAtspi(conn *dbus.Conn, br *a11yBridge, title string) (*atspi, error) {
 		"DoAction":         s.doAction,
 	}
 	txt := map[string]any{
-		"GetText":           s.getText,
-		"GetCharacterCount": s.charCount,
-		"GetCaretOffset":    func(dbus.Message) (int32, *dbus.Error) { return 0, nil },
+		"GetText":              s.getText,
+		"GetCharacterCount":    s.charCount,
+		"GetCaretOffset":       s.caretOffset,
+		"GetCharacterAtOffset": s.charAt,
+		"GetStringAtOffset":    s.stringAt,
+		"GetTextAtOffset":      s.textAt,
+		"GetNSelections":       s.nSelections,
+		"GetSelection":         s.getSelection,
 	}
 	props := map[string]any{
 		"Get": s.propGet, "GetAll": s.propGetAll,
@@ -348,7 +354,11 @@ func (o atObj) states() []uint32 {
 		}
 	}
 	if n.Role == RoleEdit {
-		add(atStateSingleLine)
+		if n.multiline {
+			add(atStateMultiLine)
+		} else {
+			add(atStateSingleLine)
+		}
 		if !n.Disabled {
 			add(atStateEditable)
 		}
@@ -618,6 +628,70 @@ func (s *atspi) charCount(m dbus.Message) (int32, *dbus.Error) {
 	return int32(len([]rune(o.text()))), nil
 }
 
+func (s *atspi) caretOffset(m dbus.Message) (int32, *dbus.Error) {
+	o, e := s.with(m)
+	if e != nil {
+		return 0, e
+	}
+	return int32(o.n.caret), nil
+}
+
+func (s *atspi) charAt(m dbus.Message, at int32) (int32, *dbus.Error) {
+	o, e := s.with(m)
+	if e != nil {
+		return 0, e
+	}
+	if r := []rune(o.text()); at >= 0 && int(at) < len(r) {
+		return r[at], nil
+	}
+	return 0, nil
+}
+
+// around answers a request for the unit of text at an offset.
+func (s *atspi) around(m dbus.Message, at int32, unit textUnit) (string, int32, int32, *dbus.Error) {
+	o, e := s.with(m)
+	if e != nil {
+		return "", 0, 0, e
+	}
+	str, from, to := textAround([]rune(o.text()), int(at), unit)
+	return str, int32(from), int32(to), nil
+}
+
+// stringAt takes a granularity: character, word, sentence, line, paragraph.
+// Sentences are not found; they read as lines.
+func (s *atspi) stringAt(m dbus.Message, at int32, granularity uint32) (string, int32, int32, *dbus.Error) {
+	return s.around(m, at, [...]textUnit{unitChar, unitWord, unitLine, unitLine, unitLine}[min(granularity, 4)])
+}
+
+// textAt is the older form, by boundary: character, then the start and end of
+// a word, of a sentence and of a line.
+func (s *atspi) textAt(m dbus.Message, at int32, boundary uint32) (string, int32, int32, *dbus.Error) {
+	unit := unitLine
+	switch boundary {
+	case 0:
+		unit = unitChar
+	case 1, 2:
+		unit = unitWord
+	}
+	return s.around(m, at, unit)
+}
+
+func (s *atspi) nSelections(m dbus.Message) (int32, *dbus.Error) {
+	o, e := s.with(m)
+	if e != nil || o.n.from == o.n.to {
+		return 0, e
+	}
+	return 1, nil
+}
+
+func (s *atspi) getSelection(m dbus.Message, i int32) (int32, int32, *dbus.Error) {
+	o, e := s.with(m)
+	if e != nil || i != 0 || o.n.from == o.n.to {
+		return 0, 0, e
+	}
+	return int32(o.n.from), int32(o.n.to), nil
+}
+
 // --- Properties ---
 
 func (s *atspi) propsOf(o atObj, iface string) map[string]dbus.Variant {
@@ -646,7 +720,7 @@ func (s *atspi) propsOf(o atObj, iface string) map[string]dbus.Variant {
 			}
 		}
 	case atText:
-		return map[string]dbus.Variant{"CharacterCount": v(int32(len([]rune(o.text())))), "CaretOffset": v(int32(0))}
+		return map[string]dbus.Variant{"CharacterCount": v(int32(len([]rune(o.text())))), "CaretOffset": v(int32(o.n.caret))}
 	}
 	return nil
 }
@@ -716,6 +790,13 @@ func (s *atspi) changed(cs []a11yChange) {
 			if ins != "" {
 				s.emit(p, atEventObject, "TextChanged", "insert", int32(pos), int32(len([]rune(ins))), dbus.MakeVariant(ins))
 			}
+		}
+		// After the text, so a reader finds the offset in what it now holds.
+		if c.what&axCaret != 0 {
+			s.emit(p, atEventObject, "TextCaretMoved", "", int32(c.now.caret), 0, zero)
+		}
+		if c.what&axSelection != 0 {
+			s.emit(p, atEventObject, "TextSelectionChanged", "", 0, 0, zero)
 		}
 		if c.what&axChecked != 0 {
 			state("checked", c.now.Checked)

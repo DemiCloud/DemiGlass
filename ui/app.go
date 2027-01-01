@@ -91,10 +91,11 @@ func (a *App) drawTooltip() {
 // tabStop is a control the keyboard can reach: fn runs on Enter or Space
 // (buttons, checkboxes), fld is set for a Field.
 type tabStop struct {
-	r   Rect
-	fn  func()
-	fld *Field
-	key any // identity that survives a redraw
+	r    Rect
+	fn   func()
+	fld  *Field
+	area *TextArea
+	key  any // identity that survives a redraw
 }
 
 // now is the time the UI sees; Sim.Advance moves it forward.

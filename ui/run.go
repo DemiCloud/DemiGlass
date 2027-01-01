@@ -848,8 +848,13 @@ func (a *App) event(e Event) {
 		case a.inline != nil && a.inline.editKey(sc, ctrl, e.Alt):
 		case a.kbKey(sc, ctrl, e.Alt):
 		case a.give(ev):
+		case isMenuKey(ev) && a.contextKey():
+		case ctrl && !e.Alt && (sc == scF4 || sc == scF6) && a.panelKey(sc):
 		case sc == scEscape && len(a.modals) > 0:
 			a.PopModal()
+		case sc == scEscape && a.focusArea != nil: // then Tab moves on
+			a.leaveArea()
+			a.dirty = true
 		case a.focus != nil:
 			a.focus.key(sc, ctrl)
 		case a.focusArea != nil:
@@ -992,6 +997,7 @@ func (a *App) render() {
 	a.beginPointer()
 	a.drag.beginDrag()
 	a.rowDrag = nil
+	a.contexts = a.contexts[:0]
 	a.a11yBegin()
 	a.beginSelect()
 	a.layer = layerPage

@@ -261,6 +261,12 @@ func (b *BarChart) solid() bool {
 	return b.Solid && !b.app.rd.cell && !b.app.theme.HighContrast
 }
 
+// legendKey is the Tab stop of a legend entry: series s, or -1 for ×.
+type legendKey struct {
+	b *BarChart
+	s int
+}
+
 // legend draws the series' names across the top of r and returns its height.
 // Each shows its series alone; × leads them while the chart is zoomed.
 func (b *BarChart) legend(c *Canvas, r Rect) int32 {
@@ -275,7 +281,7 @@ func (b *BarChart) legend(c *Canvas, r Rect) int32 {
 	}
 	x, y := r.X, r.Y
 	// entry places w more pixels of the legend and makes them a button.
-	entry := func(w int32, name string, on bool, fn func()) Rect {
+	entry := func(s int, w int32, name string, on bool, fn func()) Rect {
 		if x > r.X && x+w > r.X+r.W {
 			x, y = r.X, y+lh
 		}
@@ -283,7 +289,7 @@ func (b *BarChart) legend(c *Canvas, r Rect) int32 {
 		x += w + 2*pad
 		c.HandCursor(at)
 		c.OnClick(at, func(bool) { fn() })
-		a.note(Node{Role: RoleButton, Name: name, R: at, Invoke: fn, Checked: on})
+		a.keyButton(legendKey{b, s}, at, Node{Name: name, Checked: on}, fn)
 		return at
 	}
 	if b.zoomed() {
@@ -291,7 +297,7 @@ func (b *BarChart) legend(c *Canvas, r Rect) int32 {
 		if b.onlyCat.on {
 			text += " " + b.onlyCat.name
 		}
-		at := entry(c.TextWidth(text, 13, false), text, false, b.reset)
+		at := entry(-1, c.TextWidth(text, 13, false), text, false, b.reset)
 		c.Text(text, at.X, at.Y, 13, false, a.theme.Text)
 	}
 	for s := range b.Series {
@@ -299,7 +305,7 @@ func (b *BarChart) legend(c *Canvas, r Rect) int32 {
 			break
 		}
 		name := b.Series[s].Name
-		at := entry(box+pad+c.TextWidth(name, 13, false), name, b.onlySeries.on && b.onlySeries.at == s,
+		at := entry(s, box+pad+c.TextWidth(name, 13, false), name, b.onlySeries.on && b.onlySeries.at == s,
 			func() { b.toggleSeries(s) })
 		key := Rect{at.X, at.Y + a.halo(), box, lh - 2*a.halo()}
 		if b.onlySeries.has(s) {

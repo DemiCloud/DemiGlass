@@ -12,6 +12,8 @@ type overlayState struct {
 	popup  *popup
 	modals []modalEntry
 	menuAt func()
+	// contexts are the ContextMenu areas of the frame, for the Menu key.
+	contexts []contextArea
 	// menuMore follows the items of a Canvas.ContextMenu as it opens: Copy,
 	// for a right click over selected text.
 	menuMore []MenuItem

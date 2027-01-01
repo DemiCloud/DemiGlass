@@ -16,6 +16,7 @@ type focusState struct {
 	focus     *Field
 	focusArea *TextArea
 	focusKey  any          // key of the keyboard-focused stop, nil none
+	left      any          // the stop Esc left, where the next Tab goes on from
 	flashEnd  time.Time    // until when the focused button shows pressed after Enter or Space
 	focusSeen bool         // the focused Field or TextArea was drawn this frame
 	rowDrag   *List        // a list row being dragged away from its list
@@ -89,7 +90,18 @@ func (f *focusState) endFrame() {
 // and the frame should be redrawn; fn, when not nil, is the action of the
 // focused stop for Enter or Space.
 func (f *focusState) key(sc int32, ctrl, alt, shift bool) (moved bool, fn func()) {
-	if ctrl || alt || f.focusArea != nil {
+	if a := f.focusArea; a != nil {
+		// A writable area takes Tab as indentation, so Ctrl+Tab and
+		// Shift+Tab leave it. Every other key is the area's.
+		if sc == scTab && !alt && (ctrl || shift || a.ReadOnly) {
+			if shift {
+				return f.tabMove(-1), nil
+			}
+			return f.tabMove(1), nil
+		}
+		return false, nil
+	}
+	if ctrl || alt {
 		return false, nil
 	}
 	switch {
@@ -124,18 +136,27 @@ func (f *focusState) tabMove(d int) bool {
 		if d < 0 {
 			i = n
 		}
-		if f.focus != nil {
-			for j, s := range f.stops {
-				if s.fld == f.focus {
-					i = j
-				}
+		for j, s := range f.stops {
+			if f.focus != nil && s.fld == f.focus || f.focusArea != nil && s.area == f.focusArea || f.focus == nil && f.focusArea == nil && s.key == f.left {
+				i = j
 			}
 		}
 	}
 	i = (i + d + n) % n
 	f.focusKey = f.stops[i].key
-	f.focus, f.focusArea = f.stops[i].fld, nil
+	f.focus, f.focusArea, f.left = f.stops[i].fld, f.stops[i].area, nil
 	return true
+}
+
+// leaveArea takes the text focus from the area, remembering it so that the
+// next Tab goes on from there.
+func (f *focusState) leaveArea() {
+	for _, s := range f.stops {
+		if s.area == f.focusArea {
+			f.left = s.key
+		}
+	}
+	f.focusArea, f.focusKey = nil, nil
 }
 
 // flashFor is how long a button shows pressed after Enter or Space.

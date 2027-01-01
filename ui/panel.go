@@ -6,7 +6,8 @@ package ui
 // while it is open, and a click brings a panel to the front.
 //
 // A panel's Body is drawn inside it like a Dialog's, and gets key and text
-// events while the panel is the active one (the last clicked).
+// events while the panel is the active one (the last clicked). Ctrl+F6 goes
+// from panel to panel and Ctrl+F4 closes the active one.
 type Panel struct {
 	Title     string
 	Body      View
@@ -106,6 +107,25 @@ func (a *App) panelBar() int32  { return a.uy(a.metrics().ControlH) }
 func (a *App) panelEdge() int32 { return max(a.ux(a.metrics().PanelEdge), 1) }
 
 func (r Rect) has(x, y int32) bool { return x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H }
+
+// panelKey is Ctrl+F4, which closes the active panel, and Ctrl+F6, which
+// brings the rearmost one to the front; false if there is no panel for it.
+func (a *App) panelKey(sc int32) bool {
+	if len(a.panels) == 0 || len(a.modals) > 0 {
+		return false
+	}
+	switch {
+	case sc == scF6:
+		a.blur()
+		a.focusKey = nil
+		a.raisePanel(a.panels[0])
+	case a.active != nil:
+		a.active.Close()
+	default:
+		return false
+	}
+	return true
+}
 
 // panelAt is the front-most panel under the point.
 func (a *App) panelAt(x, y int32) *Panel {
@@ -291,6 +311,7 @@ func (a *App) drawPanel(c *Canvas, p *Panel) {
 	}
 	a.text("×", cb.X+(cb.W-a.textWidth("×", 15, false))/2, cb.Y+(bar-a.lineHeight(15, false))/2, 15, false, col)
 	a.clipHit(cb.X, cb.Y, cb.W, cb.H, func(bool) { p.Close() })
+	a.note(Node{Role: RoleButton, Name: lang.Close, R: cb, Invoke: p.Close})
 	if p.Body != nil {
 		br := Rect{r.X + bd, r.Y + bar, r.W - 2*bd, r.H - bar - bd}
 		a.pushClip(br.X, br.Y, br.W, br.H)

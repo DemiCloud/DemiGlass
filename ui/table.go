@@ -1415,9 +1415,50 @@ func (t *Table) columnMenu(x, y int32) {
 	t.app.openItems(x, y, t.ColumnItems(), nil)
 }
 
+// keyMenu is the Menu key: what a right click on the cursor's row shows,
+// then sorting and the columns, which the mouse reaches on the header.
+func (t *Table) keyMenu() {
+	a := t.app
+	di, row := -1, -1
+	if t.cur >= 0 && t.cur < len(t.pos) && t.pos[t.cur] >= 0 {
+		di, row = t.pos[t.cur], t.cur
+		t.reveal(di)
+	}
+	var items []MenuItem
+	if t.OnMenu != nil {
+		items = t.OnMenu(row)
+	}
+	if len(items) == 0 {
+		items = a.contextItems(t.rect)
+	}
+	items = slices.Clip(items)
+	if len(items) > 0 {
+		items = append(items, MenuItem{Separator: true})
+	}
+	var by []MenuItem
+	for i, c := range t.Columns {
+		if !c.Hidden && !c.NoSort {
+			by = append(by, MenuItem{Label: c.Title, Radio: true, Checked: t.sortCol == i, Do: func() { t.sortClick(i) }})
+		}
+	}
+	if len(by) > 0 {
+		items = append(items, MenuItem{Label: lang.SortBy, Sub: by})
+	}
+	items = append(items, MenuItem{Label: lang.Columns, Sub: t.ColumnItems()})
+	y := t.rect.Y + t.hdrH
+	if di >= 0 {
+		y = min(y+int32(di-t.top+1)*t.rowH, t.rect.Y+t.rect.H)
+	}
+	a.openItems(t.rect.X+a.padX(), y, items, nil)
+}
+
 func (t *Table) key(e Event) bool {
 	if t.app.popup != nil || t.ed != nil {
 		return false
+	}
+	if isMenuKey(e) {
+		t.keyMenu()
+		return true
 	}
 	to := -2 // the place to move the cursor to
 	cur := -1

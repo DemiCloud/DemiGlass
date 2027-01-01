@@ -112,6 +112,35 @@ func TestAtspiTree(t *testing.T) {
 	if err := obj(nodePath(3)).Call(dbusProps+".Get", 0, atValue, "CurrentValue").Store(&cur); err != nil || cur.Value() != 30.0 {
 		t.Fatalf("slider value %v %v", cur, err)
 	}
+	// A caret and selection, asked for and announced.
+	was = append([]Node(nil), nodes...)
+	nodes = append([]Node(nil), was...)
+	was[1].text = true
+	nodes[1].text, nodes[1].caret, nodes[1].from, nodes[1].to = true, 4, 1, 4
+	s.changed(diffNodes(was, nodes))
+	for _, want := range []string{"TextCaretMoved", "TextSelectionChanged"} {
+		select {
+		case sig := <-signals:
+			if got := sig.Name[len(atEventObject)+1:]; sig.Path != nodePath(1) || got != want {
+				t.Fatalf("signal %v %q, want %v", sig.Path, got, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("no signal", want)
+		}
+	}
+	var n, from, to int32
+	must(t, obj(nodePath(1)).Call(atText+".GetNSelections", 0).Store(&n))
+	must(t, obj(nodePath(1)).Call(atText+".GetSelection", 0, int32(0)).Store(&from, &to))
+	if n != 1 || from != 1 || to != 4 {
+		t.Fatalf("selection %d: %d-%d", n, from, to)
+	}
+	if err := obj(nodePath(1)).Call(dbusProps+".Get", 0, atText, "CaretOffset").Store(&cur); err != nil || cur.Value() != int32(4) {
+		t.Fatalf("caret %v %v", cur, err)
+	}
+	must(t, obj(nodePath(1)).Call(atText+".GetStringAtOffset", 0, int32(2), uint32(1)).Store(&txt, &from, &to))
+	if txt != "hello" || from != 0 || to != 5 {
+		t.Fatalf("word %q %d-%d", txt, from, to)
+	}
 	if call := obj(dbus.ObjectPath(atPrefix+"/n99")).Call(atAccessible+".GetRole", 0); call.Err == nil {
 		t.Fatal("stale path answered")
 	}

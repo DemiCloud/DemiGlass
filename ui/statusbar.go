@@ -36,6 +36,12 @@ type StatusBar struct {
 // Height is the bar's height in pixels.
 func (s *StatusBar) Height(c *Canvas) int32 { return c.a.statusH() }
 
+// statusKey is the Tab stop of a section that is a button.
+type statusKey struct {
+	s *StatusBar
+	i int
+}
+
 // Draw draws the bar in r.
 func (s *StatusBar) Draw(c *Canvas, r Rect) {
 	a := c.a
@@ -118,6 +124,7 @@ func (s *StatusBar) Draw(c *Canvas, r Rect) {
 			}
 			c.PushClip(cell)
 			a.clipHit(cell.X, cell.Y, cell.W, cell.H, func(bool) { sec.OnClick() })
+			a.keyButton(statusKey{s, i}, cell, Node{Name: text}, sec.OnClick)
 			c.PopClip()
 		}
 		if sec.Tip != "" {

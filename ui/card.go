@@ -141,6 +141,9 @@ func (s *StatTile) Draw(c *Canvas, r Rect) {
 		c.OnClick(r, func(bool) { s.OnClick() })
 	}
 	drawPanel(c, r, fill)
+	if s.OnClick != nil {
+		c.a.keyButton(s, r, Node{Name: s.Label, Value: s.Value}, s.OnClick)
+	}
 	w := max(r.W-2*px, 0)
 	y := r.Y + py
 	label := c.Ellipsize(s.Label, iconRoom(c, s.Image, s.Icon, w, 12, false), 12, false)
