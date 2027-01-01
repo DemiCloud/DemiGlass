@@ -18,8 +18,7 @@ func TestDialogOnCloseAndChain(t *testing.T) {
 	s := NewSim(Config{Root: &menuHost{}}, 600, 400)
 	a := s.App()
 	closed, second := 0, false
-	var next *Dialog
-	next = &Dialog{Title: "Second", Right: []DialogButton{{Label: "Fine", Cancel: true}}}
+	next := &Dialog{Title: "Second", Right: []DialogButton{{Label: "Fine", Cancel: true}}}
 	first := &Dialog{Title: "First", OnClose: func() { closed++ }, Center: true, Right: []DialogButton{
 		{Label: "Next", Default: true, Do: func() { next.Open(a); second = true }},
 	}}

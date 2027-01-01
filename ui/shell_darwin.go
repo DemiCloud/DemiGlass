@@ -4,7 +4,9 @@ package ui
 
 import (
 	"errors"
+	"os"
 	"os/exec"
+	"strings"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -16,7 +18,7 @@ func osOpen(target string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	go cmd.Wait()
+	go func() { _ = cmd.Wait() }()
 	return nil
 }
 
@@ -27,7 +29,7 @@ func osShowInFolder(path string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	go cmd.Wait()
+	go func() { _ = cmd.Wait() }()
 	return nil
 }
 
@@ -36,7 +38,7 @@ func osRunInTerminal(name string, args []string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	go cmd.Wait()
+	go func() { _ = cmd.Wait() }()
 	return nil
 }
 
@@ -103,4 +105,32 @@ func osFileDialog(_ uintptr, d FileDialog, save bool) (string, error) {
 		return "", nil
 	}
 	return goString(panel.Send(sel("URL")).Send(sel("path"))), nil
+}
+
+// startDir is the folder a dialog opens in: Dir, or the working directory
+// when only a name is suggested.
+func startDir(d FileDialog) string {
+	if d.Dir == "" && d.Name != "" {
+		dir, _ := os.Getwd()
+		return dir
+	}
+	return d.Dir
+}
+
+// allowedExts is every extension the filters name, without dots; a filter
+// that matches everything allows everything.
+func allowedExts(fs []FileFilter) []string {
+	var out []string
+	for _, f := range fs {
+		if len(f.Exts) == 0 {
+			return nil
+		}
+		for _, e := range f.Exts {
+			if e == "" || e == "*" {
+				return nil
+			}
+			out = append(out, strings.TrimPrefix(e, "."))
+		}
+	}
+	return out
 }

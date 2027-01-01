@@ -43,7 +43,7 @@ func TestTreeClickAndToggle(t *testing.T) {
 	if shown(tr) != "A B C " {
 		t.Fatalf("closed: %q", shown(tr))
 	}
-	s.ClickText("B")
+	click(t, s, "B")
 	if tr.Selected != m["B"] || m["B"].Open || len(*changed) != 1 {
 		t.Fatalf("click: %v open %v %v", tr.Selected, m["B"].Open, *changed)
 	}

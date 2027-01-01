@@ -301,9 +301,10 @@ func (x *xim) recv(m []byte) {
 		}
 		x.query()
 	case ximOpError:
-		if x.stage == ximNegotiating { // a server without encoding negotiation sends COMPOUND_TEXT
+		switch x.stage {
+		case ximNegotiating: // a server without encoding negotiation sends COMPOUND_TEXT
 			x.query()
-		} else if x.stage == ximQuerying || x.stage == ximCreating {
+		case ximQuerying, ximCreating:
 			x.stage = ximDead
 		}
 		x.unpend()

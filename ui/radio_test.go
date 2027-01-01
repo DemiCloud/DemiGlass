@@ -15,15 +15,15 @@ func newRadioSim() (*Sim, *Radio, *[]int) {
 
 func TestRadioClick(t *testing.T) {
 	s, r, got := newRadioSim()
-	s.ClickText("Two")
+	click(t, s, "Two")
 	if r.Selected != 1 || len(*got) != 1 || (*got)[0] != 1 {
 		t.Fatalf("selected %d, changes %v", r.Selected, *got)
 	}
-	s.ClickText("Two")
+	click(t, s, "Two")
 	if len(*got) != 1 {
 		t.Fatalf("clicking the chosen item again reported %v", *got)
 	}
-	s.ClickText("Three")
+	click(t, s, "Three")
 	if r.Selected != 2 {
 		t.Fatalf("selected %d", r.Selected)
 	}
@@ -35,7 +35,7 @@ func TestRadioKeys(t *testing.T) {
 	if r.Selected != -1 {
 		t.Fatal("keys work before the group has focus")
 	}
-	s.ClickText("One")
+	click(t, s, "One")
 	s.Key(scDown)
 	s.Key(scRight)
 	if r.Selected != 2 {
@@ -74,7 +74,7 @@ func TestRadioDisabled(t *testing.T) {
 	s, r, got := newRadioSim()
 	r.Disabled = true
 	s.Frame()
-	s.ClickText("Two")
+	click(t, s, "Two")
 	s.Key(scTab)
 	s.Key(scDown)
 	if r.Selected != -1 || len(*got) != 0 || len(s.App().stops) != 0 {

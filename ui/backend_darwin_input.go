@@ -120,7 +120,7 @@ func (d *cocoa) endMarked() {
 func (d *cocoa) insert(str objc.ID) {
 	d.endMarked()
 	for _, r := range d.plain(str) {
-		if r >= 0x20 && r != 0x7f && !(r >= 0xF700 && r <= 0xF8FF) {
+		if r >= 0x20 && r != 0x7f && (r < 0xF700 || r > 0xF8FF) {
 			d.emitIn(Event{Kind: EventText, Text: string(r)})
 		}
 	}

@@ -90,8 +90,8 @@ func (b *waylandBackend) primarySourceEvent(id uint32, op uint16, d *wlDecoder) 
 		data := []byte(b.pri.text)
 		go func() { // the reader may be slow: do not stall the window
 			f := os.NewFile(uintptr(fd), "primary")
-			f.Write(data)
-			f.Close()
+			_, _ = f.Write(data)
+			_ = f.Close()
 		}()
 	case 1: // cancelled: someone else took the selection
 		b.conn.send(id, wlPSourceDestroy)

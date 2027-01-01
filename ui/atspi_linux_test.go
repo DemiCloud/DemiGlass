@@ -14,12 +14,12 @@ func TestAtspiTree(t *testing.T) {
 	if err != nil {
 		t.Skip("no session bus:", err)
 	}
-	defer srv.Close()
+	defer func() { _ = srv.Close() }()
 	cli, err := dbus.ConnectSessionBus()
 	if err != nil {
 		t.Skip("no session bus:", err)
 	}
-	defer cli.Close()
+	defer func() { _ = cli.Close() }()
 
 	clicked := make(chan func(), 1)
 	nodes := []Node{
@@ -46,7 +46,7 @@ func TestAtspiTree(t *testing.T) {
 		t.Fatalf("window children %v %v", kids, err)
 	}
 	var role uint32
-	obj(kids[0].Path).Call(atAccessible+".GetRole", 0).Store(&role)
+	must(t, obj(kids[0].Path).Call(atAccessible+".GetRole", 0).Store(&role))
 	if role != atRolePushButton {
 		t.Fatalf("role %d", role)
 	}
@@ -55,11 +55,11 @@ func TestAtspiTree(t *testing.T) {
 		t.Fatalf("name %v %v", nm, err)
 	}
 	var st []uint32
-	obj(kids[0].Path).Call(atAccessible+".GetState", 0).Store(&st)
+	must(t, obj(kids[0].Path).Call(atAccessible+".GetState", 0).Store(&st))
 	if st[0]&(1<<atStateFocused) == 0 || st[0]&(1<<atStateEnabled) == 0 {
 		t.Fatalf("button state %x", st)
 	}
-	obj(kids[2].Path).Call(atAccessible+".GetState", 0).Store(&st)
+	must(t, obj(kids[2].Path).Call(atAccessible+".GetState", 0).Store(&st))
 	if st[0]&(1<<atStateChecked) == 0 || st[0]&(1<<atStateEnabled) != 0 {
 		t.Fatalf("checkbox state %x", st)
 	}
@@ -68,12 +68,12 @@ func TestAtspiTree(t *testing.T) {
 		t.Fatalf("text %q %v", txt, err)
 	}
 	var x, y, w, h int32
-	obj(kids[0].Path).Call(atComponent+".GetExtents", 0, uint32(0)).Store(&x, &y, &w, &h)
+	must(t, obj(kids[0].Path).Call(atComponent+".GetExtents", 0, uint32(0)).Store(&x, &y, &w, &h))
 	if x != 10 || w != 50 || h != 20 {
 		t.Fatalf("extents %d %d %d %d", x, y, w, h)
 	}
 	var at atRef
-	obj(atWinPath).Call(atComponent+".GetAccessibleAtPoint", 0, int32(15), int32(45), uint32(0)).Store(&at)
+	must(t, obj(atWinPath).Call(atComponent+".GetAccessibleAtPoint", 0, int32(15), int32(45), uint32(0)).Store(&at))
 	if at.Path != kids[1].Path {
 		t.Fatalf("at point %v", at)
 	}

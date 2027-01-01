@@ -60,10 +60,11 @@ func parseBinding(s string) (binding, error) {
 	if s == "" {
 		return b, errors.New("empty binding")
 	}
-	if s[0] == '+' {
+	switch s[0] {
+	case '+':
 		b.half = 1
 		s = s[1:]
-	} else if s[0] == '-' {
+	case '-':
 		b.half = -1
 		s = s[1:]
 	}

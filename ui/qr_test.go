@@ -52,7 +52,7 @@ func TestQREncodeAndErrors(t *testing.T) {
 	}
 	n := len(q.bm)
 	q.Level = QRHighest
-	if q.Err(); len(q.bm) <= n {
+	if err := q.Err(); err != nil || len(q.bm) <= n {
 		t.Fatalf("highest level should need a bigger code: %d vs %d", len(q.bm), n)
 	}
 }

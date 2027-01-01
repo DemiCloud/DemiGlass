@@ -31,7 +31,7 @@ func checkGolden(t *testing.T, name string, img image.Image) {
 		if err != nil {
 			t.Fatalf("Failed to create golden file: %v", err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 
 		err = png.Encode(f, img)
 		if err != nil {
@@ -46,7 +46,7 @@ func checkGolden(t *testing.T, name string, img image.Image) {
 	if err != nil {
 		t.Fatalf("Failed to open golden file %s: %v. Set DEMIGLASS_UPDATE_GOLDEN to update golden files", goldenPath, err)
 	}
-	defer goldenFile.Close()
+	defer func() { _ = goldenFile.Close() }()
 
 	goldenImg, err := png.Decode(goldenFile)
 	if err != nil {
@@ -64,7 +64,7 @@ func checkGolden(t *testing.T, name string, img image.Image) {
 	if err != nil {
 		t.Fatalf("Failed to create got file: %v", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	err = png.Encode(f, img)
 	if err != nil {
@@ -193,7 +193,8 @@ func TestGoldenDatePicker(t *testing.T) {
 	defer s.Close()
 
 	// pin "today" so the ring around it is the same on every run
-	s.App().skew = time.Date(2024, 2, 8, 12, 0, 0, 0, time.Local).Sub(time.Now())
+	pinned := time.Date(2024, 2, 8, 12, 0, 0, 0, time.Local)
+	s.App().skew = time.Until(pinned)
 	s.Click(dateArrowX, 20)
 	if !dp.isOpen() {
 		t.Fatal("calendar did not open")

@@ -144,7 +144,7 @@ func (l *VirtualList) remember() {
 func (l *VirtualList) Refresh() {
 	n := l.count()
 	if l.Key != nil && l.Selected >= 0 && l.selKey != "" &&
-		!(l.Selected < n && l.Key(l.Selected) == l.selKey) {
+		(l.Selected >= n || l.Key(l.Selected) != l.selKey) {
 		l.Selected = -1
 		for i := 0; i < n; i++ {
 			if l.Key(i) == l.selKey {

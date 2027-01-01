@@ -33,7 +33,7 @@ func (s *CellSim) Image() image.Image {
 	if err != nil {
 		panic(err) // the embedded Go fonts always parse
 	}
-	defer face.Close()
+	defer func() { _ = face.Close() }()
 	var buf sfnt.Buffer
 	for row := 0; row < p.rows; row++ {
 		for col := 0; col < p.cols; col++ {
@@ -91,7 +91,7 @@ func (s *CellSim) PNG(path string) error {
 		return err
 	}
 	if err := png.Encode(f, s.Image()); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
 	return f.Close()

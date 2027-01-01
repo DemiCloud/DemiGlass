@@ -22,8 +22,8 @@ func TestComposeFile(t *testing.T) {
 	dir := t.TempDir()
 	inc := filepath.Join(dir, "inc")
 	main := filepath.Join(dir, "Compose")
-	os.WriteFile(inc, []byte("<Multi_key> <o> <o> <o> : \"°\" degree\n"), 0o600)
-	os.WriteFile(main, []byte(`# comment
+	must(t, os.WriteFile(inc, []byte("<Multi_key> <o> <o> <o> : \"°\" degree\n"), 0o600))
+	must(t, os.WriteFile(main, []byte(`# comment
 include "`+inc+`"
 <Multi_key> <a> <e> : "æ" ae
 <Multi_key> <f> <i> <x> : "FIX!" # three keys
@@ -31,7 +31,7 @@ include "`+inc+`"
 <Multi_key> <less> <3> : "\342\231\245" heart
 Shift<Multi_key> <a> : "no"
 <Multi_key> <z> <z> : "q\"r"
-`), 0o600)
+`), 0o600))
 	root := &composeNode{}
 	if n := root.load(main, dir, 0); n != 6 {
 		t.Errorf("loaded %d sequences, want 6", n)

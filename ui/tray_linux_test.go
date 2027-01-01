@@ -3,10 +3,11 @@
 package ui
 
 import (
-	"github.com/godbus/dbus/v5"
 	"image"
 	"image/color"
 	"testing"
+
+	"github.com/godbus/dbus/v5"
 )
 
 func TestSNIPixmapsARGB(t *testing.T) {
@@ -48,10 +49,10 @@ func TestSNIMenu(t *testing.T) {
 	if deep.ID != 4 || deep.Props["toggle-state"].Value().(int32) != 1 {
 		t.Fatalf("deep = %+v", deep)
 	}
-	m.Event(1, "clicked", dbus.Variant{}, 0)
-	m.Event(4, "clicked", dbus.Variant{}, 0)
-	m.Event(4, "hovered", dbus.Variant{}, 0)
-	m.Event(99, "clicked", dbus.Variant{}, 0)
+	_ = m.Event(1, "clicked", dbus.Variant{}, 0)
+	_ = m.Event(4, "clicked", dbus.Variant{}, 0)
+	_ = m.Event(4, "hovered", dbus.Variant{}, 0)
+	_ = m.Event(99, "clicked", dbus.Variant{}, 0)
 	if len(done) != 2 || done[0] != "one" || done[1] != "deep" {
 		t.Fatalf("done = %v", done)
 	}

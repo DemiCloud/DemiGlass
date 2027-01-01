@@ -98,7 +98,7 @@ func openPad(m *Manager, path string) (*linuxPad, error) {
 		}
 	}
 	if !isPad || abs == nil {
-		unix.Close(fd)
+		_ = unix.Close(fd)
 		return nil, nil
 	}
 	p := &linuxPad{m: m, bidx: map[uint16]int{}, aidx: map[uint16]int{}}
@@ -135,7 +135,7 @@ func openPad(m *Manager, path string) (*linuxPad, error) {
 		p.abs = append(p.abs, ai)
 	}
 	if len(p.axis) == 0 && p.hats == 0 {
-		unix.Close(fd)
+		_ = unix.Close(fd)
 		return nil, nil
 	}
 
@@ -281,7 +281,7 @@ func startBackend(m *Manager) func() {
 			go func() {
 				defer wg.Done()
 				p.run()
-				p.f.Close()
+				_ = p.f.Close()
 				m.removePad(p.id)
 				mu.Lock()
 				delete(open, path)
@@ -320,7 +320,7 @@ func startBackend(m *Manager) func() {
 			scanWG.Wait()
 			mu.Lock()
 			for _, p := range open {
-				p.f.Close() // unblocks the reader
+				_ = p.f.Close() // unblocks the reader
 			}
 			mu.Unlock()
 			wg.Wait()

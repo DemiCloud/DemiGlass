@@ -145,20 +145,20 @@ func TestDatePickerDrilldown(t *testing.T) {
 	if !s.Has("2020–2039") {
 		t.Fatalf("year view: %s", s.Dump())
 	}
-	s.ClickText("‹")
-	s.ClickText("‹")
+	click(t, s, "‹")
+	click(t, s, "‹")
 	if !s.Has("1980–1999") {
 		t.Fatalf("paging: %s", s.Dump())
 	}
-	s.ClickText("1984")
+	click(t, s, "1984")
 	if !s.Has("1984") || !s.Has("Jun") {
 		t.Fatalf("back to months: %s", s.Dump())
 	}
-	s.ClickText("Jun")
+	click(t, s, "Jun")
 	if !s.Has("June 1984") {
 		t.Fatalf("back to days: %s", s.Dump())
 	}
-	s.ClickText("9")
+	click(t, s, "9")
 	if !dp.Value.Equal(day(1984, 6, 9)) || len(*got) != 1 {
 		t.Fatalf("pick: %v", dp.Value)
 	}
@@ -167,14 +167,14 @@ func TestDatePickerDrilldown(t *testing.T) {
 func TestDatePickerDrilldownKeys(t *testing.T) {
 	s, dp, _ := newDateSim(day(2024, 2, 15))
 	s.Click(dateArrowX, 20)
-	s.ClickText("February 2024")
+	click(t, s, "February 2024")
 	s.Key(scRight) // March
 	s.Key(scDown)  // June
 	s.Key(scPageUp)
 	if !s.Has("2023") {
 		t.Fatalf("page up a year: %s", s.Dump())
 	}
-	s.ClickText("2023") // year grid
+	click(t, s, "2023") // year grid
 	s.Key(scLeft)       // 2022
 	s.Key(scUp)         // 2018
 	s.Key(scReturn)     // months of 2018
@@ -182,13 +182,13 @@ func TestDatePickerDrilldownKeys(t *testing.T) {
 	if !s.Has("June 2018") {
 		t.Fatalf("keys: %s", s.Dump())
 	}
-	s.ClickText("June 2018")
+	click(t, s, "June 2018")
 	s.Key(scEscape) // back to days
 	if !s.Has("June 2018") || !dp.isOpen() {
 		t.Fatalf("esc from months: %s", s.Dump())
 	}
-	s.ClickText("June 2018")
-	s.ClickText("2018")
+	click(t, s, "June 2018")
+	click(t, s, "2018")
 	s.Key(scEscape)
 	s.Key(scEscape)
 	s.Key(scEscape)
@@ -213,11 +213,11 @@ func TestDatePickerMinMax(t *testing.T) {
 		t.Fatalf("typed before min: %v", dp.Value)
 	}
 	s.Click(dateArrowX, 20)
-	s.ClickText("25") // greyed: no effect
+	click(t, s, "25") // greyed: no effect
 	if !dp.isOpen() || len(*got) != 0 {
 		t.Fatalf("clicked a day past max: %v", dp.Value)
 	}
-	s.ClickText("20")
+	click(t, s, "20")
 	if !dp.Value.Equal(day(2024, 2, 20)) {
 		t.Fatalf("pick inside: %v", dp.Value)
 	}
@@ -237,9 +237,9 @@ func TestDatePickerMinMax(t *testing.T) {
 	}
 	// Years outside the range cannot be picked.
 	s.Click(dateArrowX, 20)
-	s.ClickText("February 2024")
-	s.ClickText("2024")
-	s.ClickText("2022")
+	click(t, s, "February 2024")
+	click(t, s, "2024")
+	click(t, s, "2022")
 	if !s.Has("2020–2039") {
 		t.Fatalf("picked a year before min: %s", s.Dump())
 	}

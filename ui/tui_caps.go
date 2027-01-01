@@ -2,7 +2,6 @@ package ui
 
 import (
 	"bytes"
-	"os"
 	"strconv"
 	"strings"
 )
@@ -16,12 +15,6 @@ type termCaps struct {
 	CellH     int
 	Truecolor bool
 }
-
-// probeQuery asks for the Kitty graphics protocol and the cell size, then for
-// the primary device attributes. Nearly every terminal answers the last, so
-// its reply marks the end of the answers: whatever has not answered by then is
-// unsupported.
-const probeQuery = "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\" + "\x1b[16t" + "\x1b[c"
 
 // parseProbeReplies reads the terminal's answers to probeQuery. done reports
 // whether the DA1 reply, the last one, has arrived.
@@ -102,14 +95,4 @@ func capsFromEnv(c termCaps, getenv func(string) string) termCaps {
 func canProbe(getenv func(string) string) bool {
 	return getenv("TMUX") == "" && getenv("STY") == "" &&
 		getenv("DEMIGLASS_TUI_PROBE") != "0"
-}
-
-// detectTermCaps probes the terminal before the screen takes it over, then
-// applies the environment.
-func detectTermCaps() termCaps {
-	var c termCaps
-	if canProbe(os.Getenv) {
-		c = probeTerminal()
-	}
-	return capsFromEnv(c, os.Getenv)
 }

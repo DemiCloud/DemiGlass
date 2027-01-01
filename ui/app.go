@@ -35,9 +35,7 @@ type App struct {
 
 	rd renderer
 
-	customTitle bool
-	title       struct{}
-	tip         string
+	tip string
 	tipState
 
 	frameState

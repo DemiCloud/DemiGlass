@@ -143,7 +143,8 @@ func TestX11XIM(t *testing.T) {
 	defer func() {
 		a.Quit()
 		select {
-		case <-done:
+		case err := <-done:
+			t.Log("run:", err)
 		case <-time.After(2 * time.Second):
 		}
 	}()

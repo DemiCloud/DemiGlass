@@ -286,7 +286,8 @@ func win32Timeline(t *testing.T, th *Theme, scale float64) {
 	defer func() {
 		a.Quit()
 		select {
-		case <-done:
+		case err := <-done:
+			t.Log("run:", err)
 		case <-time.After(2 * time.Second):
 		}
 	}()

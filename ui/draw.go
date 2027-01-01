@@ -314,7 +314,7 @@ func (rn *renderer) clearCaches() {
 		delete(rn.texts, k)
 	}
 	for k, f := range rn.faces {
-		f.Close()
+		_ = f.Close()
 		delete(rn.faces, k)
 	}
 }

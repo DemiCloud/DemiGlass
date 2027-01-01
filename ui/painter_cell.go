@@ -238,9 +238,9 @@ func (p *cellPainter) dump() string {
 	for y := 0; y < p.rows; y++ {
 		line := []rune{}
 		for x := 0; x < p.cols; x++ {
-			switch r := p.cells[y*p.cols+x].r; {
-			case r == -1:
-			case r == 0:
+			switch r := p.cells[y*p.cols+x].r; r {
+			case -1:
+			case 0:
 				line = append(line, ' ')
 			default:
 				line = append(line, r)

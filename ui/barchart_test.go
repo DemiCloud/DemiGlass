@@ -99,7 +99,7 @@ func TestBarChartSolid(t *testing.T) {
 		t.Fatal("Solid must apply to the chart that sets it, and only that one")
 	}
 	if p := os.Getenv("SHOT"); p != "" {
-		s.PNG(p)
+		writePNG(t, s, p)
 	}
 }
 
@@ -128,7 +128,7 @@ func TestBarChartHoverAndZoom(t *testing.T) {
 		t.Fatalf("the tooltip should name the one segment:\n%s", s.Dump())
 	}
 	if p := os.Getenv("SHOT"); p != "" {
-		s.PNG(p)
+		writePNG(t, s, p)
 	}
 	width := func() int32 {
 		n, _ := s.FindNode(RoleText, "haiku, failed")
@@ -146,9 +146,8 @@ func TestBarChartHoverAndZoom(t *testing.T) {
 		t.Fatalf("zooming must lengthen the bar: %d, was %d", width(), before)
 	}
 	if p := os.Getenv("SHOT2"); p != "" {
-		s.PNG(p)
+		writePNG(t, s, p)
 	}
-	before = width()
 	over("haiku, failed")
 	n, _ := s.FindNode(RoleText, "haiku, failed")
 	s.Click(n.R.X+n.R.W/2, n.R.Y+n.R.H/2) // on to the one bar

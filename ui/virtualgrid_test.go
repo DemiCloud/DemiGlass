@@ -49,7 +49,7 @@ func TestVirtualGridLayoutAndCost(t *testing.T) {
 func TestVirtualGridKeys(t *testing.T) {
 	n := 100
 	s, g, _, _ := newVGSim(&n)
-	s.ClickText("T1")
+	click(t, s, "T1")
 	steps := []struct {
 		key  int32
 		want int

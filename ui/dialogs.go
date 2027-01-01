@@ -70,7 +70,7 @@ func (a *App) confirm(title, text, okLabel string, danger bool, ok func()) {
 func (a *App) About(info AboutInfo) {
 	b := &aboutBody{a: a, info: info, lines: a.bodyLines(info.Description)}
 	if info.URL != "" {
-		b.link = &Link{Text: info.URL, OnClick: func() { Open(info.URL) }}
+		b.link = &Link{Text: info.URL, OnClick: func() { _ = Open(info.URL) }}
 	}
 	title := lang.About
 	if info.Name != "" {

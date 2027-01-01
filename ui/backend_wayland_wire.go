@@ -183,7 +183,7 @@ func wlDial() (*wlConn, error) {
 		return nil, err
 	}
 	if err := unix.Connect(fd, &unix.SockaddrUnix{Name: path}); err != nil {
-		unix.Close(fd)
+		_ = unix.Close(fd)
 		return nil, errors.New("ui: cannot connect to the Wayland compositor: " + err.Error())
 	}
 	return newWlConn(fd), nil
@@ -304,11 +304,11 @@ func (c *wlConn) dispatch() {
 // close closes the socket and any descriptors never taken.
 func (c *wlConn) close() {
 	for _, fd := range c.rfds {
-		unix.Close(fd)
+		_ = unix.Close(fd)
 	}
 	c.rfds = nil
 	if c.fd >= 0 {
-		unix.Close(c.fd)
+		_ = unix.Close(c.fd)
 		c.fd = -1
 	}
 	if c.err == nil {

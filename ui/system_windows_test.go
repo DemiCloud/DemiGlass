@@ -12,25 +12,25 @@ func TestSystemTextScale(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
-	defer k.Close()
+	defer func() { _ = k.Close() }()
 	old, _, oerr := k.GetIntegerValue("TextScaleFactor")
 	defer func() {
 		if oerr != nil {
-			k.DeleteValue("TextScaleFactor")
+			_ = k.DeleteValue("TextScaleFactor")
 		} else {
-			k.SetDWordValue("TextScaleFactor", uint32(old))
+			_ = k.SetDWordValue("TextScaleFactor", uint32(old))
 		}
 	}()
 	for _, c := range []struct {
 		v    uint32
 		want float64
 	}{{150, 1.5}, {100, 1}, {225, 2.25}, {50, 1}} {
-		k.SetDWordValue("TextScaleFactor", c.v)
+		_ = k.SetDWordValue("TextScaleFactor", c.v)
 		if got := systemTextScale(); got != c.want {
 			t.Errorf("TextScaleFactor %d: got %v, want %v", c.v, got, c.want)
 		}
 	}
-	k.DeleteValue("TextScaleFactor")
+	_ = k.DeleteValue("TextScaleFactor")
 	if got := systemTextScale(); got != 1 {
 		t.Errorf("unset: got %v, want 1", got)
 	}

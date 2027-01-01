@@ -54,7 +54,7 @@ func pathTokens(s string) []string {
 			}
 		case r == '\'' || r == '"':
 			quote, has = r, true
-		case r == '\\' && i+1 < len(rs) && strings.ContainsRune(" \t'\"\\()&;$", rs[i+1]) && !(i >= 2 && rs[i-1] == ':'):
+		case r == '\\' && i+1 < len(rs) && strings.ContainsRune(" \t'\"\\()&;$", rs[i+1]) && (i < 2 || rs[i-1] != ':'):
 			i++
 			cur.WriteRune(rs[i])
 			has = true

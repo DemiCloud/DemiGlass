@@ -737,6 +737,17 @@ func uiaLog(format string, args ...any) {
 		}
 	}
 	if logFile != nil {
-		fmt.Fprintf(logFile, format+"\n", args...)
+		_, _ = fmt.Fprintf(logFile, format+"\n", args...)
 	}
+}
+
+// nextKid is the first node after from (step 1) or before it (step -1) whose
+// container is up (0 is the window), or -1.
+func nextKid(nodes []Node, up, from, step int) int {
+	for i := from + step; i >= 0 && i < len(nodes); i += step {
+		if nodes[i].up == up {
+			return i
+		}
+	}
+	return -1
 }

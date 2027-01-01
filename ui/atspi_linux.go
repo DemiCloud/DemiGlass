@@ -228,7 +228,7 @@ func (s *atspi) register() error {
 
 func (s *atspi) close() {
 	if s != nil && s.conn != nil {
-		s.conn.Close()
+		_ = s.conn.Close()
 	}
 }
 
@@ -678,7 +678,7 @@ func (s *atspi) propGetAll(m dbus.Message, iface string) (map[string]dbus.Varian
 
 // emit sends member of iface from path: (kind, detail1, detail2, data, props).
 func (s *atspi) emit(path dbus.ObjectPath, iface, member, kind string, d1, d2 int32, data dbus.Variant) {
-	s.conn.Emit(path, iface+"."+member, kind, d1, d2, data, map[string]dbus.Variant{})
+	_ = s.conn.Emit(path, iface+"."+member, kind, d1, d2, data, map[string]dbus.Variant{})
 }
 
 // focused tells clients node i took the focus (UI thread).

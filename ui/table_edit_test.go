@@ -219,7 +219,7 @@ func TestTableChoicePick(t *testing.T) {
 	if s.a.popup == nil || !s.Has("Maybe") {
 		t.Fatal("the list is not open")
 	}
-	s.ClickText("Maybe")
+	click(t, s, "Maybe")
 	s.Frame()
 	if !reflect.DeepEqual(*log, []editLog{{0, 0, "Maybe"}}) {
 		t.Fatal(*log)
@@ -231,7 +231,7 @@ func TestTableChoicePick(t *testing.T) {
 	tb.Edit(1, 0)
 	s.Frame()
 	s.Frame()
-	s.ClickText("Yes")
+	click(t, s, "Yes")
 	s.Frame()
 	if len(*log) != 1 {
 		t.Fatal(*log)
@@ -269,7 +269,7 @@ func TestTableChoiceFree(t *testing.T) {
 	if s.a.popup == nil {
 		t.Fatal("F4 must open the list")
 	}
-	s.ClickText("Maybe")
+	click(t, s, "Maybe")
 	s.Frame()
 	if len(*log) != 2 || (*log)[1] != (editLog{1, 0, "Maybe"}) {
 		t.Fatal(*log)

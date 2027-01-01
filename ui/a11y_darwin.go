@@ -21,7 +21,6 @@ var (
 	axClass     objc.Class
 	axMu        sync.Mutex
 	axIndex     = map[objc.ID]int{} // element -> node index in the current tree
-	axOwner     *cocoa
 )
 
 // cocoaAX is the backend's accessibility state.
@@ -71,7 +70,6 @@ func (d *cocoa) axStart() {
 		return
 	}
 	axClassOnce.Do(func() {
-		axOwner = d
 		axClass, _ = objc.RegisterClass("DemiGlassAXElement", objc.GetClass("NSAccessibilityElement"), nil, nil, []objc.MethodDef{
 			{Cmd: objc.RegisterName("accessibilityPerformPress"), Fn: func(self objc.ID, _ objc.SEL) bool {
 				axMu.Lock()

@@ -42,7 +42,7 @@ func TestVirtualListDrawsOnlyVisibleRows(t *testing.T) {
 
 func TestVirtualListKeysAndEnd(t *testing.T) {
 	s, l, changed, _ := newVLSim(1000, nil)
-	s.ClickText("Card 0")
+	click(t, s, "Card 0")
 	if l.Selected != 0 {
 		t.Fatalf("selected %d", l.Selected)
 	}

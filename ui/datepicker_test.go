@@ -66,7 +66,7 @@ func TestDatePickerPickWithMouse(t *testing.T) {
 	if !dp.isOpen() || !s.Has("February 2024") {
 		t.Fatalf("click did not open the calendar: %s", s.Dump())
 	}
-	s.ClickText("20")
+	click(t, s, "20")
 	if !dp.Value.Equal(day(2024, 2, 20)) || len(*got) != 1 || !(*got)[0].Equal(day(2024, 2, 20)) {
 		t.Fatalf("value %v, changes %v", dp.Value, *got)
 	}
@@ -81,16 +81,16 @@ func TestDatePickerPickWithMouse(t *testing.T) {
 func TestDatePickerMonthButtons(t *testing.T) {
 	s, dp, _ := newDateSim(day(2024, 2, 15))
 	s.Click(dateArrowX, 20)
-	s.ClickText("›")
+	click(t, s, "›")
 	if !s.Has("March 2024") || !dp.isOpen() {
 		t.Fatalf("next month: %s", s.Dump())
 	}
-	s.ClickText("‹")
-	s.ClickText("‹")
+	click(t, s, "‹")
+	click(t, s, "‹")
 	if !s.Has("January 2024") {
 		t.Fatalf("previous month twice: %s", s.Dump())
 	}
-	s.ClickText("17") // Jan 17; the grid shows no other 17
+	click(t, s, "17") // Jan 17; the grid shows no other 17
 	if !dp.Value.Equal(day(2024, 1, 17)) {
 		t.Fatalf("value %v", dp.Value)
 	}

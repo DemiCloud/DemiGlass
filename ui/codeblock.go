@@ -239,7 +239,7 @@ func (l Grammar) lex(r []rune, block, raw bool) (spans []Token, inBlock, inRaw b
 		}
 		if e := end(0, close); e >= 0 {
 			emit(0, e, k)
-			i, block, raw = e, false, false
+			i = e
 		} else {
 			emit(0, len(r), k)
 			return spans, block, raw

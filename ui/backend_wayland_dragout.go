@@ -101,8 +101,8 @@ func (b *waylandBackend) dragSourceEvent(id uint32, op uint16, d *wlDecoder) {
 		}
 		go func() { // the reader may be slow: do not stall the window
 			f := os.NewFile(uintptr(fd), "drag")
-			f.Write(data)
-			f.Close()
+			_, _ = f.Write(data)
+			_ = f.Close()
 		}()
 	case 2, 4: // cancelled, or the target has the data
 		if b.dragSrc == id {

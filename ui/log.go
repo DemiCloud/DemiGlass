@@ -25,5 +25,5 @@ func (a *App) logf(area, format string, args ...any) {
 	if a.cfg.Log == nil {
 		return
 	}
-	fmt.Fprintf(a.cfg.Log, "%s %-5s %s\n", time.Now().Format("15:04:05.000"), area, fmt.Sprintf(format, args...))
+	_, _ = fmt.Fprintf(a.cfg.Log, "%s %-5s %s\n", time.Now().Format("15:04:05.000"), area, fmt.Sprintf(format, args...))
 }

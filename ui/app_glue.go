@@ -72,8 +72,6 @@ func (a *App) face(px int, bold bool) font.Face { return a.rd.face(px, bold) }
 
 func (a *App) evict() { a.rd.evict() }
 
-func (a *App) clearCaches() { a.rd.clearCaches() }
-
 // setPreedit makes s, with the cursor at byte offset cur, the pending text.
 func (a *App) setPreedit(s string, cur int) {
 	if a.ime.setPreedit(s, cur) {

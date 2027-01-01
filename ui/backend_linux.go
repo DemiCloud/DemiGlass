@@ -38,7 +38,7 @@ func (d *linuxDriver) open(o windowOpts) error {
 	if werr == nil {
 		return nil
 	}
-	d.driver.close()
+	d.close()
 	x := &x11Backend{}
 	if xerr := x.open(o); xerr != nil {
 		return errors.Join(fmt.Errorf("wayland: %w", werr), fmt.Errorf("x11: %w", xerr))

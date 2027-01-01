@@ -4,11 +4,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/rivo/uniseg"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/rivo/uniseg"
 	"golang.org/x/image/font"
 )
 
@@ -1238,8 +1238,8 @@ func (a *App) arrowRight(x, cy int32, c RGBA) {
 // Selectable text: lines drawn in a region (a dialog's message, table or
 // output) can be selected by dragging over them and copied (Ctrl+C, or a
 // right click). A line drawn as one run of text (selTextLine) selects by
-// character, double-click a word, triple-click the line; a table row
-// (selLine) is several runs and selects whole.
+// character, double-click a word, triple-click the line; a line with
+// no text of its own selects whole.
 type textSel struct {
 	region string
 	from   selPos // where the drag started
@@ -1275,10 +1275,6 @@ type selHit struct {
 	face       faceKey
 }
 
-// selRegion registers a region's whole text (scrolled-off lines too),
-// for copying.
-func (a *App) selRegion(id string, lines []string) { a.selText[id] = lines }
-
 // Separators selAdd puts before a line when the selection is copied.
 const (
 	sepLine   = "\n" // a line of its own
@@ -1311,30 +1307,12 @@ func (a *App) stextW(id, sep, s string, x, y, hitW int32, size float64, bold boo
 	return a.text(s, x, y, size, bold, c)
 }
 
-// smono is stext in the monospaced face, 12 logical pixels.
-func (a *App) smono(id, sep, s string, x, y int32, c RGBA) int32 {
-	return a.smonoAt(id, a.selAdd(id, s, sep), s, x, y, c)
-}
-
 // smonoAt draws s as line idx of region id, selectable, in the monospaced face.
 func (a *App) smonoAt(id string, idx int, s string, x, y int32, c RGBA) int32 {
 	k := faceKey{px: a.fpx(12), mono: true}
 	w := int32(font.MeasureString(a.rd.faceOf(k), s).Ceil())
 	a.selTextLine(id, idx, x, y, w+a.px(6), a.lineHeight(12, false)+a.px(4), s, x, k)
 	return a.monoText(s, x, y, c)
-}
-
-// selLine registers line idx of a region at its rectangle, selected
-// whole, and draws the selection behind it if any of it is selected.
-func (a *App) selLine(id string, idx int, x, y, w, h int32) {
-	a.selHits = append(a.selHits, selHit{region: id, idx: idx, x: x, y: y, w: w, h: h, layer: a.layer})
-	t := a.tsel
-	if !t.active || t.region != id {
-		return
-	}
-	if from, to := t.span(); (t.whole || from != to) && idx >= from.line && idx <= to.line {
-		a.fill(x, y, w, h, a.theme.Selection)
-	}
 }
 
 // selTextLine registers line idx of a region at its rectangle, drawn as

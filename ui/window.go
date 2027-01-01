@@ -110,7 +110,7 @@ func (a *App) NewWindow(cfg Config) (*App, error) {
 		c.rd.square, c.rd.fontRegular, c.rd.fontBold = a.rd.square, a.rd.fontRegular, a.rd.fontBold
 	}
 	ready := make(chan error, 1)
-	go c.serve(ready)
+	go func() { _ = c.serve(ready) }()
 	if err := <-ready; err != nil {
 		return nil, err
 	}

@@ -22,7 +22,7 @@ func TestComboPickWithMouse(t *testing.T) {
 	if s.App().popup == nil || !cb.isOpen() {
 		t.Fatal("click did not open the list")
 	}
-	s.ClickText("Beta")
+	click(t, s, "Beta")
 	if cb.Selected != 1 || len(*got) != 1 || (*got)[0] != 1 {
 		t.Fatalf("selected %d, changes %v", cb.Selected, *got)
 	}

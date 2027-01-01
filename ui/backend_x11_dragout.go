@@ -3,6 +3,9 @@
 package ui
 
 import (
+	"net/url"
+	"strings"
+
 	"github.com/jezek/xgb/xproto"
 )
 
@@ -209,4 +212,14 @@ func (b *x11Backend) serveDrag(ev xproto.SelectionRequestEvent) {
 		n.Property = prop
 	}
 	xproto.SendEvent(b.c, false, ev.Requestor, 0, string(n.Bytes()))
+}
+
+// fileURIList is files as a text/uri-list: one file:// URI per line.
+func fileURIList(files []string) string {
+	var sb strings.Builder
+	for _, f := range files {
+		sb.WriteString((&url.URL{Scheme: "file", Path: f}).String())
+		sb.WriteString("\r\n")
+	}
+	return sb.String()
 }

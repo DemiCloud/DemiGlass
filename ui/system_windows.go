@@ -13,7 +13,7 @@ func systemDark() (dark, ok bool) {
 	if err != nil {
 		return false, false
 	}
-	defer k.Close()
+	defer func() { _ = k.Close() }()
 	v, _, err := k.GetIntegerValue("AppsUseLightTheme")
 	if err != nil {
 		return false, false
@@ -28,7 +28,7 @@ func systemHighContrast() bool {
 	if err != nil {
 		return false
 	}
-	defer k.Close()
+	defer func() { _ = k.Close() }()
 	v, _, err := k.GetStringValue("Flags")
 	if err != nil {
 		return false
@@ -44,7 +44,7 @@ func systemTextScale() float64 {
 	if err != nil {
 		return 1
 	}
-	defer k.Close()
+	defer func() { _ = k.Close() }()
 	v, _, err := k.GetIntegerValue("TextScaleFactor")
 	if err != nil || v < 100 || v > 400 {
 		return 1

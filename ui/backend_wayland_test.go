@@ -52,16 +52,16 @@ func TestWlFDPassing(t *testing.T) {
 	if err := unix.Pipe2(p, unix.O_CLOEXEC); err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Close(p[0])
+	defer func() { _ = unix.Close(p[0]) }()
 	var got string
 	b.objs[5] = func(op uint16, d *wlDecoder) {
 		got = d.str()
 		fd := d.fd()
-		unix.Write(fd, []byte("ok"))
-		unix.Close(fd)
+		_, _ = unix.Write(fd, []byte("ok"))
+		_ = unix.Close(fd)
 	}
 	a.send(5, 1, "name", wlFD(p[1]))
-	unix.Close(p[1])
+	_ = unix.Close(p[1])
 	a.flush()
 	for i := 0; i < 100 && !b.fill(); i++ {
 		time.Sleep(time.Millisecond)
@@ -415,12 +415,12 @@ func (f *fakeCompositor) drags(dev uint32) {
 				note("receive " + m)
 				fd := d.fd()
 				if m != "text/uri-list" {
-					unix.Write(fd, []byte("dropped \u00e9text"))
-					unix.Close(fd)
+					_, _ = unix.Write(fd, []byte("dropped \u00e9text"))
+					_ = unix.Close(fd)
 					return
 				}
-				unix.Write(fd, []byte("# c\r\nfile:///tmp/a%20b.txt\r\nhttp://example.org/x\r\nfile://host/tmp/\u00e9\r\n"))
-				unix.Close(fd)
+				_, _ = unix.Write(fd, []byte("# c\r\nfile:///tmp/a%20b.txt\r\nhttp://example.org/x\r\nfile://host/tmp/\u00e9\r\n"))
+				_ = unix.Close(fd)
 			case 2:
 				note("destroy")
 			case 3:
@@ -473,12 +473,12 @@ func (f *fakeCompositor) sendDrag(src uint32) {
 		return
 	}
 	f.c.send(src, 1, "text/uri-list", wlFD(p[1]))
-	unix.Close(p[1])
+	_ = unix.Close(p[1])
 	f.c.send(src, 4)
 	go func() {
 		buf := make([]byte, 256)
 		n, _ := unix.Read(p[0], buf)
-		unix.Close(p[0])
+		_ = unix.Close(p[0])
 		f.mu.Lock()
 		f.reqs = append(f.reqs, "data "+strings.TrimSpace(string(buf[:n])))
 		f.mu.Unlock()
@@ -490,7 +490,7 @@ func mimeOf(d *wlDecoder) string { d.u32(); return d.str() }
 func (f *fakeCompositor) shm(op uint16, d *wlDecoder) {
 	pid, fd, size := d.newObject(), d.fd(), d.u32()
 	data, err := unix.Mmap(fd, 0, int(size), unix.PROT_READ, unix.MAP_SHARED)
-	unix.Close(fd)
+	_ = unix.Close(fd)
 	if err != nil {
 		return
 	}

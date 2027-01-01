@@ -59,7 +59,7 @@ func (f *fakeChooser) OpenFile(parent, title string, opts map[string]dbus.Varian
 		if uri != "" {
 			res["uris"] = dbus.MakeVariant([]string{uri})
 		}
-		f.conn.Emit(h, requestIface+".Response", code, res)
+		_ = f.conn.Emit(h, requestIface+".Response", code, res)
 	}()
 	return h, nil
 }
@@ -76,7 +76,7 @@ func TestPortalFileDialog(t *testing.T) {
 	if err != nil {
 		t.Skip("no session bus:", err)
 	}
-	defer srv.Close()
+	defer func() { _ = srv.Close() }()
 	fc := &fakeChooser{conn: srv, uri: "file:///tmp/x.txt"}
 	if err := srv.Export(fc, portalPath, fileChooserIface); err != nil {
 		t.Fatal(err)

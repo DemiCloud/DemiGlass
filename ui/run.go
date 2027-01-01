@@ -700,7 +700,7 @@ func (a *App) view() View {
 // stops, Enter and Space press a focused button or checkbox, Esc drops the
 // keyboard focus. True if it consumed the key.
 func (a *App) kbKey(sc int32, ctrl, alt bool) bool {
-	moved, fn := a.focusState.key(sc, ctrl, alt, shiftHeld)
+	moved, fn := a.key(sc, ctrl, alt, shiftHeld)
 	if moved {
 		a.refocus()
 	}
@@ -939,7 +939,7 @@ func (a *App) event(e Event) {
 		if e.Button == 1 {
 			a.held = true
 		}
-		popped := a.popup != nil && !(a.mx >= a.popup.pass.X && a.mx < a.popup.pass.X+a.popup.pass.W && a.my >= a.popup.pass.Y && a.my < a.popup.pass.Y+a.popup.pass.H)
+		popped := a.popup != nil && (a.mx < a.popup.pass.X || a.mx >= a.popup.pass.X+a.popup.pass.W || a.my < a.popup.pass.Y || a.my >= a.popup.pass.Y+a.popup.pass.H)
 		through := popped && a.popup.through
 		switch e.Button {
 		case 1:

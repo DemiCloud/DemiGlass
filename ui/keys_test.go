@@ -35,7 +35,7 @@ func TestTabsMoveAndPages(t *testing.T) {
 	if !s.Has("Go") { // page B drew its button
 		t.Fatal("selected page not drawn")
 	}
-	s.ClickText("Go")
+	click(t, s, "Go")
 	if b.pressed != 1 || a.pressed+c.pressed != 0 {
 		t.Fatalf("pressed %d %d %d", a.pressed, b.pressed, c.pressed)
 	}

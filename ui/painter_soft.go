@@ -314,7 +314,7 @@ func (s *softBackend) size() (winW, winH, pixW, pixH int32, dpi float64) {
 func (s *softBackend) present() {
 	bp, ok := s.driver.(bandPresenter)
 	if !ok {
-		s.driver.presentRGBA(s.buf, s.w, s.h, s.w*4)
+		s.presentRGBA(s.buf, s.w, s.h, s.w*4)
 		return
 	}
 	row := s.w * 4

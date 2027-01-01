@@ -85,7 +85,7 @@ func TestPausedSilence(t *testing.T) {
 	q.Write(frames(10, 0x55))
 	q.SetPaused(true)
 	p := frames(5, 0xff)
-	q.Read(p)
+	_, _ = q.Read(p)
 	if !bytes.Equal(p, make([]byte, len(p))) {
 		t.Fatal("not silent")
 	}
@@ -93,7 +93,7 @@ func TestPausedSilence(t *testing.T) {
 		t.Fatal(q.Queued())
 	}
 	q.SetPaused(false)
-	q.Read(p)
+	_, _ = q.Read(p)
 	if p[0] != 0x55 {
 		t.Fatal("no audio after resume")
 	}
@@ -137,7 +137,7 @@ func TestResample(t *testing.T) {
 		t.Fatal(n)
 	}
 	p := make([]byte, 4800*4)
-	q.Read(p)
+	_, _ = q.Read(p)
 	// 4800 device frames at 44100/48000 consume 4410 caller frames, minus the
 	// final frame kept for interpolation.
 	got := q.Queued()
@@ -152,7 +152,7 @@ func TestResample(t *testing.T) {
 	q = newPCMQueue(44100, 48000, 2)
 	q.SetMax(1 << 20)
 	q.Write(frames(in, 0))
-	q.Read(make([]byte, 2400*4))
+	_, _ = q.Read(make([]byte, 2400*4))
 	want := (in - 2205) * 4
 	if g := q.Queued(); g < want-8 || g > want+8 {
 		t.Fatalf("queued %d want ~%d", g, want)
@@ -164,7 +164,7 @@ func TestResampleInterpolates(t *testing.T) {
 	q.SetMax(100)
 	q.Write([]byte{0, 0, 100, 0, 200, 0}) // 0, 100, 200
 	p := make([]byte, 4*2)
-	q.Read(p)
+	_, _ = q.Read(p)
 	want := []byte{0, 0, 50, 0, 100, 0, 150, 0}
 	if !bytes.Equal(p, want) {
 		t.Fatalf("got %v want %v", p, want)

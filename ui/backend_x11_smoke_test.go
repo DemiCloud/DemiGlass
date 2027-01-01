@@ -60,17 +60,17 @@ func startXvfb(t *testing.T) string {
 		cmd := exec.Command(path, append([]string{"-displayfd", "3", "-screen", "0", "640x480x24"}, try.args...)...)
 		cmd.ExtraFiles = []*os.File{wr}
 		if err := cmd.Start(); err != nil {
-			rd.Close()
-			wr.Close()
+			_ = rd.Close()
+			_ = wr.Close()
 			continue
 		}
-		wr.Close()
+		_ = wr.Close()
 		exited := make(chan struct{})
-		go func() { cmd.Wait(); close(exited) }()
+		go func() { _ = cmd.Wait(); close(exited) }()
 		t.Cleanup(func() {
-			cmd.Process.Kill() // our own child, by pid
+			_ = cmd.Process.Kill() // our own child, by pid
 			<-exited
-			rd.Close()
+			_ = rd.Close()
 		})
 		line := make(chan string, 1)
 		go func() {
@@ -126,7 +126,8 @@ func TestX11Smoke(t *testing.T) {
 	fail := func(msg string) {
 		a.Quit()
 		select {
-		case <-done:
+		case err := <-done:
+			t.Log("run:", err)
 		case <-time.After(2 * time.Second):
 		}
 		t.Fatal(msg)

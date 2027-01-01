@@ -438,14 +438,14 @@ func TestTimelineMarkerSize(t *testing.T) {
 	if d.H <= m.H {
 		t.Fatalf("default marker %d is not larger than the 10dp one %d", d.H, m.H)
 	}
-	var y0, y1 int32 = -1, -1
+	y1 := int32(-1)
 	for _, h := range small.hits {
 		if h.r.Y != small.hits[0].r.Y {
 			y1 = h.r.Y
 			break
 		}
 	}
-	y0 = small.hits[0].r.Y
+	y0 := small.hits[0].r.Y
 	var dy int32 = -1
 	for _, h := range def.hits {
 		if h.r.Y != d.Y {

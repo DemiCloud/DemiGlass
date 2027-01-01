@@ -61,26 +61,26 @@ const (
 
 // cocoa is the driver: newSoftBackend wraps it.
 type cocoa struct {
-	app, win, view, pool objc.ID
-	opts                 windowOpts
-	sels                 map[string]objc.SEL
-	flags                uint // modifier flags as the last event left them
-	hidCur               bool // NSCursor hide is outstanding (SetCursorVisible)
-	cs                   uintptr
-	cgCreate             func(data unsafe.Pointer, w, h, bpc, stride uint, cs uintptr, info uint32) uintptr
-	cgImage              func(ctx uintptr) uintptr
-	cgRelease            func(ref uintptr)
-	cgImageRel           func(ref uintptr)
-	cgSpace              func() uintptr
-	closed, shown        bool
-	lastSize             [2]int32
-	wakeEv               func()
-	tr                   cocoaTray
-	ax                   cocoaAX
-	marked               string      // input-method text being composed
-	imeOn                bool        // a text widget has the caret
-	imeCaret             Rect        // its caret, window pixels
-	inHandle             func(Event) // where key text goes, during a key
+	app, win, view objc.ID
+	opts           windowOpts
+	sels           map[string]objc.SEL
+	flags          uint // modifier flags as the last event left them
+	hidCur         bool // NSCursor hide is outstanding (SetCursorVisible)
+	cs             uintptr
+	cgCreate       func(data unsafe.Pointer, w, h, bpc, stride uint, cs uintptr, info uint32) uintptr
+	cgImage        func(ctx uintptr) uintptr
+	cgRelease      func(ref uintptr)
+	cgImageRel     func(ref uintptr)
+	cgSpace        func() uintptr
+	closed, shown  bool
+	lastSize       [2]int32
+	wakeEv         func()
+	tr             cocoaTray
+	ax             cocoaAX
+	marked         string      // input-method text being composed
+	imeOn          bool        // a text widget has the caret
+	imeCaret       Rect        // its caret, window pixels
+	inHandle       func(Event) // where key text goes, during a key
 }
 
 func osBackend() backend {
@@ -422,7 +422,7 @@ func (d *cocoa) key(ev objc.ID, down bool, mods Event, flags uint, handle func(E
 	}
 	s := goStr(d, d.send(ev, "characters"))
 	for _, r := range s {
-		if r >= 0x20 && r != 0x7f && !(r >= 0xF700 && r <= 0xF8FF) {
+		if r >= 0x20 && r != 0x7f && (r < 0xF700 || r > 0xF8FF) {
 			handle(Event{Kind: EventText, Text: string(r)})
 		}
 	}

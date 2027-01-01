@@ -56,7 +56,7 @@ func TestWindowStateJSON(t *testing.T) {
 	in := prefs{WindowState{Width: 700, Height: 500, Pos: &Point{1, 2}, Maximized: true}, "dark"}
 	b, _ := json.Marshal(in)
 	var flat map[string]any
-	json.Unmarshal(b, &flat)
+	must(t, json.Unmarshal(b, &flat))
 	if flat["width"] != 700.0 || flat["maximized"] != true || flat["theme"] != "dark" {
 		t.Fatalf("not flat: %s", b)
 	}

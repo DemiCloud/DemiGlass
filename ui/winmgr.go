@@ -89,12 +89,6 @@ func (m *windowManager) raise() {
 	}
 }
 
-func (m *windowManager) setTitle(s string) {
-	if m.drv != nil {
-		m.drv.setTitle(s)
-	}
-}
-
 func (m *windowManager) maximized() bool { return m.drv != nil && m.drv.maximized() }
 
 func (m *windowManager) position() (Point, bool) {

@@ -18,7 +18,7 @@ func start(cmd *exec.Cmd) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	go cmd.Wait()
+	go func() { _ = cmd.Wait() }()
 	return nil
 }
 
@@ -39,7 +39,7 @@ func osShowInFolder(path string) error {
 		return err
 	}
 	if conn, err := dbus.ConnectSessionBus(); err == nil {
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		obj := conn.Object("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1")
 		uri := (&url.URL{Scheme: "file", Path: abs}).String()
 		if obj.Call("org.freedesktop.FileManager1.ShowItems", 0, []string{uri}, "").Err == nil {

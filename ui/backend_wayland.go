@@ -440,15 +440,15 @@ func (b *waylandBackend) close() {
 	b.mu.Lock()
 	b.live = false
 	if b.efd > 0 {
-		unix.Close(b.efd)
+		_ = unix.Close(b.efd)
 		b.efd = 0
 	}
 	b.mu.Unlock()
 	for _, bf := range b.bufs {
-		unix.Munmap(bf.data)
+		_ = unix.Munmap(bf.data)
 	}
 	for _, bf := range b.curBufs {
-		unix.Munmap(bf.data)
+		_ = unix.Munmap(bf.data)
 	}
 	b.bufs, b.curBufs = nil, nil
 	if b.conn != nil {
@@ -494,7 +494,7 @@ func (b *waylandBackend) wake() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.live {
-		unix.Write(b.efd, []byte{1, 0, 0, 0, 0, 0, 0, 0})
+		_, _ = unix.Write(b.efd, []byte{1, 0, 0, 0, 0, 0, 0, 0})
 	}
 }
 
@@ -996,7 +996,7 @@ func (b *waylandBackend) keyboardEvent(op uint16, d *wlDecoder) {
 		if fd < 0 {
 			return
 		}
-		defer unix.Close(fd)
+		defer func() { _ = unix.Close(fd) }()
 		if format == 1 && size > 0 && size < 16<<20 {
 			if m, err := unix.Mmap(fd, 0, int(size), unix.PROT_READ, unix.MAP_PRIVATE); err == nil {
 				text := strings.TrimRight(string(m), "\x00")
@@ -1004,7 +1004,7 @@ func (b *waylandBackend) keyboardEvent(op uint16, d *wlDecoder) {
 					b.syms = rows
 				}
 				b.scrollMask = xkbScrollMask(text)
-				unix.Munmap(m)
+				_ = unix.Munmap(m)
 			}
 		}
 	case 1: // enter
@@ -1108,7 +1108,7 @@ func (b *waylandBackend) poll(d time.Duration) bool {
 	}
 	if fds[1].Revents != 0 {
 		var buf [8]byte
-		unix.Read(b.efd, buf[:])
+		_, _ = unix.Read(b.efd, buf[:])
 		b.out = append(b.out, Event{Kind: eventOther})
 	}
 	got := false
@@ -1270,7 +1270,7 @@ func (b *waylandBackend) newBuffer(w, h int, format uint32) (*wlBuffer, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	if err := unix.Ftruncate(fd, int64(size)); err != nil {
 		return nil, err
 	}
@@ -1303,7 +1303,7 @@ func (b *waylandBackend) newBuffer(w, h int, format uint32) (*wlBuffer, error) {
 }
 
 func (b *waylandBackend) destroyBuffer(bf *wlBuffer) {
-	unix.Munmap(bf.data)
+	_ = unix.Munmap(bf.data)
 	bf.data = nil
 	if b.conn != nil {
 		b.conn.send(bf.id, wlBufferDestroy)
@@ -1555,8 +1555,8 @@ func (b *waylandBackend) sourceEvent(id uint32, op uint16, d *wlDecoder) {
 		}
 		go func() { // the reader may be slow: do not stall the window
 			f := os.NewFile(uintptr(fd), "clipboard")
-			f.Write(data)
-			f.Close()
+			_, _ = f.Write(data)
+			_ = f.Close()
 		}()
 	case 2: // cancelled: someone else took the selection
 		b.conn.send(id, wlSourceDestroy)
@@ -1753,13 +1753,13 @@ func (b *waylandBackend) readOfferData(o *wlOffer, mime string) []byte {
 	if unix.Pipe2(p[:], unix.O_CLOEXEC) != nil {
 		return nil
 	}
-	defer unix.Close(p[0])
+	defer func() { _ = unix.Close(p[0]) }()
 	op := uint16(wlOfferReceive)
 	if o.primary {
 		op = wlPOfferReceive
 	}
 	b.conn.send(o.id, op, mime, wlFD(p[1]))
-	unix.Close(p[1]) // the owner has its own copy now
+	_ = unix.Close(p[1]) // the owner has its own copy now
 	deadline := time.Now().Add(time.Second)
 	var data []byte
 	buf := make([]byte, 32<<10)

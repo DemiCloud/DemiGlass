@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"strings"
 )
 
 // FileFilter is one entry of a file dialog's type list. Exts are extensions
@@ -90,31 +89,3 @@ func (a *App) fileDialog(d FileDialog, save bool, done func(string, error)) {
 // dialogOnUI is set where the OS dialog must run on the UI thread (AppKit's
 // panels): it blocks that thread in its own loop instead of a goroutine.
 const dialogOnUI = runtime.GOOS == "darwin"
-
-// startDir is the folder a dialog opens in: Dir, or the working directory
-// when only a name is suggested.
-func startDir(d FileDialog) string {
-	if d.Dir == "" && d.Name != "" {
-		dir, _ := os.Getwd()
-		return dir
-	}
-	return d.Dir
-}
-
-// allowedExts is every extension the filters name, without dots; a filter
-// that matches everything allows everything.
-func allowedExts(fs []FileFilter) []string {
-	var out []string
-	for _, f := range fs {
-		if len(f.Exts) == 0 {
-			return nil
-		}
-		for _, e := range f.Exts {
-			if e == "" || e == "*" {
-				return nil
-			}
-			out = append(out, strings.TrimPrefix(e, "."))
-		}
-	}
-	return out
-}

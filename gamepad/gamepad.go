@@ -299,15 +299,6 @@ func (m *Manager) setHat(id ID, idx int, mask uint8) {
 	}
 }
 
-// setDirect applies already-standard values (XInput).
-func (m *Manager) setDirect(id ID, btn [numButtons]bool, ax [numAxes]int16) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if p := m.pads[id]; p != nil {
-		m.apply(p, btn, ax)
-	}
-}
-
 func normalize(v, min, max int32) int16 {
 	if max <= min {
 		return 0

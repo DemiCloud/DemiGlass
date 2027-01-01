@@ -77,12 +77,12 @@ func newSNI(connect func() (*dbus.Conn, error), post func(func())) *sni {
 		return nil
 	}
 	if ok, err := hasOwner(conn, watchName); err != nil || !ok {
-		conn.Close()
+		_ = conn.Close()
 		return nil
 	}
 	s := &sni{conn: conn, post: post, name: fmt.Sprintf("org.kde.StatusNotifierItem-%d-1", os.Getpid())}
 	if r, err := conn.RequestName(s.name, dbus.NameFlagDoNotQueue); err != nil || r != dbus.RequestNameReplyPrimaryOwner {
-		conn.Close()
+		_ = conn.Close()
 		return nil
 	}
 	return s
@@ -140,13 +140,13 @@ func (s *sni) set(t *Tray) bool {
 	s.props.SetMust(sniIface, "IconPixmap", pm)
 	s.props.SetMust(sniIface, "ToolTip", tip)
 	s.props.SetMust(sniIface, "Title", t.Tooltip)
-	s.conn.Emit(sniPath, sniIface+".NewIcon")
-	s.conn.Emit(sniPath, sniIface+".NewToolTip")
-	s.conn.Emit(menuPath, menuIface+".LayoutUpdated", rev, int32(0))
+	_ = s.conn.Emit(sniPath, sniIface+".NewIcon")
+	_ = s.conn.Emit(sniPath, sniIface+".NewToolTip")
+	_ = s.conn.Emit(menuPath, menuIface+".LayoutUpdated", rev, int32(0))
 	return true
 }
 
-func (s *sni) close() { s.conn.Close() }
+func (s *sni) close() { _ = s.conn.Close() }
 
 // sniPixmaps converts src to the one pixmap SNI takes: ARGB bytes.
 func sniPixmaps(src image.Image) []sniPixmap {

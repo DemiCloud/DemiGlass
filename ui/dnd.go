@@ -2,7 +2,6 @@ package ui
 
 import (
 	"image"
-	"net/url"
 	"strings"
 )
 
@@ -324,14 +323,4 @@ func webURIs(data string) string {
 		}
 	}
 	return strings.Join(out, "\n")
-}
-
-// fileURIList is files as a text/uri-list: one file:// URI per line.
-func fileURIList(files []string) string {
-	var sb strings.Builder
-	for _, f := range files {
-		sb.WriteString((&url.URL{Scheme: "file", Path: f}).String())
-		sb.WriteString("\r\n")
-	}
-	return sb.String()
 }

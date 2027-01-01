@@ -138,3 +138,12 @@ func startBackend(m *Manager) func() {
 		})
 	}
 }
+
+// setDirect applies already-standard values (XInput).
+func (m *Manager) setDirect(id ID, btn [numButtons]bool, ax [numAxes]int16) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p := m.pads[id]; p != nil {
+		m.apply(p, btn, ax)
+	}
+}

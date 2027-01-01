@@ -325,8 +325,8 @@ func (p *cellPainter) extToggleCell(x, row, c0, c1 int, on bool, track, knob, ed
 
 // groupFrame is a one-line box round r, the inside filled.
 func (p *cellPainter) groupFrame(r Rect, c, inside color.NRGBA) {
-	c0, r0, c1, r1 := p.span(r)
-	r0 = midCell(r.Y+1, cellH) // the top edge runs through its row
+	c0, _, c1, r1 := p.span(r)
+	r0 := midCell(r.Y+1, cellH) // the top edge runs through its row
 	for y := r0; y < r1; y++ {
 		for x := c0; x < c1; x++ {
 			run := rune(0)

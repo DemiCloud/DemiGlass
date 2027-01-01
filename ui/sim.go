@@ -298,7 +298,7 @@ func (s *Sim) PNG(path string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return png.Encode(f, &image.NRGBA{Pix: s.p.buf, Stride: s.p.w * 4, Rect: image.Rect(0, 0, s.p.w, s.p.h)})
 }
 

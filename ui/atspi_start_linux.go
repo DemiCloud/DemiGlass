@@ -38,7 +38,7 @@ func startAtspi(br *a11yBridge, title string) (stop func()) {
 		}
 		s, err := newAtspi(conn, br, title)
 		if err != nil || s.register() != nil {
-			conn.Close()
+			_ = conn.Close()
 			return
 		}
 		cur.Store(s)
@@ -58,7 +58,7 @@ func dialA11yBus() (*dbus.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer sess.Close()
+	defer func() { _ = sess.Close() }()
 	obj := sess.Object("org.a11y.Bus", "/org/a11y/bus")
 	var on dbus.Variant
 	if obj.Call(dbusProps+".Get", 0, "org.a11y.Status", "IsEnabled").Store(&on) != nil || on.Value() != true {

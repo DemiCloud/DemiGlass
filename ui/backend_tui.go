@@ -94,7 +94,7 @@ func (b *tuiBackend) open(o windowOpts) error {
 	go func() {
 		select {
 		case <-b.sigc:
-			scr.PostEvent(tcell.NewEventInterrupt(termSignal{}))
+			_ = scr.PostEvent(tcell.NewEventInterrupt(termSignal{}))
 		case <-b.quit:
 		}
 	}()
@@ -487,6 +487,6 @@ func (b *tuiBackend) showImages() {
 	}
 	b.shown = now
 	if buf.Len() > 0 {
-		tty.Write(buf.Bytes())
+		_, _ = tty.Write(buf.Bytes())
 	}
 }

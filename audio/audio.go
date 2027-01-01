@@ -129,6 +129,5 @@ func (d *Device) Close() {
 	}
 	d.once.Do(func() {
 		d.q.SetPaused(true)
-		d.player.Close()
 	})
 }

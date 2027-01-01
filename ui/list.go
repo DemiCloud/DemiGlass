@@ -662,7 +662,7 @@ func (l *List) Draw(c *Canvas, r Rect) {
 	if l.away() {
 		a.rowDrag = l
 	}
-	if !(l.Selected < len(l.Items)) {
+	if l.Selected >= len(l.Items) {
 		l.Selected = len(l.Items) - 1
 	}
 	l.clamp()

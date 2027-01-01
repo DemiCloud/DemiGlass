@@ -1003,18 +1003,6 @@ func (t *Table) barDrag(e Event) {
 	t.clamp()
 }
 
-// arrow draws the sort indicator centred on cx, cy: a point up for ascending.
-func (t *Table) arrow(c *Canvas, cx, cy int32, col RGBA) {
-	s := t.app.px(4)
-	for k := int32(0); k <= s; k++ {
-		w := 2*k + 1
-		if t.sortDesc {
-			w = 2*(s-k) + 1
-		}
-		c.Fill(Rect{cx - w/2, cy - s/2 + k, w, 1}, col)
-	}
-}
-
 // --- input ---
 
 // wheelStep is how far one sideways wheel notch scrolls.

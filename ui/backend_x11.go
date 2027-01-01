@@ -36,7 +36,7 @@ import (
 // x11Atoms are the atoms the driver uses, interned at open.
 type x11Atoms struct {
 	ximXConnect, ximProtocol, ximMoreData                                               xproto.Atom
-	wmProtocols, wmDeleteWindow, wmChangeState, wmState                                 xproto.Atom
+	wmProtocols, wmDeleteWindow, wmChangeState                                          xproto.Atom
 	netWMPing, netWMName, netWMIcon, netWMState, netWMPid, netWMUserTime                xproto.Atom
 	netWMStateMaxV, netWMStateMaxH, netWMStateFull, netWMMoveResize, netActiveWindow    xproto.Atom
 	motifHints, gtkThemeVariant, utf8, resourceManager                                  xproto.Atom

@@ -19,7 +19,6 @@ type tuiForm struct {
 	list    *List
 	tbl     *Table
 	clicked atomic.Int32
-	cols    []Column
 }
 
 func newTUIForm() *tuiForm {
@@ -70,7 +69,8 @@ func newTUIRig(t *testing.T, root View, cols, rows int) *tuiRig {
 	t.Cleanup(func() {
 		r.a.Quit()
 		select {
-		case <-r.done:
+		case err := <-r.done:
+			t.Log("run:", err)
 		case <-time.After(3 * time.Second):
 			t.Error("Run did not return")
 		}

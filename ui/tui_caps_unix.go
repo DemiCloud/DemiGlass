@@ -1,4 +1,4 @@
-//go:build unix
+//go:build tui && unix
 
 package ui
 
@@ -9,6 +9,12 @@ import (
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
+
+// probeQuery asks for the Kitty graphics protocol and the cell size, then for
+// the primary device attributes. Nearly every terminal answers the last, so
+// its reply marks the end of the answers: whatever has not answered by then is
+// unsupported.
+const probeQuery = "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\" + "\x1b[16t" + "\x1b[c"
 
 // probeTimeout bounds the wait for the DA1 reply, which only a terminal that
 // ignores queries (or a slow link) leaves unanswered.
@@ -24,12 +30,12 @@ func probeTerminal() (c termCaps) {
 	if err != nil {
 		return c
 	}
-	defer tty.Close()
+	defer func() { _ = tty.Close() }()
 	old, err := term.MakeRaw(int(tty.Fd()))
 	if err != nil {
 		return c
 	}
-	defer term.Restore(int(tty.Fd()), old)
+	defer func() { _ = term.Restore(int(tty.Fd()), old) }()
 	if _, err := tty.WriteString(probeQuery); err != nil {
 		return c
 	}

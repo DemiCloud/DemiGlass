@@ -338,7 +338,7 @@ func TestGraphLabelsAvoidNodes(t *testing.T) {
 	}
 	s.Frame()
 	if dir := os.Getenv("SHOTS_DIR"); dir != "" {
-		s.PNG(filepath.Join(dir, "graph-labels.png"))
+		writePNG(t, s, filepath.Join(dir, "graph-labels.png"))
 	}
 }
 

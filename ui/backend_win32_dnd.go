@@ -117,7 +117,7 @@ func (b *win32Backend) revokeDrop(hwnd uintptr) {
 	}
 	b.drop = nil
 	for _, d := range o.tmps {
-		os.RemoveAll(d)
+		_ = os.RemoveAll(d)
 	}
 	call(pRevokeDragDrop, hwnd)
 	dropMu.Lock()
@@ -168,7 +168,7 @@ func dataGetAt(obj uintptr, cf uint16, index int32, tymed uint32) (stgMedium, bo
 	return *m, m.h != 0
 }
 
-var dataSink [2]any // keeps dataGet's blocks on the heap
+var dataSink [2]any //nolint:unused // written only: keeps dataGet's blocks on the heap
 
 // hdropFiles reads the paths of an HDROP.
 func hdropFiles(h uintptr) []string {

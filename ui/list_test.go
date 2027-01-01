@@ -23,7 +23,7 @@ func newListSim(n int) (*Sim, *List, *[]int, *[]int) {
 
 func TestListClickAndActivate(t *testing.T) {
 	s, l, changed, activated := newListSim(3)
-	s.ClickText("Item 1")
+	click(t, s, "Item 1")
 	if l.Selected != 1 || len(*changed) != 1 || (*changed)[0] != 1 {
 		t.Fatalf("selected %d changes %v", l.Selected, *changed)
 	}

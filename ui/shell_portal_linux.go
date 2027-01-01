@@ -81,7 +81,7 @@ func portalFileDialog(connect func() (*dbus.Conn, error), d FileDialog, save boo
 	if err != nil {
 		return "", false, nil
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	var b [8]byte
 	rand.Read(b[:])
 	token := "demiglass" + hex.EncodeToString(b[:])

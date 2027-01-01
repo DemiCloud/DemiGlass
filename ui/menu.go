@@ -205,6 +205,12 @@ func (a *App) popupKey(sc int32, alt bool) {
 		} else if sc != scRight && p.kb > 0 {
 			a.choose(p, p.kb-1)
 		}
+	case scLeft:
+		if par != nil {
+			par.child, par.childOf = nil, -1
+		} else if top.owner != nil {
+			top.owner.step(-1)
+		}
 	default:
 		r := scLetter(sc)
 		if r == 0 {
@@ -225,12 +231,6 @@ func (a *App) popupKey(sc int32, alt bool) {
 			p.wantSub = true
 		} else if only {
 			a.choose(p, i-1)
-		}
-	case scLeft:
-		if par != nil {
-			par.child, par.childOf = nil, -1
-		} else if top.owner != nil {
-			top.owner.step(-1)
 		}
 	}
 }

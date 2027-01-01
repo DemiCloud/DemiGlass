@@ -25,7 +25,7 @@ func (a *App) BillOfMaterials(parts []Component) {
 	for i, p := range parts {
 		if p.URL != "" {
 			url := p.URL
-			b.links[i] = &Link{Text: p.Name, OnClick: func() { Open(url) }}
+			b.links[i] = &Link{Text: p.Name, OnClick: func() { _ = Open(url) }}
 		}
 	}
 	d := &Dialog{Title: lang.BillOfMaterials, Body: b, BodySize: b.size()}

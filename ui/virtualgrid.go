@@ -146,7 +146,7 @@ func (g *VirtualGrid) remember() {
 func (g *VirtualGrid) Refresh() {
 	n := g.count()
 	if g.Key != nil && g.Selected >= 0 && g.selKey != "" &&
-		!(g.Selected < n && g.Key(g.Selected) == g.selKey) {
+		(g.Selected >= n || g.Key(g.Selected) != g.selKey) {
 		g.Selected = -1
 		for i := 0; i < n; i++ {
 			if g.Key(i) == g.selKey {
@@ -311,7 +311,7 @@ func (g *VirtualGrid) key(e Event) bool {
 		return min(row*m.cols+i%m.cols, n-1)
 	}
 	up := func(rows int) int { return max(i/m.cols-rows, 0)*m.cols + i%m.cols }
-	to := i
+	var to int
 	switch e.Key {
 	case scLeft:
 		to = i - 1

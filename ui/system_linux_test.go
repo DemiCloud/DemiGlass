@@ -33,7 +33,7 @@ func TestPortalSettings(t *testing.T) {
 	if err != nil {
 		t.Skip("no session bus:", err)
 	}
-	defer srv.Close()
+	defer func() { _ = srv.Close() }()
 	fp := &fakePortal{scheme: 1}
 	if err := srv.Export(fp, portalPath, portalIface); err != nil {
 		t.Fatal(err)
@@ -86,7 +86,7 @@ func TestFollowPortal(t *testing.T) {
 	if err != nil {
 		t.Skip("no session bus:", err)
 	}
-	defer srv.Close()
+	defer func() { _ = srv.Close() }()
 	fp := &fakePortal{scheme: 1}
 	if err := srv.Export(fp, portalPath, portalIface); err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestFollowPortal(t *testing.T) {
 	if !a.Dark() {
 		t.Fatal("not dark at first")
 	}
-	srv.Emit(portalPath, portalIface+".SettingChanged", portalNS, "color-scheme", dbus.MakeVariant(uint32(2)))
+	_ = srv.Emit(portalPath, portalIface+".SettingChanged", portalNS, "color-scheme", dbus.MakeVariant(uint32(2)))
 	for i := 0; i < 100 && a.Dark(); i++ {
 		time.Sleep(20 * time.Millisecond)
 		s.Frame()
@@ -112,7 +112,7 @@ func TestFollowPortal(t *testing.T) {
 	if a.Dark() {
 		t.Error("still dark after the portal said light")
 	}
-	srv.Emit(portalPath, portalIface+".SettingChanged", portalNS, "contrast", dbus.MakeVariant(uint32(1)))
+	_ = srv.Emit(portalPath, portalIface+".SettingChanged", portalNS, "contrast", dbus.MakeVariant(uint32(1)))
 	for i := 0; i < 100 && !a.HighContrast(); i++ {
 		time.Sleep(20 * time.Millisecond)
 		s.Frame()

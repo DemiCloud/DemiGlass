@@ -23,8 +23,8 @@ func main() {
 	sizes := flag.String("sizes", "", "sizes for a single input (default 16,24,32,48,64,128,256)")
 	flag.Usage = func() {
 		w := flag.CommandLine.Output()
-		fmt.Fprintln(w, "mkico - build a Windows .ico from PNG images")
-		fmt.Fprintln(w, "usage: mkico -o out.ico [-sizes list] in.png [in.png ...]")
+		_, _ = fmt.Fprintln(w, "mkico - build a Windows .ico from PNG images")
+		_, _ = fmt.Fprintln(w, "usage: mkico -o out.ico [-sizes list] in.png [in.png ...]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -46,7 +46,7 @@ func main() {
 			fatal(err)
 		}
 		im, err := png.Decode(f)
-		f.Close()
+		_ = f.Close()
 		if err != nil {
 			fatal(fmt.Errorf("%s: %w", p, err))
 		}

@@ -617,7 +617,7 @@ func main() {
 	path := stateFile()
 	if *save {
 		if b, err := os.ReadFile(path); err == nil {
-			json.Unmarshal(b, &state)
+			_ = json.Unmarshal(b, &state)
 		}
 		cfg.State = &state
 	}
@@ -631,7 +631,7 @@ func main() {
 		// The toolkit keeps state current; write it out when it changes.
 		if b, err := json.Marshal(state); err == nil && string(b) != last {
 			last = string(b)
-			os.WriteFile(path, b, 0o644)
+			_ = os.WriteFile(path, b, 0o644)
 		}
 	})
 	defer stop()
