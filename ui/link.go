@@ -10,6 +10,7 @@ type Link struct {
 	OnClick  func()
 	Disabled bool
 
+	room    int32 // widest the text is drawn, in pixels; 0 for all of it
 	app     *App
 	rect    Rect
 	focused bool
@@ -22,7 +23,11 @@ func (l *Link) Draw(c *Canvas, x, y int32) int32 {
 	l.app = a
 	th := a.theme
 	h := a.uy(a.metrics().ControlH)
-	w := c.TextWidth(l.Text, 13, false)
+	text := l.Text // the node keeps all of it
+	if l.room > 0 {
+		text = c.Ellipsize(text, l.room, 13, false)
+	}
+	w := c.TextWidth(text, 13, false)
 	l.rect = Rect{x, y, w, h}
 	if !l.Disabled {
 		a.kbStop(l, l.rect, nil, &l.focused, &l.kbOn)
@@ -42,7 +47,7 @@ func (l *Link) Draw(c *Canvas, x, y int32) int32 {
 	}
 	lh := c.LineHeight(13, false)
 	ty := y + (h-lh)/2
-	c.Text(l.Text, x, ty, 13, false, col)
+	c.Text(text, x, ty, 13, false, col)
 	if hover || l.focused && !l.Disabled {
 		a.underline(Rect{x, ty + lh, w, a.hair()}, ty, col)
 	}

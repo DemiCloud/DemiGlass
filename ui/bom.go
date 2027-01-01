@@ -10,12 +10,17 @@ type Component struct {
 	Missing bool   // the component is absent: its version reads "missing"
 }
 
-// bomRows is how many components the dialog shows before it scrolls.
-const bomRows = 12
+// bomRows is how many components the dialog shows before it scrolls, and
+// bomMaxW the widest it grows, in logical pixels.
+const (
+	bomRows = 12
+	bomMaxW = 640
+)
 
 // BillOfMaterials shows a "Software Bill of Materials" modal: the components'
 // names at the left (a link when the component has a URL), their versions
-// right-aligned, scrolling with the wheel, Up, Down, PageUp, PageDown, Home and
+// right-aligned. The dialog widens for long ones, and shortens them with "…"
+// where the window is too narrow. It scrolls with the wheel, Up, Down, PageUp, PageDown, Home and
 // End when there are more than a dozen. Copy puts the list on the clipboard as
 // "name version" lines and leaves the dialog open; Close closes it. Call it from
 // the loop (an event, a click or a Post func).
@@ -66,8 +71,22 @@ type bomBody struct {
 func (b *bomBody) rowH() int32 { return b.a.uy(b.a.metrics().ControlH) }
 
 func (b *bomBody) size() Size {
-	return Size{W: bodyW, H: b.a.logical(bomRows * b.rowH())}
+	a := b.a
+	var need int32
+	for _, p := range b.parts {
+		need = max(need, a.textWidth(p.Name, dialogTextSize, false)+a.textWidth(bomVersion(p), dialogTextSize, false))
+	}
+	need += b.colGap()
+	if len(b.parts) > bomRows {
+		need += b.barW()
+	}
+	return Size{W: min(max(bodyW, a.logical(need)), bomMaxW), H: a.logical(bomRows * b.rowH())}
 }
+
+// colGap parts the two columns; barW is what the scrollbar takes from them.
+func (b *bomBody) colGap() int32 { return b.a.ux(2 * float64(b.a.metrics().Gap)) }
+
+func (b *bomBody) barW() int32 { return b.a.ux(b.a.metrics().Gap) + b.a.scrollW() }
 
 func (b *bomBody) visible(h int32) int { return max(1, int(h/b.rowH())) }
 
@@ -85,23 +104,28 @@ func (b *bomBody) Draw(c *Canvas, r Rect) {
 	more := len(b.parts) > vis
 	right := r.X + r.W
 	if more {
-		right -= a.ux(a.metrics().Gap) + a.scrollW()
+		right -= b.barW()
 	}
 	lh := c.LineHeight(dialogTextSize, false)
 	for k := 0; k < vis && b.top+k < len(b.parts); k++ {
 		i := b.top + k
 		p := b.parts[i]
 		y := r.Y + int32(k)*rh
+		// A version keeps at least half the row; the name has what is left.
+		avail := right - r.X - b.colGap()
+		v := bomVersion(p)
+		v = c.Ellipsize(v, max(avail/2, avail-c.TextWidth(p.Name, dialogTextSize, false)), dialogTextSize, false)
+		room := max(avail-c.TextWidth(v, dialogTextSize, false), 1)
 		if l := b.links[i]; l != nil {
+			l.room = room
 			l.Draw(c, r.X, y)
 		} else {
-			c.Text(p.Name, r.X, y+(rh-lh)/2, dialogTextSize, false, th.Text)
+			c.Text(c.Ellipsize(p.Name, room, dialogTextSize, false), r.X, y+(rh-lh)/2, dialogTextSize, false, th.Text)
 		}
 		col := th.Muted
 		if p.Missing {
 			col = th.Faint
 		}
-		v := bomVersion(p)
 		c.Text(v, right-c.TextWidth(v, dialogTextSize, false), y+(rh-lh)/2, dialogTextSize, false, col)
 	}
 	if more {
