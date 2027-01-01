@@ -3,6 +3,8 @@
 package ui
 
 import (
+	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,8 +29,12 @@ func TestAtspiTree(t *testing.T) {
 		{Role: RoleEdit, Name: "Name", Value: "héllo", R: Rect{10, 40, 80, 20}},
 		{Role: RoleCheckBox, Name: "Agree", Checked: true, Disabled: true, R: Rect{10, 70, 20, 20}},
 	}
+	// The D-Bus handlers read on their own goroutine: publish a copy.
+	var live atomic.Pointer[[]Node]
+	show := func() { c := slices.Clone(nodes); live.Store(&c) }
+	show()
 	br := &a11yBridge{
-		nodes: func() ([]Node, int) { return nodes, 0 },
+		nodes: func() ([]Node, int) { return *live.Load(), 0 },
 		post:  func(fn func()) { clicked <- fn },
 	}
 	s, err := newAtspi(srv, br, "Test")
@@ -93,6 +99,7 @@ func TestAtspiTree(t *testing.T) {
 	was := append(nodes, slider)
 	nodes = append([]Node(nil), was...)
 	nodes[1].Value, nodes[3].Value = "hello", "30"
+	show()
 	s.changed(diffNodes(was, nodes))
 	for _, want := range []struct {
 		node   int
@@ -117,6 +124,7 @@ func TestAtspiTree(t *testing.T) {
 	nodes = append([]Node(nil), was...)
 	was[1].text = true
 	nodes[1].text, nodes[1].caret, nodes[1].from, nodes[1].to = true, 4, 1, 4
+	show()
 	s.changed(diffNodes(was, nodes))
 	for _, want := range []string{"TextCaretMoved", "TextSelectionChanged"} {
 		select {
@@ -144,6 +152,7 @@ func TestAtspiTree(t *testing.T) {
 	// A control that appears is announced to its container.
 	was = append([]Node(nil), nodes...)
 	nodes = append(append([]Node(nil), was...), Node{Role: RoleButton, Name: "New", R: Rect{10, 130, 80, 20}})
+	show()
 	s.restructured(was, nodes)
 	select {
 	case sig := <-signals:
