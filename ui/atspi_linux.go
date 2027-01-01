@@ -28,6 +28,7 @@ const (
 	atAction      = "org.a11y.atspi.Action"
 	atText        = "org.a11y.atspi.Text"
 	atApplication = "org.a11y.atspi.Application"
+	atValue       = "org.a11y.atspi.Value"
 	atEventObject = "org.a11y.atspi.Event.Object"
 	atEventFocus  = "org.a11y.atspi.Event.Focus"
 	dbusProps     = "org.freedesktop.DBus.Properties"
@@ -285,6 +286,17 @@ func (o atObj) textual() bool {
 	return o.kind == atNode && (o.n.Role == RoleEdit || o.n.Role == RoleText)
 }
 
+// ranged says o is a number in a range, read through the Value interface.
+func (o atObj) ranged() bool {
+	return o.kind == atNode && (o.n.Role == RoleSlider || o.n.Role == RoleProgress)
+}
+
+// number is a ranged node's value; a progress bar's ends in a percent sign.
+func number(n Node) float64 {
+	v, _ := strconv.ParseFloat(strings.TrimSuffix(n.Value, "%"), 64)
+	return v
+}
+
 // text is what the Text interface reads: a field's or region's value, else
 // the label.
 func (o atObj) text() string {
@@ -354,6 +366,9 @@ func (o atObj) interfaces() []string {
 	}
 	if o.textual() {
 		out = append(out, atText)
+	}
+	if o.ranged() {
+		out = append(out, atValue)
 	}
 	return out
 }
@@ -623,6 +638,13 @@ func (s *atspi) propsOf(o atObj, iface string) map[string]dbus.Variant {
 			n = 1
 		}
 		return map[string]dbus.Variant{"NActions": v(n)}
+	case atValue:
+		if o.ranged() {
+			return map[string]dbus.Variant{
+				"MinimumValue": v(o.n.Min), "MaximumValue": v(o.n.Max), "MinimumIncrement": v(float64(0)),
+				"CurrentValue": v(number(o.n)), "Text": v(o.n.Value),
+			}
+		}
 	case atText:
 		return map[string]dbus.Variant{"CharacterCount": v(int32(len([]rune(o.text())))), "CaretOffset": v(int32(0))}
 	}
@@ -665,6 +687,50 @@ func (s *atspi) focused(i int) {
 	zero := dbus.MakeVariant(int32(0))
 	s.emit(p, atEventObject, "StateChanged", "focused", 1, 0, zero)
 	s.emit(p, atEventFocus, "Focus", "", 0, 0, zero)
+}
+
+// changed tells clients what differs from the last frame (UI thread).
+func (s *atspi) changed(cs []a11yChange) {
+	zero := dbus.MakeVariant(int32(0))
+	for _, c := range cs {
+		p := nodePath(c.i)
+		state := func(name string, on bool) {
+			d := int32(0)
+			if on {
+				d = 1
+			}
+			s.emit(p, atEventObject, "StateChanged", name, d, 0, zero)
+		}
+		was, now := atObj{kind: atNode, n: c.old}, atObj{kind: atNode, n: c.now}
+		if c.what&axName != 0 {
+			s.emit(p, atEventObject, "PropertyChange", "accessible-name", 0, 0, dbus.MakeVariant(c.now.Name))
+		}
+		if c.what&axValue != 0 && now.ranged() {
+			s.emit(p, atEventObject, "PropertyChange", "accessible-value", 0, 0, dbus.MakeVariant(number(c.now)))
+		}
+		if now.textual() {
+			pos, del, ins := textEdit(was.text(), now.text())
+			if del != "" {
+				s.emit(p, atEventObject, "TextChanged", "delete", int32(pos), int32(len([]rune(del))), dbus.MakeVariant(del))
+			}
+			if ins != "" {
+				s.emit(p, atEventObject, "TextChanged", "insert", int32(pos), int32(len([]rune(ins))), dbus.MakeVariant(ins))
+			}
+		}
+		if c.what&axChecked != 0 {
+			state("checked", c.now.Checked)
+		}
+		if c.what&axSelected != 0 {
+			state("selected", c.now.Selected)
+		}
+		if c.what&axExpanded != 0 {
+			state("expanded", c.now.Expanded)
+		}
+		if c.what&axEnabled != 0 {
+			state("enabled", !c.now.Disabled)
+			state("sensitive", !c.now.Disabled)
+		}
+	}
 }
 
 // announce has a screen reader speak text (UI thread).

@@ -44,9 +44,10 @@ type Node struct {
 	Selected   bool
 	Expandable bool // has a disclosed state; Expanded says which
 	Expanded   bool
-	Pos, Of    int    // 1-based place in a set of Of siblings (tab 2 of 5); 0 if none
-	Invoke     func() // default action, run on the UI goroutine; nil if none
-	up         int    // 1 + index of the containing node in the frame; 0 = the window
+	Pos, Of    int     // 1-based place in a set of Of siblings (tab 2 of 5); 0 if none
+	Min, Max   float64 // the range of a slider or progress bar
+	Invoke     func()  // default action, run on the UI goroutine; nil if none
+	up         int     // 1 + index of the containing node in the frame; 0 = the window
 }
 
 // Region marks r as one block of text for a screen reader: the lines drawn
@@ -75,6 +76,8 @@ type a11yBridge struct {
 	post   func(fn func())      // run fn on the UI goroutine (any thread)
 	focus  func(i int)          // set by the backend: the focused node changed (UI thread)
 	alert  func(text string)    // set by the backend: speak text now (UI thread)
+	// changed is set by the backend: what differs from the last frame (UI thread).
+	changed func(c []a11yChange)
 }
 
 // newBridge makes the App's side of the bridge.

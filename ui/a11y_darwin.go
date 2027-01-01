@@ -4,7 +4,7 @@ package ui
 
 // NSAccessibility for the Cocoa backend. The window's content view gets one
 // NSAccessibilityElement per Node (a subclass that answers the press action),
-// rebuilt when the frame's tree changes. Recording starts once VoiceOver is
+// kept from frame to frame while the role at its index stays. Recording starts once VoiceOver is
 // running. Like the rest of this backend it is exercised by testers on real
 // Macs; the Linux dev machine can only cross-compile it.
 
@@ -35,6 +35,13 @@ type cocoaAX struct {
 	focusKey objc.ID // NSAccessibilityFocusedUIElementChangedNotification
 	announce objc.ID // NSAccessibilityAnnouncementRequestedNotification
 	annKey   objc.ID // NSAccessibilityAnnouncementKey
+
+	roles      []Role  // the role each element was made for
+	valueNote  objc.ID // NSAccessibilityValueChangedNotification
+	titleNote  objc.ID // NSAccessibilityTitleChangedNotification
+	selectNote objc.ID // NSAccessibilitySelectedChildrenChangedNotification
+	openNote   objc.ID // NSAccessibilityRowExpandedNotification
+	closeNote  objc.ID // NSAccessibilityRowCollapsedNotification
 }
 
 var axRoles = map[Role]string{
@@ -94,6 +101,12 @@ func (d *cocoa) axStart() {
 	ax.annKey = d.axSym(lib, "NSAccessibilityAnnouncementKey")
 	br.focus = d.axFocus
 	br.alert = d.axAnnounce
+	br.changed = d.axChanged
+	ax.valueNote = d.axSym(lib, "NSAccessibilityValueChangedNotification")
+	ax.titleNote = d.axSym(lib, "NSAccessibilityTitleChangedNotification")
+	ax.selectNote = d.axSym(lib, "NSAccessibilitySelectedChildrenChangedNotification")
+	ax.openNote = d.axSym(lib, "NSAccessibilityRowExpandedNotification")
+	ax.closeNote = d.axSym(lib, "NSAccessibilityRowCollapsedNotification")
 }
 
 // axPoll runs once per event-loop pass on the UI thread: it turns recording on
@@ -112,6 +125,12 @@ func (d *cocoa) axPoll() {
 		ax.br.enable()
 		return
 	}
+	d.axSync()
+}
+
+// axSync brings the elements up to the last frame.
+func (d *cocoa) axSync() {
+	ax := &d.ax
 	nodes, seq := ax.br.nodes()
 	if seq == ax.seq || nodes == nil {
 		return
@@ -130,7 +149,14 @@ func (d *cocoa) axRebuild(nodes []Node) {
 	axMu.Lock()
 	axIndex = make(map[objc.ID]int, len(nodes))
 	for i, n := range nodes {
-		el := d.send(d.send(objc.ID(axClass), "alloc"), "init")
+		// The same element for the same index, so VoiceOver keeps its place
+		// and hears changes to it. We hold the reference from alloc.
+		var el objc.ID
+		if i < len(ax.elems) && ax.roles[i] == n.Role {
+			el = ax.elems[i]
+		} else {
+			el = d.send(d.send(objc.ID(axClass), "alloc"), "init")
+		}
 		elems[i] = el
 		axIndex[el] = i
 		role := axRoles[n.Role]
@@ -139,9 +165,11 @@ func (d *cocoa) axRebuild(nodes []Node) {
 		}
 		d.send(el, "setAccessibilityRole:", d.str(role))
 		d.send(el, "setAccessibilityLabel:", d.str(n.Name))
+		var help objc.ID
 		if n.Describe != "" {
-			d.send(el, "setAccessibilityHelp:", d.str(n.Describe))
+			help = d.str(n.Describe)
 		}
+		d.send(el, "setAccessibilityHelp:", help)
 		switch {
 		case n.Role == RoleCheckBox || n.Role == RoleSwitch || n.Role == RoleRadio:
 			v := 0
@@ -151,7 +179,11 @@ func (d *cocoa) axRebuild(nodes []Node) {
 			d.send(el, "setAccessibilityValue:", d.send(d.class("NSNumber"), "numberWithInt:", v))
 		case n.Value != "":
 			d.send(el, "setAccessibilityValue:", d.str(n.Value))
+		default:
+			d.send(el, "setAccessibilityValue:", objc.ID(0))
 		}
+		d.send(el, "setAccessibilitySelected:", n.Selected)
+		d.send(el, "setAccessibilityExpanded:", n.Expanded)
 		d.send(el, "setAccessibilityEnabled:", !n.Disabled)
 		d.send(el, "setAccessibilityFocused:", n.Focused)
 		parent, ph, px, py := d.view, h, 0.0, 0.0
@@ -170,23 +202,68 @@ func (d *cocoa) axRebuild(nodes []Node) {
 		}
 		d.send(kids[n.up], "addObject:", el)
 		d.send(arr, "addObject:", el)
-		d.send(el, "release") // the array holds it now
 	}
 	axMu.Unlock()
 	for i, el := range elems {
-		if k := kids[i+1]; k != 0 {
-			d.send(el, "setAccessibilityChildren:", k)
+		d.send(el, "setAccessibilityChildren:", kids[i+1])
+	}
+	d.send(d.view, "setAccessibilityChildren:", kids[0])
+	for i, el := range ax.elems {
+		if i >= len(elems) || elems[i] != el {
+			d.send(el, "release")
 		}
 	}
-	if k := kids[0]; k != 0 {
-		d.send(d.view, "setAccessibilityChildren:", k)
-	}
 	ax.elems = elems
+	ax.roles = ax.roles[:0]
+	for _, n := range nodes {
+		ax.roles = append(ax.roles, n.Role)
+	}
+}
+
+// axChanged tells VoiceOver what differs from the last frame (UI thread).
+func (d *cocoa) axChanged(cs []a11yChange) {
+	ax := &d.ax
+	if ax.postNote == nil {
+		return
+	}
+	d.axSync()
+	post := func(el, note objc.ID) {
+		if el != 0 && note != 0 {
+			ax.postNote(el, note)
+		}
+	}
+	for _, c := range cs {
+		if c.i >= len(ax.elems) {
+			continue
+		}
+		el := ax.elems[c.i]
+		if c.what&axName != 0 {
+			post(el, ax.titleNote)
+		}
+		if c.what&(axValue|axChecked) != 0 {
+			post(el, ax.valueNote)
+		}
+		if c.what&axSelected != 0 && c.now.Selected {
+			parent := d.view
+			if c.now.up > 0 {
+				parent = ax.elems[c.now.up-1]
+			}
+			post(parent, ax.selectNote)
+		}
+		if c.what&axExpanded != 0 {
+			if c.now.Expanded {
+				post(el, ax.openNote)
+			} else {
+				post(el, ax.closeNote)
+			}
+		}
+	}
 }
 
 // axFocus tells VoiceOver node i took the focus (UI thread).
 func (d *cocoa) axFocus(i int) {
 	ax := &d.ax
+	d.axSync()
 	if i < 0 || i >= len(ax.elems) || ax.postNote == nil || ax.focusKey == 0 {
 		return
 	}

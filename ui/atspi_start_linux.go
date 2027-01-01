@@ -26,6 +26,11 @@ func startAtspi(br *a11yBridge, title string) (stop func()) {
 			s.announce(text)
 		}
 	}
+	br.changed = func(c []a11yChange) {
+		if s := cur.Load(); s != nil {
+			s.changed(c)
+		}
+	}
 	go func() {
 		conn, err := dialA11yBus()
 		if err != nil {

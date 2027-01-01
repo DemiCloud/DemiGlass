@@ -43,6 +43,19 @@ name already says it).
 
 Invoke patterns run `Node.Invoke` on the UI goroutine via `Post`.
 
+## Change events
+
+Nodes have no identity but their place in the frame. After each frame
+`diffNodes` (`ui/a11y_change.go`) compares the tree with the last one; the node
+at an index counts as the same control if role, parent, ID and name or position
+match. Changes of name, value, checked, selected, expanded and enabled go to
+the backend: MSAA WinEvents (and UIA property changes when UIA is served),
+AT-SPI `PropertyChange`, `StateChanged` and `TextChanged`, and NSAccessibility
+notifications. Sliders and progress bars expose AT-SPI's Value interface.
+
+Not reported yet: controls appearing or disappearing, and caret or selection
+movement in text.
+
 ## Live announcements
 
 `App.Announce(text)` has a listening screen reader speak text without moving

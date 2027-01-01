@@ -52,6 +52,7 @@ var (
 	pUiaClientsListen   = uiacore.NewProc("UiaClientsAreListening")
 	pUiaRaiseProp       = uiacore.NewProc("UiaRaiseAutomationPropertyChangedEvent")
 	pSysAllocStringLen  = oleaut32.NewProc("SysAllocStringLen")
+	pSysFreeString      = oleaut32.NewProc("SysFreeString")
 	pSafeArrayCreateVec = oleaut32.NewProc("SafeArrayCreateVector")
 	pSafeArrayAccess    = oleaut32.NewProc("SafeArrayAccessData")
 	pSafeArrayUnaccess  = oleaut32.NewProc("SafeArrayUnaccessData")
@@ -589,6 +590,7 @@ func newUIA(hwnd func() uintptr, title string, br *a11yBridge) *uiaProvider {
 	p := &uiaProvider{hwnd: hwnd, title: title, br: br}
 	br.focus = p.focusChanged
 	br.alert = p.announce
+	br.changed = p.changed
 	return p
 }
 
@@ -649,6 +651,72 @@ func (p *uiaProvider) focusChanged(i int) {
 	hr = call(pUiaRaiseProp, p.obj(i).iface(ifSimple), 30008,
 		uintptr(unsafe.Pointer(&oldV)), uintptr(unsafe.Pointer(&newV)))
 	uiaLog("raise HasKeyboardFocus change for node %d: hr=%#x", i, hr)
+}
+
+// changed tells clients what differs from the last frame: WinEvents for MSAA
+// clients, and property changes when UI Automation is being served.
+func (p *uiaProvider) changed(cs []a11yChange) {
+	const (
+		eventObjectSelection   = 0x8006
+		eventObjectStateChange = 0x800A
+		eventObjectNameChange  = 0x800C
+		eventObjectValueChange = 0x800E
+	)
+	uia := !msaaOnly && call(pUiaClientsListen) != 0
+	for _, c := range cs {
+		event := func(e uintptr) { call(pNotifyWinEvent, e, p.hwnd(), objidClient, uintptr(c.i+1)) }
+		if c.what&axName != 0 {
+			event(eventObjectNameChange)
+		}
+		if c.what&axValue != 0 {
+			event(eventObjectValueChange)
+		}
+		if c.what&(axChecked|axSelected|axExpanded|axEnabled) != 0 {
+			event(eventObjectStateChange)
+		}
+		if c.what&axSelected != 0 && c.now.Selected {
+			event(eventObjectSelection)
+		}
+		if !uia {
+			continue
+		}
+		if c.what&axName != 0 {
+			p.raiseString(c.i, 30005, c.old.Name, c.now.Name)
+		}
+		if c.what&axValue != 0 && c.now.Role == RoleEdit {
+			p.raiseString(c.i, 30045, c.old.Value, c.now.Value)
+		}
+		if c.what&axChecked != 0 && (c.now.Role == RoleCheckBox || c.now.Role == RoleSwitch) {
+			p.raise(c.i, 30086, vtI4, b2i(c.old.Checked), b2i(c.now.Checked))
+		}
+		if c.what&axEnabled != 0 {
+			p.raise(c.i, 30010, vtBool, b2v(!c.old.Disabled), b2v(!c.now.Disabled))
+		}
+	}
+}
+
+// raise reports that property prop of node i went from was to now.
+func (p *uiaProvider) raise(i int, prop uintptr, vt uint16, was, now uintptr) {
+	var oldV, newV [3]uint64 // a VARIANT is 24 bytes on 64-bit Windows
+	setVariant(uintptr(unsafe.Pointer(&oldV)), vt, was)
+	setVariant(uintptr(unsafe.Pointer(&newV)), vt, now)
+	hr := call(pUiaRaiseProp, p.obj(i).iface(ifSimple), prop,
+		uintptr(unsafe.Pointer(&oldV)), uintptr(unsafe.Pointer(&newV)))
+	uiaLog("raise property %d change for node %d: hr=%#x", prop, i, hr)
+}
+
+func (p *uiaProvider) raiseString(i int, prop uintptr, was, now string) {
+	a, b := comBstr(was), comBstr(now)
+	p.raise(i, prop, vtBSTR, a, b)
+	call(pSysFreeString, a)
+	call(pSysFreeString, b)
+}
+
+func b2i(b bool) uintptr {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 var (

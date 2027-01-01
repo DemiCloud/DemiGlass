@@ -4,6 +4,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -82,6 +83,34 @@ func TestAtspiTree(t *testing.T) {
 	}
 	if fn := <-clicked; fn == nil {
 		t.Fatal("no invoke posted")
+	}
+	if err := cli.AddMatchSignal(dbus.WithMatchSender(name), dbus.WithMatchInterface(atEventObject)); err != nil {
+		t.Fatal(err)
+	}
+	signals := make(chan *dbus.Signal, 16)
+	cli.Signal(signals)
+	slider := Node{Role: RoleSlider, Value: "20", Max: 100, R: Rect{10, 100, 80, 20}}
+	was := append(nodes, slider)
+	nodes = append([]Node(nil), was...)
+	nodes[1].Value, nodes[3].Value = "hello", "30"
+	s.changed(diffNodes(was, nodes))
+	for _, want := range []struct {
+		node   int
+		signal string
+	}{{1, "TextChanged delete"}, {1, "TextChanged insert"}, {3, "PropertyChange accessible-value"}} {
+		select {
+		case sig := <-signals:
+			got := sig.Name[len(atEventObject)+1:] + " " + sig.Body[0].(string)
+			if sig.Path != nodePath(want.node) || got != want.signal {
+				t.Fatalf("signal %v %q, want %v", sig.Path, got, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("no signal", want)
+		}
+	}
+	var cur dbus.Variant
+	if err := obj(nodePath(3)).Call(dbusProps+".Get", 0, atValue, "CurrentValue").Store(&cur); err != nil || cur.Value() != 30.0 {
+		t.Fatalf("slider value %v %v", cur, err)
 	}
 	if call := obj(dbus.ObjectPath(atPrefix+"/n99")).Call(atAccessible+".GetRole", 0); call.Err == nil {
 		t.Fatal("stale path answered")

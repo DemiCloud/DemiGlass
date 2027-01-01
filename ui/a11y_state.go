@@ -66,9 +66,16 @@ func (x *a11yState) end(f *focusState) {
 	out = x.focusFallback(out, f)
 	nest(out)
 	x.mu.Lock()
+	old := x.last
 	x.last = out
 	x.seq++
 	x.mu.Unlock()
+	// Changes go before focus, so a reader has fresh properties to speak.
+	if x.br != nil && x.br.changed != nil {
+		if c := diffNodes(old, out); len(c) > 0 {
+			x.br.changed(c)
+		}
+	}
 	at := -1
 	for i, n := range out {
 		if n.Focused {
