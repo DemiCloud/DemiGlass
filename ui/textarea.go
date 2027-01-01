@@ -87,6 +87,11 @@ func (t *TextArea) ready() {
 
 func (t *TextArea) text() string { return strings.Join(t.lines, "\n") }
 
+// SetHighlighter colours the text with h; nil draws it plain.
+func (t *TextArea) SetHighlighter(h Highlighter) {
+	t.recolor, t.hlSrc = h, nil
+}
+
 // colorEdits colours the text again if it changed since it was last coloured.
 // Checking at draw time catches every way of editing.
 func (t *TextArea) colorEdits() {

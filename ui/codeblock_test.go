@@ -112,3 +112,21 @@ func TestHighlightMarkdown(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestTextAreaHighlighter(t *testing.T) {
+	ta := NewTextArea("a\nb")
+	ta.SetHighlighter(func(lines []string) [][]Token {
+		out := make([][]Token, len(lines))
+		out[0] = []Token{{From: 0, To: 1, Kind: TokenKeyword}}
+		return out
+	})
+	ta.colorEdits()
+	if len(ta.hl) != 2 || len(ta.hl[0]) != 1 {
+		t.Fatalf("coloured: %v", ta.hl)
+	}
+	ta.SetHighlighter(nil)
+	ta.colorEdits()
+	if ta.hl != nil {
+		t.Fatalf("after nil: %v", ta.hl)
+	}
+}
