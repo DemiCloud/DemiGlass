@@ -600,9 +600,15 @@ func TestWaylandFake(t *testing.T) {
 	b.restore()
 	b.minimize()
 	b.wait(50*time.Millisecond, func(Event) {})
-	f.mu.Lock()
-	titles := f.titles
-	f.mu.Unlock()
+	var titles []string // the fake reads on its own goroutine, so give it time
+	for end := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
+		f.mu.Lock()
+		titles = f.titles
+		f.mu.Unlock()
+		if len(titles) >= 2 || time.Now().After(end) {
+			break
+		}
+	}
 	if len(titles) != 2 || titles[0] != "fake" || titles[1] != "renamed" {
 		t.Errorf("titles = %q", titles)
 	}
