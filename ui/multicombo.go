@@ -310,6 +310,15 @@ func (mc *MultiCombo) Draw(c *Canvas, x, y, w int32) int32 {
 	if open { // the box grew or moved: the list follows
 		mc.pop.x, mc.pop.y, mc.pop.w, mc.pop.ctl, mc.pop.pass = x, mc.listY(), w, y, mc.rect
 	}
+	node := Node{Role: RoleEdit, Name: mc.Placeholder, Value: mc.Text(), R: mc.rect, Focused: mc.kbOn && !mc.Disabled, Disabled: mc.Disabled}
+	if !mc.Disabled {
+		node.Invoke = mc.openList
+	}
+	if mc.fld.Text != "" { // what is being typed is what there is to read
+		node.Value = mc.fld.Text
+		node = mc.fld.axText(node)
+	}
+	a.note(node)
 	border, tcol := a.controlLine(), th.Text
 	switch {
 	case mc.Disabled:

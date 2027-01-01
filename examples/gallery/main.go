@@ -111,9 +111,10 @@ func (s *gallery) drawSplit(c *ui.Canvas, r ui.Rect) {
 		}
 	}
 	a, b := s.split.Draw(c, r)
+	c.Label("Files")
 	s.tree.Draw(c, a)
 	pane := ui.NewStack(ui.Rect{X: b.X + c.Cols(16, 2), Y: b.Y + c.Rows(16, 1), W: c.Cols(120, 15), H: b.H}, c.Rows(16, 1))
-	pane.Put(func(x, y, w int32) int32 { return s.spin.Draw(c, x, y, w) })
+	pane.Put(func(x, y, w int32) int32 { c.Label("Quantity"); return s.spin.Draw(c, x, y, w) })
 	pane.Put(func(x, y, _ int32) int32 { return s.sw.Draw(c, x, y) })
 	sel := "none"
 	if s.tree.Selected != nil {
@@ -264,19 +265,23 @@ func (s *gallery) drawControls(c *ui.Canvas, r ui.Rect) {
 	cols := ui.Across(inset(c, r), c.Cols(24, 3), ui.Content(ui.Span{Min: rw.Min, Pref: max(rw.Pref, c.Cols(260, 32))}), ui.Flex(1), ui.Flex(1))
 	st := ui.NewStack(cols[0], c.Rows(16, 1))
 	st.Put(func(x, y, w int32) int32 { return s.radio.Draw(c, x, y, w) })
-	st.Put(func(x, y, w int32) int32 { return s.slider.Draw(c, x, y, w) })
+	st.Put(func(x, y, w int32) int32 { c.Label("Level"); return s.slider.Draw(c, x, y, w) })
 	s.prog.Value, s.prog.Label = s.slider.Value/100, fmt.Sprintf("%.0f%%", s.slider.Value)
 	st.Put(func(x, y, w int32) int32 { return s.prog.Draw(c, x, y, w) })
 	st.Put(func(x, y, w int32) int32 {
 		h := c.Rows(100, 8)
+		c.Label("Tiles")
 		s.tiles.Draw(c, ui.Rect{X: x, Y: y, W: w, H: h})
 		return h
 	})
 	if c.Cells() { // rows of one to three lines; the pixel heights above would be that many lines
 		s.vlist.RowH = func(i int) int32 { return 1 + int32(i%3) }
 	}
+	c.Label("Rows")
 	s.list.Draw(c, ui.Rect{X: cols[1].X, Y: cols[1].Y, W: min(cols[1].W, c.Cols(200, 25)), H: c.Rows(220, 14)})
+	c.Label("Chosen")
 	s.chosen.Draw(c, ui.Rect{X: cols[1].X, Y: cols[1].Y + c.Rows(228, 15), W: min(cols[1].W, c.Cols(200, 25)), H: c.Rows(100, 5)})
+	c.Label("All rows")
 	s.vlist.Draw(c, ui.Rect{X: cols[2].X, Y: cols[2].Y, W: min(cols[2].W, c.Cols(200, 25)), H: c.Rows(220, 14)})
 	s.status = fmt.Sprintf("%s, level %.0f", s.radio.Items[s.radio.Selected], s.slider.Value)
 }
@@ -369,6 +374,7 @@ func (s *gallery) drawPage(c *ui.Canvas, r ui.Rect) {
 	s.log.Text = fmt.Sprintf("ticks %d, dropped %q", s.ticks, s.last)
 	st.Put(func(x, y, w int32) int32 { s.name.Draw(c, x, y, w); return c.RowHeight() })
 	st.Put(func(x, y, w int32) int32 {
+		c.Label("Log")
 		s.log.Draw(c, x, y, w)
 		// Files from the file manager, or the name dragged from the chip below.
 		c.DropZone(ui.DropZone{Rect: ui.Rect{X: x, Y: y, W: w, H: c.RowHeight()}, Kinds: ui.DropFiles | ui.DropText, Hint: "Drop here",
@@ -428,6 +434,7 @@ func (s *gallery) drawDoc(c *ui.Canvas, r ui.Rect) {
 	if s.doc == nil {
 		s.doc = ui.NewCodeBlock("// Drop a text file here: txt, md, toml, json, yaml, ini, csv, xml or go.\n// It opens in this code block, coloured by its type.\npackage main\n\nfunc main() {\n\tprintln(\"hello\", 42)\n}\n", "go")
 	}
+	c.Label("Document")
 	s.doc.Draw(c, r)
 	c.DropZone(ui.DropZone{Rect: r, Kinds: ui.DropFiles, Hint: "Drop a text file", Reject: "Only text files",
 		Paint: func(c *ui.Canvas, p ui.DropPaint) { // the application draws the overlay: a red cross when the drag is turned away
@@ -517,6 +524,7 @@ func (s *gallery) drawTable(c *ui.Canvas, r ui.Rect) {
 		c.Fill(ui.Rect{X: t.X + t.W, Y: t.Y, W: 1, H: t.H + 1}, ln)
 		c.Fill(ui.Rect{X: t.X - 1, Y: t.Y + t.H, W: t.W + 2, H: 1}, ln)
 	}
+	c.Label("Processes")
 	s.tbl.Draw(c, t)
 }
 

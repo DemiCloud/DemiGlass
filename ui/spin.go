@@ -154,6 +154,19 @@ func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
 	if !s.Disabled && a.popup == nil && (s.scrub || !s.editing && c.Hovered(s.textRect())) {
 		a.win.cursor = CursorResizeH
 	}
+	txt := strconv.FormatFloat(s.Value, 'f', max(s.Decimals, 0), 64)
+	if s.editing {
+		txt = s.buf
+	}
+	node := Node{Role: RoleEdit, Value: txt, R: s.rect, Focused: s.kbOn && !s.Disabled, Disabled: s.Disabled}
+	if s.editing { // the caret stays at the end; a fresh value is all selected
+		node.text, node.caret = true, utf8.RuneCountInString(txt)
+		node.from, node.to = node.caret, node.caret
+		if s.fresh {
+			node.from = 0
+		}
+	}
+	a.note(node)
 	border, tcol, acol := a.controlLine(), th.Text, th.Muted
 	switch {
 	case s.Disabled:
@@ -186,20 +199,7 @@ func (s *Spin) Draw(c *Canvas, x, y, w int32) int32 {
 		c.Text(g, r.X+(r.W-c.TextWidth(g, 7, false))/2, r.Y+(r.H-lh)/2, 7, false, acol)
 	}
 
-	txt := strconv.FormatFloat(s.Value, 'f', max(s.Decimals, 0), 64)
 	pad := a.px(10)
-	if s.editing {
-		txt = s.buf
-	}
-	node := Node{Role: RoleEdit, Value: txt, R: s.rect, Focused: s.kbOn && !s.Disabled, Disabled: s.Disabled}
-	if s.editing { // the caret stays at the end; a fresh value is all selected
-		node.text, node.caret = true, utf8.RuneCountInString(txt)
-		node.from, node.to = node.caret, node.caret
-		if s.fresh {
-			node.from = 0
-		}
-	}
-	a.note(node)
 	txt = c.Ellipsize(txt, w-aw-2*pad, 13, false)
 	lh := c.LineHeight(13, false)
 	ty := y + (h-lh)/2

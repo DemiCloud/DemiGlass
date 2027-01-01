@@ -78,6 +78,13 @@ func (t *TextArea) set(s string) {
 	t.row, t.col, t.top, t.left, t.changed, t.on = 0, 0, 0, 0, false, false
 }
 
+// ready gives a zero TextArea its one empty line.
+func (t *TextArea) ready() {
+	if len(t.lines) == 0 {
+		t.lines = []string{""}
+	}
+}
+
 func (t *TextArea) text() string { return strings.Join(t.lines, "\n") }
 
 // colorEdits colours the text again if it changed since it was last coloured.
@@ -96,6 +103,7 @@ func (t *TextArea) colorEdits() {
 
 // insert types s at the caret; newlines split the line.
 func (t *TextArea) insert(s string) {
+	t.ready()
 	t.deleteSel()
 	s = strings.ReplaceAll(cleanPaste(s), "\t", "    ")
 	parts := strings.Split(s, "\n")
@@ -336,6 +344,7 @@ func (t *TextArea) axNode(r Rect, focused bool) Node {
 // drawTextArea draws t in a box, keeping the caret in view, and places
 // the caret where a click lands.
 func (a *App) drawTextArea(t *TextArea, x, y, w, h int32, focused bool) {
+	t.ready()
 	if a.focusArea == t && a.behindModal() {
 		a.focusArea, focused = nil, false
 	}

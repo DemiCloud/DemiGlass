@@ -178,6 +178,7 @@ func (t *Tree) Draw(c *Canvas, r Rect) {
 		border = th.Accent
 	}
 	a.panel(r.X, r.Y, r.W, r.H, 0, 1, border, th.Field)
+	a.note(Node{Role: RoleList, R: r})
 	in := t.inner()
 	c.PushClip(in)
 	pad, indent, gw := t.geom()
