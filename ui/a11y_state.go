@@ -65,6 +65,7 @@ func (x *a11yState) end(f *focusState) {
 	describe(out, x.tips)
 	out = x.focusFallback(out, f)
 	nest(out)
+	reach(out, f.stops)
 	x.mu.Lock()
 	old := x.last
 	x.last = out
@@ -219,6 +220,32 @@ func addContext(nodes []Node, ctxs []a11yRegion) {
 			}
 		}
 	}
+}
+
+// reach gives each control the tab stop that takes the keyboard for it: the
+// topmost stop holding it (a list for its rows), else one drawn inside it.
+func reach(out []Node, stops []tabStop) {
+	for i := range out {
+		n := &out[i]
+		if n.Role == RoleText || n.Role == RoleAlert {
+			continue
+		}
+		for j := len(stops) - 1; j >= 0 && n.stop == nil; j-- {
+			if within(n.R, stops[j].r) {
+				n.stop = stops[j].key
+			}
+		}
+		for j := len(stops) - 1; j >= 0 && n.stop == nil; j-- {
+			if within(stops[j].r, n.R) {
+				n.stop = stops[j].key
+			}
+		}
+	}
+}
+
+// within reports whether r lies inside o.
+func within(r, o Rect) bool {
+	return r.X >= o.X && r.Y >= o.Y && r.X+r.W <= o.X+o.W && r.Y+r.H <= o.Y+o.H
 }
 
 // nest sets each node's container: the nearest earlier container node whose

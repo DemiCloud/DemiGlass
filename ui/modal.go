@@ -14,6 +14,8 @@ type overlayState struct {
 	menuAt func()
 	// contexts are the ContextMenu areas of the frame, for the Menu key.
 	contexts []contextArea
+	// bareAreas counts those of this frame that became tab stops.
+	bareAreas int
 	// menuMore follows the items of a Canvas.ContextMenu as it opens: Copy,
 	// for a right click over selected text.
 	menuMore []MenuItem

@@ -113,3 +113,62 @@ func TestUTF16Span(t *testing.T) {
 		t.Errorf("line = %d, want 1", got)
 	}
 }
+
+func TestTextRanges(t *testing.T) {
+	r := []rune("one two\nthree")
+	check := func(what string, got [3]int, from, to, n int) {
+		t.Helper()
+		if got != [3]int{from, to, n} {
+			t.Errorf("%s = %v, want [%d %d %d]", what, got, from, to, n)
+		}
+	}
+	move := func(from, to int, unit textUnit, count int) [3]int {
+		a, b, n := moveRange(r, from, to, unit, count)
+		return [3]int{a, b, n}
+	}
+	end := func(from, to int, atEnd bool, unit textUnit, count int) [3]int {
+		a, b, n := moveEnd(r, from, to, atEnd, unit, count)
+		return [3]int{a, b, n}
+	}
+	check("caret by character", move(0, 0, unitChar, 2), 2, 2, 2)
+	check("caret past the end", move(12, 12, unitChar, 5), 13, 13, 1)
+	check("word forward", move(0, 4, unitWord, 1), 4, 8, 1)
+	check("word past the last", move(4, 8, unitWord, 5), 8, 13, 1)
+	check("line back", move(8, 13, unitLine, -3), 0, 8, -1)
+	check("whole text", move(0, 13, unitAll, 1), 0, 13, 0)
+	check("end by word", end(0, 0, true, unitWord, 1), 0, 4, 1)
+	check("start past end", end(0, 4, false, unitWord, 2), 8, 8, 2)
+	check("end before start", end(4, 8, true, unitWord, -2), 0, 0, -2)
+
+	if a, b, ok := findText(r, 0, 13, "T", false, true); !ok || a != 4 || b != 5 {
+		t.Error("find forward", a, b, ok)
+	}
+	if a, _, ok := findText(r, 0, 13, "e", true, false); !ok || a != 12 {
+		t.Error("find backward", a, ok)
+	}
+	if _, _, ok := findText(r, 0, 3, "two", false, false); ok {
+		t.Error("found text outside the range")
+	}
+}
+
+func TestA11ySetSelection(t *testing.T) {
+	f := &Field{Text: "né abc"}
+	n := f.axText(Node{})
+	n.sel(1, 4)
+	if lo, hi := f.span(); f.Text[lo:hi] != "é a" {
+		t.Errorf("field selection %q", f.Text[lo:hi])
+	}
+	pw := &Field{Text: "sécret", Password: true}
+	n = pw.axText(Node{})
+	n.sel(2, 2)
+	if pw.cur != 4 {
+		t.Errorf("password caret at byte %d", pw.cur)
+	}
+	area := NewTextArea("ab\ncéd")
+	n = area.axNode(Rect{}, true)
+	n.sel(1, 5)
+	n = area.axNode(Rect{}, true)
+	if n.from != 1 || n.to != 5 || n.caret != 5 {
+		t.Errorf("area selection %d..%d caret %d", n.from, n.to, n.caret)
+	}
+}

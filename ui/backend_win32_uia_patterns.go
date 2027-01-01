@@ -185,11 +185,22 @@ func rangeVtable() []uintptr {
 		})
 	}
 	return append(unknownMethods(ifRange),
-		// SetValue takes a double, which a Go callback cannot receive.
-		syscall.NewCallback(func(this uintptr) uintptr { return hrNotSupported }),
+		uiaValueMethod(func(this, bits uintptr) uintptr { // SetValue
+			o, n, ok := comNode(this, ifRange)
+			if !ok || n.set == nil {
+				return hrUnavailable
+			}
+			v := math.Float64frombits(uint64(bits))
+			if !(v >= n.Min && v <= n.Max) {
+				return hrBadArg
+			}
+			o.p.br.post(func() { n.set(v) })
+			return hrOK
+		}),
 		num(func(n Node) float64 { v, _ := rangeOf(n); return v }),
 		syscall.NewCallback(func(this, ret uintptr) uintptr { // get_IsReadOnly
-			*(*int32)(comPtr(ret)) = 1
+			_, n, ok := comNode(this, ifRange)
+			comPut32(ret, int32(b2i(!ok || n.set == nil)))
 			return hrOK
 		}),
 		num(func(n Node) float64 { return n.Max }),

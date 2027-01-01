@@ -95,7 +95,8 @@ type tabStop struct {
 	fn   func()
 	fld  *Field
 	area *TextArea
-	key  any // identity that survives a redraw
+	menu func() // opens the menu of a context area's stop
+	key  any    // identity that survives a redraw
 }
 
 // now is the time the UI sees; Sim.Advance moves it forward.

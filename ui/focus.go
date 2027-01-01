@@ -149,6 +149,18 @@ func (f *focusState) tabMove(d int) bool {
 	return true
 }
 
+// focusStop moves the keyboard to the stop called key, as Tab would; false if
+// the last frame had no such stop.
+func (f *focusState) focusStop(key any) bool {
+	for _, s := range f.stops {
+		if s.key == key {
+			f.focusKey, f.focus, f.focusArea, f.left = s.key, s.fld, s.area, nil
+			return true
+		}
+	}
+	return false
+}
+
 // leaveArea takes the text focus from the area, remembering it so that the
 // next Tab goes on from there.
 func (f *focusState) leaveArea() {

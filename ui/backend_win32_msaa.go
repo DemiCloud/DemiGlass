@@ -368,7 +368,17 @@ func initMsaa() {
 			return ""
 		}),
 		// accSelect(flags, varChild)
-		syscall.NewCallback(func(this, flags, child uintptr) uintptr { return hrFalse }),
+		syscall.NewCallback(func(this, flags, child uintptr) uintptr {
+			const takeFocus = 1 // SELFLAG_TAKEFOCUS
+			m := msaaSelf(this)
+			if m == nil || flags&takeFocus == 0 {
+				return hrFalse
+			}
+			if n, ok := m.nodeOf(childID(child)); ok && m.p.br.grab(n) {
+				return hrOK
+			}
+			return hrFalse
+		}),
 		// accLocation(left, top, width, height, varChild)
 		syscall.NewCallback(func(this, l, t, w, h, child uintptr) uintptr {
 			m := msaaSelf(this)

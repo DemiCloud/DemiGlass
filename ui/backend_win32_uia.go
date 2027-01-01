@@ -6,11 +6,12 @@ package ui
 // objects built from Go callbacks, answering WM_GETOBJECT. The tree is the
 // App's last whole frame, a flat list of children under the window.
 //
-// Limits: ElementProviderFromPoint takes doubles, which a Go callback cannot
-// read, so it answers nothing and clients walk the tree instead.
+// Methods that take doubles go through uiaThunk, as a Go callback cannot read
+// floating point registers.
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -30,6 +31,7 @@ const (
 	hrNoInterface  = 0x80004002
 	hrNotSupported = 0x80040204
 	hrUnavailable  = 0x80040201
+	hrBadArg       = 0x80070057 // E_INVALIDARG
 
 	uiaInvokePattern = 10000
 	uiaValuePattern  = 10002
@@ -90,6 +92,7 @@ const (
 	ifSelItem
 	ifExpand
 	ifRange
+	ifText
 	ifCount
 )
 
@@ -211,6 +214,8 @@ func (o *uiaObj) queryOf(g comGUID) int {
 		return ifExpand
 	case iidRange:
 		return ifRange
+	case iidText:
+		return ifText
 	}
 	return -1
 }
@@ -346,6 +351,10 @@ func initVtables() {
 				case uiaValuePattern:
 					if n.Role == RoleEdit {
 						k = ifValue
+					}
+				case uiaTextPattern:
+					if n.text {
+						k = ifText
 					}
 				case uiaSelectionPattern:
 					if holdsSelection(n) {
@@ -528,7 +537,18 @@ func initVtables() {
 				comPut(ret, 0)
 				return hrOK
 			}),
-			syscall.NewCallback(func(this uintptr) uintptr { return hrNotSupported }), // SetFocus
+			syscall.NewCallback(func(this uintptr) uintptr { // SetFocus
+				o := comSelf(this, ifFragment)
+				if o == nil {
+					return hrUnavailable
+				}
+				if o.idx >= 0 {
+					if n, ok := o.node(); ok {
+						o.p.br.grab(n)
+					}
+				}
+				return hrOK
+			}),
 			syscall.NewCallback(func(this, ret uintptr) uintptr { // get_FragmentRoot
 				uiaLog("FragmentRoot")
 				o := comSelf(this, ifFragment)
@@ -543,11 +563,22 @@ func initVtables() {
 		)
 
 		root := append(unk(ifRoot),
-			// ElementProviderFromPoint(double x, double y, **ret): the
-			// doubles are in registers a Go callback cannot see, so the
-			// answer is nothing; the result pointer is the third argument.
-			syscall.NewCallback(func(this, a1, a2, ret uintptr) uintptr { // ret is the 4th slot: the doubles skip no integer slots
+			uiaPointMethod(func(this, x, y, ret uintptr) uintptr { // ElementProviderFromPoint
+				o := comSelf(this, ifRoot)
 				comPut(ret, 0)
+				if o == nil {
+					return hrOK
+				}
+				var pt point // the client area's corner on screen
+				call(pClientToScreen, o.p.hwnd(), uintptr(unsafe.Pointer(&pt)))
+				nodes, _ := o.p.br.nodes()
+				px := int32(math.Floor(math.Float64frombits(uint64(x)))) - pt.x
+				py := int32(math.Floor(math.Float64frombits(uint64(y)))) - pt.y
+				if i := hitNode(nodes, px, py); i >= 0 {
+					t := o.p.obj(i)
+					t.refs.Add(1)
+					comPut(ret, t.iface(ifFragment))
+				}
 				return hrOK
 			}),
 			syscall.NewCallback(func(this, ret uintptr) uintptr { // GetFocus
@@ -619,7 +650,8 @@ func initVtables() {
 		)
 
 		vtabs = [ifCount][]uintptr{simple, frag, root, invoke, toggle, value,
-			selectionVtable(), selItemVtable(), expandVtable(), rangeVtable()}
+			selectionVtable(), selItemVtable(), expandVtable(), rangeVtable(), textVtable()}
+		rangeVtab = textRangeVtable()
 	})
 }
 
@@ -735,6 +767,12 @@ func (p *uiaProvider) changed(cs []a11yChange) {
 		}
 		if c.what&axValue != 0 && c.now.Role == RoleEdit {
 			p.raiseString(c.i, 30045, c.old.Value, c.now.Value)
+		}
+		if c.what&axValue != 0 && c.now.text {
+			call(pUiaRaiseEvent, p.obj(c.i).iface(ifSimple), uiaTextChangedEvent)
+		}
+		if c.what&(axCaret|axSelection) != 0 && c.now.text {
+			call(pUiaRaiseEvent, p.obj(c.i).iface(ifSimple), uiaTextSelectionEvent)
 		}
 		if v, ok := rangeOf(c.now); ok && c.what&axValue != 0 {
 			was, _ := rangeOf(c.old)

@@ -61,7 +61,11 @@ func (s *Slider) Draw(c *Canvas, x, y, w int32) int32 {
 	if !s.Disabled {
 		a.kbStop(s, s.rect, nil, &s.focused, &s.kbOn)
 	}
-	a.note(Node{Role: RoleSlider, Value: strconv.FormatFloat(s.Value, 'f', -1, 64), Min: s.Min, Max: s.Max, R: s.rect, Focused: s.kbOn && !s.Disabled, Disabled: s.Disabled})
+	var set func(float64)
+	if !s.Disabled {
+		set = s.Set
+	}
+	a.note(Node{set: set, Role: RoleSlider, Value: strconv.FormatFloat(s.Value, 'f', -1, 64), Min: s.Min, Max: s.Max, R: s.rect, Focused: s.kbOn && !s.Disabled, Disabled: s.Disabled})
 	d := a.ux(a.metrics().ThumbW)
 	th4 := a.deco(4)
 	ty := y + (h-th4)/2

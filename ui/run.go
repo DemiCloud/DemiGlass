@@ -1004,7 +1004,7 @@ func (a *App) render() {
 	a.drag.beginDrag()
 	a.rowDrag = nil
 	a.modeEsc = false
-	a.contexts = a.contexts[:0]
+	a.contexts, a.bareAreas = a.contexts[:0], 0
 	a.a11yBegin()
 	a.beginSelect()
 	a.layer = layerPage
@@ -1051,8 +1051,10 @@ func (a *App) render() {
 		a.text(msg, a.padX()+a.ux(a.metrics().PadSmall), sy+a.uy(a.metrics().PadSmall)*3/2, 13, false, col)
 	}
 	a.status = ""
+	n := a.contextStops(0)
 
 	a.drawPanels()
+	n = a.contextStops(n)
 
 	// Modals over a dim backdrop; only the top one takes input.
 	dim := a.theme.Backdrop
@@ -1067,6 +1069,7 @@ func (a *App) render() {
 		a.fill(0, 0, a.win.w, a.win.h, dim)
 		m.view.Draw(&Canvas{a}, Rect{0, 0, a.win.w, a.win.h})
 	}
+	a.contextStops(n)
 	a.layer = layerWindow
 	for _, f := range a.onTop {
 		f(&Canvas{a})

@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -165,7 +166,7 @@ func newAtspi(conn *dbus.Conn, br *a11yBridge, title string) (*atspi, error) {
 		"GetSize":              s.getSize,
 		"GetLayer":             func(dbus.Message) (uint32, *dbus.Error) { return 3, nil }, // widget
 		"GetMDIZOrder":         func(dbus.Message) (int16, *dbus.Error) { return 0, nil },
-		"GrabFocus":            func(dbus.Message) (bool, *dbus.Error) { return false, nil },
+		"GrabFocus":            s.grabFocus,
 		"GetAlpha":             func(dbus.Message) (float64, *dbus.Error) { return 1, nil },
 	}
 	act := map[string]any{
@@ -189,7 +190,7 @@ func newAtspi(conn *dbus.Conn, br *a11yBridge, title string) (*atspi, error) {
 	}
 	props := map[string]any{
 		"Get": s.propGet, "GetAll": s.propGetAll,
-		"Set": func(dbus.Message, string, string, dbus.Variant) *dbus.Error { return nil },
+		"Set": s.propSet,
 	}
 	tables := map[string]map[string]any{atAccessible: acc, atComponent: comp, atAction: act, atText: txt, dbusProps: props}
 	for iface, tbl := range tables {
@@ -746,6 +747,26 @@ func (s *atspi) propGetAll(m dbus.Message, iface string) (map[string]dbus.Varian
 		p = map[string]dbus.Variant{}
 	}
 	return p, nil
+}
+
+// propSet takes a new value for a range; anything else is left as it is.
+func (s *atspi) propSet(m dbus.Message, iface, name string, v dbus.Variant) *dbus.Error {
+	o, e := s.with(m)
+	if e != nil {
+		return e
+	}
+	if x, ok := v.Value().(float64); ok && iface == atValue && name == "CurrentValue" && o.n.set != nil && !math.IsNaN(x) {
+		s.br.post(func() { o.n.set(x) })
+	}
+	return nil
+}
+
+func (s *atspi) grabFocus(m dbus.Message) (bool, *dbus.Error) {
+	o, e := s.with(m)
+	if e != nil {
+		return false, e
+	}
+	return s.br.grab(o.n), nil
 }
 
 // --- Events ---

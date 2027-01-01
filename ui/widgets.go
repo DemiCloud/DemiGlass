@@ -466,7 +466,28 @@ func (f *Field) axText(n Node) Node {
 	if lo == hi {
 		n.from, n.to = n.caret, n.caret
 	}
+	if !f.Disabled {
+		n.sel = func(from, to int) {
+			f.clamp()
+			f.anchor, f.cur, f.on = pos{0, f.byteAt(from)}, f.byteAt(to), from != to
+		}
+	}
 	return n
+}
+
+// byteAt is the offset in Text of rune i of what the field shows.
+func (f *Field) byteAt(i int) int {
+	s, at := f.Text, 0
+	for ; i > 0 && at < len(s); i-- {
+		if f.Password {
+			c, _, _, _ := uniseg.FirstGraphemeClusterInString(s[at:], -1)
+			at += len(c)
+		} else {
+			_, n := utf8.DecodeRuneInString(s[at:])
+			at += n
+		}
+	}
+	return at
 }
 
 // move sets the caret, extending the selection while Shift is held.

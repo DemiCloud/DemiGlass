@@ -69,6 +69,7 @@ func TestLinkClickKeyCursor(t *testing.T) {
 
 func TestLinkTab(t *testing.T) {
 	s, _, log := newNW()
+	s.Key(scTab) // the empty context area, drawn first
 	s.Key(scTab)
 	s.Key(scReturn)
 	if len(*log) != 1 || (*log)[0] != "link" {
@@ -107,7 +108,8 @@ func TestExpander(t *testing.T) {
 func TestExpanderTab(t *testing.T) {
 	s, v, _ := newNW()
 	s.Key(scTab)
-	s.Key(scTab) // link, then expander
+	s.Key(scTab)
+	s.Key(scTab) // context area, link, then expander
 	s.Key(scReturn)
 	if !v.exp.Open {
 		t.Fatal("tab+enter did not open")

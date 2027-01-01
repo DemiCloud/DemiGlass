@@ -338,7 +338,28 @@ func (t *TextArea) axNode(r Rect, focused bool) Node {
 	if lo == hi {
 		n.from, n.to = n.caret, n.caret
 	}
+	if !t.Disabled {
+		n.sel = func(from, to int) {
+			t.ready()
+			a, b := t.posAt(from), t.posAt(to)
+			t.anchor, t.row, t.col, t.on = a, b.row, b.col, from != to
+		}
+	}
 	return n
+}
+
+// posAt is the position of rune offset i in the whole text.
+func (t *TextArea) posAt(i int) pos {
+	i = max(i, 0)
+	for row, l := range t.lines {
+		n := utf8.RuneCountInString(l)
+		if i <= n {
+			return pos{row, len(string([]rune(l)[:i]))}
+		}
+		i -= n + 1
+	}
+	last := len(t.lines) - 1
+	return pos{last, len(t.lines[last])}
 }
 
 // drawTextArea draws t in a box, keeping the caret in view, and places
