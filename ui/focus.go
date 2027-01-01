@@ -20,6 +20,7 @@ type focusState struct {
 	flashEnd  time.Time    // until when the focused button shows pressed after Enter or Space
 	focusSeen bool         // the focused Field or TextArea was drawn this frame
 	rowDrag   *List        // a list row being dragged away from its list
+	modeEsc   bool         // a widget in a mode takes Esc before the Tab focus does
 	inline    inlineEditor // the widget with a field over one of its rows or cells
 	moved     bool         // App.Focus moved the keyboard since the last frame began
 	dropping  bool         // this frame takes it from widgets that only had it by a click

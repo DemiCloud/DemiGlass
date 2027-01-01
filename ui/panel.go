@@ -7,7 +7,9 @@ package ui
 //
 // A panel's Body is drawn inside it like a Dialog's, and gets key and text
 // events while the panel is the active one (the last clicked). Ctrl+F6 goes
-// from panel to panel and Ctrl+F4 closes the active one.
+// from panel to panel and Ctrl+F4 closes the active one. Ctrl+F7 moves it and,
+// with Resizable, Ctrl+F8 sizes it: the arrows step, Enter keeps the result and
+// Esc puts it back.
 type Panel struct {
 	Title     string
 	Body      View
@@ -26,6 +28,14 @@ type panelState struct {
 	active *Panel
 	pdrag  panelDrag
 	cover  []Rect // panels above what is being drawn: they hide its hover
+	pkeys  panelKeys
+}
+
+// panelKeys is a move or resize by the arrow keys.
+type panelKeys struct {
+	p      *Panel
+	r      Rect // the panel when it began
+	resize bool
 }
 
 // panelDrag is a title-bar move (edge 0) or an edge resize.
@@ -76,6 +86,9 @@ func (p *Panel) Close() {
 			if a.pdrag.p == p {
 				a.pdrag = panelDrag{}
 			}
+			if a.pkeys.p == p {
+				a.pkeys = panelKeys{}
+			}
 			a.dirty = true
 			if p.OnClose != nil {
 				p.OnClose()
@@ -108,23 +121,67 @@ func (a *App) panelEdge() int32 { return max(a.ux(a.metrics().PanelEdge), 1) }
 
 func (r Rect) has(x, y int32) bool { return x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H }
 
-// panelKey is Ctrl+F4, which closes the active panel, and Ctrl+F6, which
-// brings the rearmost one to the front; false if there is no panel for it.
+// panelKey is Ctrl+F4, which closes the active panel, Ctrl+F6, which brings
+// the rearmost one to the front, and Ctrl+F7 and Ctrl+F8, which move and size
+// the active one; false if there is no panel for it.
 func (a *App) panelKey(sc int32) bool {
 	if len(a.panels) == 0 || len(a.modals) > 0 {
 		return false
 	}
+	p := a.active
 	switch {
 	case sc == scF6:
 		a.blur()
 		a.focusKey = nil
 		a.raisePanel(a.panels[0])
-	case a.active != nil:
-		a.active.Close()
+	case p == nil:
+		return false
+	case sc == scF4:
+		p.Close()
+	case p.r.W > 0 && (sc == scF7 || sc == scF8 && p.Resizable):
+		a.pkeys = panelKeys{p, p.r, sc == scF8}
+		a.dirty = true
 	default:
 		return false
 	}
 	return true
+}
+
+// panelArrow is a key while a panel is moved or sized from the keyboard; the
+// mode takes them all.
+func (a *App) panelArrow(sc int32) {
+	k := a.pkeys
+	dx, dy := a.ux(a.metrics().Pad), a.uy(a.metrics().Pad)
+	if a.rd.cell {
+		dx, dy = cellW, cellH
+	}
+	switch sc {
+	case scLeft:
+		dx, dy = -dx, 0
+	case scRight:
+		dy = 0
+	case scUp:
+		dx, dy = 0, -dy
+	case scDown:
+		dx = 0
+	case scEscape:
+		k.p.r = k.r
+		fallthrough
+	case scReturn, scKPEnter:
+		a.pkeys = panelKeys{}
+		a.dirty = true
+		return
+	default:
+		return
+	}
+	r := k.p.r
+	if k.resize {
+		r.W, r.H = max(r.W+dx, a.panelBar()*4), max(r.H+dy, a.panelBar()*2)
+	} else {
+		r.X, r.Y = r.X+dx, r.Y+dy
+	}
+	k.p.r = a.clampPanel(r)
+	a.dirty = true
 }
 
 // panelAt is the front-most panel under the point.
@@ -183,6 +240,7 @@ func (a *App) covered() bool {
 // panelPress starts a move or resize if the press is on a panel's title bar
 // or edge, and raises the panel pressed. It reports whether it used the press.
 func (a *App) panelPress() bool {
+	a.pkeys = panelKeys{} // the pointer takes over; what the keys did stays
 	if len(a.modals) > 0 || a.popup != nil {
 		return false
 	}
@@ -291,7 +349,12 @@ func (a *App) drawPanel(c *Canvas, p *Panel) {
 	bd, rad := a.deco(one), a.deco(m.Pad)
 	sh := a.deco(m.PadSmall)
 	a.round(r.X+sh, r.Y+sh, r.W, r.H, rad, a.theme.Shadow)
-	a.round(r.X-bd, r.Y-bd, r.W+2*bd, r.H+2*bd, rad, a.theme.Line)
+	line := a.theme.Line
+	if a.pkeys.p == p { // the arrows are moving or sizing it
+		line = a.theme.Accent
+		bd *= 2
+	}
+	a.round(r.X-bd, r.Y-bd, r.W+2*bd, r.H+2*bd, rad, line)
 	a.round(r.X, r.Y, r.W, r.H, rad, a.theme.Popup)
 	a.pushClip(r.X, r.Y, r.W, bar)
 	a.round(r.X, r.Y, r.W, bar+rad, rad, a.theme.Bar)

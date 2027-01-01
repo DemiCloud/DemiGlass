@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // clickables is a page of the controls that once took only the mouse.
 type clickables struct {
@@ -74,6 +77,39 @@ func TestKeyboardPanels(t *testing.T) {
 	}
 }
 
+func TestKeyboardPanelMoveSize(t *testing.T) {
+	s := NewSim(Config{Root: &caretView{t: NewTextArea("")}}, 800, 600)
+	a := s.App()
+	p := &Panel{Title: "p", Size: Size{W: 200, H: 150}, Resizable: true}
+	p.Open(a)
+	s.Frame()
+	was := p.r
+	s.Key(KeyF7, "ctrl")
+	s.Key(KeyRight)
+	s.Key(KeyDown)
+	s.Type("x") // the mode takes typing too
+	s.Key(KeyReturn)
+	if p.r.X <= was.X || p.r.Y <= was.Y || p.r.W != was.W || a.pkeys.p != nil {
+		t.Fatalf("after moving: %+v, was %+v", p.r, was)
+	}
+	was = p.r
+	s.Key(KeyF8, "ctrl")
+	s.Key(KeyRight)
+	s.Key(KeyDown)
+	if p.r.W <= was.W || p.r.H <= was.H || p.r.X != was.X {
+		t.Fatalf("while sizing: %+v, was %+v", p.r, was)
+	}
+	s.Key(KeyEscape)
+	if p.r != was || a.pkeys.p != nil {
+		t.Fatalf("Esc left %+v, want %+v", p.r, was)
+	}
+	p.Resizable = false
+	s.Key(KeyF8, "ctrl")
+	if a.pkeys.p != nil {
+		t.Fatal("sized a panel that is not resizable")
+	}
+}
+
 type menuViews struct {
 	table Table
 	tree  Tree
@@ -113,5 +149,49 @@ func TestKeyboardMenus(t *testing.T) {
 	s.Key(KeyReturn)
 	if len(v.got) != 1 {
 		t.Error("the tree's menu did not open from the keyboard")
+	}
+}
+
+func TestKeyboardArrangeColumns(t *testing.T) {
+	v := &menuViews{}
+	v.table.Columns = []Column{{Title: "A", Width: 100}, {Title: "B", Width: 100}, {Title: "C", Width: 100}}
+	v.table.Len = func() int { return 1 }
+	v.table.Cell = func(_, col int) string { return []string{"a", "b", "c"}[col] }
+	v.tree.Roots = []*TreeNode{{Text: "root"}}
+	s := NewSim(Config{Root: v}, 400, 300)
+	s.Frame()
+	tb := &v.table
+	enter := func() {
+		s.Key(KeyMenu) // Sort by, Columns, Arrange columns
+		s.Key(KeyDown)
+		s.Key(KeyDown)
+		s.Key(KeyDown)
+		s.Key(KeyReturn)
+		if tb.arr == nil {
+			t.Fatal("not arranging columns")
+		}
+	}
+	s.Key(KeyTab)
+	enter()
+	s.Key(KeyRight, "ctrl")
+	s.Key(KeyRight, "shift")
+	s.Type("x") // the mode takes typing too
+	s.Key(KeyReturn)
+	if got := tb.ColumnOrder(); !slices.Equal(got, []int{1, 0, 2}) || tb.Columns[0].Width != 110 || tb.arr != nil {
+		t.Fatalf("kept order %v, width %v", got, tb.Columns[0].Width)
+	}
+	enter()
+	s.Key(KeyRight) // from B to A
+	s.Key(KeyLeft, "ctrl")
+	s.Key(KeyRight, "shift")
+	s.Key(KeyEscape)
+	if got := tb.ColumnOrder(); !slices.Equal(got, []int{1, 0, 2}) || tb.Columns[0].Width != 110 || tb.arr != nil {
+		t.Fatalf("Esc left order %v, width %v", got, tb.Columns[0].Width)
+	}
+	enter()
+	s.Key(KeyTab) // leaving ends the mode
+	s.Frame()
+	if tb.arr != nil {
+		t.Fatal("still arranging after Tab")
 	}
 }

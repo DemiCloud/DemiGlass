@@ -167,6 +167,8 @@ const (
 	scSpace     = KeySpace
 	scF4        = KeyF4
 	scF6        = KeyF6
+	scF7        = KeyF7
+	scF8        = KeyF8
 	scF10       = KeyF10
 	scLAlt      = KeyLeftAlt
 	scRAlt      = KeyRightAlt

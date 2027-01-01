@@ -84,6 +84,9 @@ type a11yBridge struct {
 	alert  func(text string)    // set by the backend: speak text now (UI thread)
 	// changed is set by the backend: what differs from the last frame (UI thread).
 	changed func(c []a11yChange)
+	// restructure is set by the backend: nodes appeared, went or changed
+	// places between the two frames (UI thread).
+	restructure func(old, now []Node)
 }
 
 // newBridge makes the App's side of the bridge.

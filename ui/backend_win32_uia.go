@@ -51,6 +51,7 @@ var (
 	pUiaRaiseEvent      = uiacore.NewProc("UiaRaiseAutomationEvent")
 	pUiaClientsListen   = uiacore.NewProc("UiaClientsAreListening")
 	pUiaRaiseProp       = uiacore.NewProc("UiaRaiseAutomationPropertyChangedEvent")
+	pUiaRaiseStructure  = uiacore.NewProc("UiaRaiseStructureChangedEvent")
 	pSysAllocStringLen  = oleaut32.NewProc("SysAllocStringLen")
 	pSysFreeString      = oleaut32.NewProc("SysFreeString")
 	pSafeArrayCreateVec = oleaut32.NewProc("SafeArrayCreateVector")
@@ -630,6 +631,7 @@ func newUIA(hwnd func() uintptr, title string, br *a11yBridge) *uiaProvider {
 	br.focus = p.focusChanged
 	br.alert = p.announce
 	br.changed = p.changed
+	br.restructure = p.restructured
 	return p
 }
 
@@ -686,6 +688,19 @@ func (p *uiaProvider) focusChanged(i int) {
 	uiaLog("raise focus event for node %d: hr=%#x", i, hr)
 	// Fallback for clients that only watch properties: HasKeyboardFocus false -> true.
 	p.raise(i, 30008, vtBool, b2v(false), b2v(true))
+}
+
+// restructured tells clients to read the window's children again.
+func (p *uiaProvider) restructured(_, _ []Node) {
+	const (
+		eventObjectReorder = 0x8004
+		childrenInvalid    = 2 // StructureChangeType
+	)
+	call(pNotifyWinEvent, eventObjectReorder, p.hwnd(), objidClient, 0)
+	if !msaaOnly && call(pUiaClientsListen) != 0 {
+		hr := call(pUiaRaiseStructure, p.obj(-1).iface(ifSimple), childrenInvalid, 0, 0)
+		uiaLog("raise structure change: hr=%#x", hr)
+	}
 }
 
 // changed tells clients what differs from the last frame: WinEvents for MSAA

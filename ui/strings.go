@@ -14,7 +14,7 @@ type Strings struct {
 	OK, Cancel, Close, About                        string // buttons and title of Alert, Confirm and About
 	BillOfMaterials                                 string // the title of App.BillOfMaterials
 
-	SortBy, Columns string // submenus of a table's menu from the keyboard
+	SortBy, Columns, ArrangeColumns string // submenus of a table's menu from the keyboard
 
 	// Names the screen reader speaks for parts the app cannot label.
 	Date, Splitter, Previous, Next string
@@ -50,7 +50,7 @@ func EnglishStrings() Strings {
 		OpenFile: "Open File", SaveFile: "Save File",
 		OK: "OK", Cancel: "Cancel", Close: "Close", About: "About",
 		BillOfMaterials: "Software Bill of Materials",
-		SortBy:          "Sort by", Columns: "Columns",
+		SortBy:          "Sort by", Columns: "Columns", ArrangeColumns: "Arrange columns",
 		Date: "Date", Splitter: "Splitter", Previous: "Previous", Next: "Next",
 		Calendar: c,
 	}
@@ -77,6 +77,7 @@ func (s Strings) withDefaults() Strings {
 	fill(&s.CopyAll, e.CopyAll)
 	fill(&s.SortBy, e.SortBy)
 	fill(&s.Columns, e.Columns)
+	fill(&s.ArrangeColumns, e.ArrangeColumns)
 	fill(&s.OpenFile, e.OpenFile)
 	fill(&s.SaveFile, e.SaveFile)
 	fill(&s.OK, e.OK)

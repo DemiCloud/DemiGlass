@@ -70,7 +70,10 @@ func (x *a11yState) end(f *focusState) {
 	x.last = out
 	x.seq++
 	x.mu.Unlock()
-	// Changes go before focus, so a reader has fresh properties to speak.
+	// The tree and changes go before focus, so a reader has fresh properties to speak.
+	if x.br != nil && x.br.restructure != nil && restructured(old, out) {
+		x.br.restructure(old, out)
+	}
 	if x.br != nil && x.br.changed != nil {
 		if c := diffNodes(old, out); len(c) > 0 {
 			x.br.changed(c)
@@ -82,7 +85,8 @@ func (x *a11yState) end(f *focusState) {
 			at = i
 		}
 	}
-	if at != x.foc {
+	// Another widget in the focused place is a new focus too.
+	if at != x.foc || at >= 0 && at < len(old) && !sameObject(old[at], out[at]) {
 		x.foc = at
 		if at >= 0 && x.br != nil && x.br.focus != nil {
 			x.br.focus(at)

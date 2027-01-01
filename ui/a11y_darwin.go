@@ -42,6 +42,7 @@ type cocoaAX struct {
 	openNote   objc.ID // NSAccessibilityRowExpandedNotification
 	closeNote  objc.ID // NSAccessibilityRowCollapsedNotification
 	textNote   objc.ID // NSAccessibilitySelectedTextChangedNotification
+	layoutNote objc.ID // NSAccessibilityLayoutChangedNotification
 }
 
 var axRoles = map[Role]string{
@@ -101,12 +102,14 @@ func (d *cocoa) axStart() {
 	br.focus = d.axFocus
 	br.alert = d.axAnnounce
 	br.changed = d.axChanged
+	br.restructure = d.axRestructured
 	ax.valueNote = d.axSym(lib, "NSAccessibilityValueChangedNotification")
 	ax.titleNote = d.axSym(lib, "NSAccessibilityTitleChangedNotification")
 	ax.selectNote = d.axSym(lib, "NSAccessibilitySelectedChildrenChangedNotification")
 	ax.openNote = d.axSym(lib, "NSAccessibilityRowExpandedNotification")
 	ax.closeNote = d.axSym(lib, "NSAccessibilityRowCollapsedNotification")
 	ax.textNote = d.axSym(lib, "NSAccessibilitySelectedTextChangedNotification")
+	ax.layoutNote = d.axSym(lib, "NSAccessibilityLayoutChangedNotification")
 }
 
 // axPoll runs once per event-loop pass on the UI thread: it turns recording on
@@ -232,6 +235,16 @@ func (d *cocoa) axRebuild(nodes []Node) {
 	for _, n := range nodes {
 		ax.roles = append(ax.roles, n.Role)
 	}
+}
+
+// axRestructured tells VoiceOver elements came or went (UI thread).
+func (d *cocoa) axRestructured(_, _ []Node) {
+	ax := &d.ax
+	if ax.postNote == nil || ax.layoutNote == 0 {
+		return
+	}
+	d.axSync()
+	ax.postNote(d.view, ax.layoutNote)
 }
 
 // axChanged tells VoiceOver what differs from the last frame (UI thread).

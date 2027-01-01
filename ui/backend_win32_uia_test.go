@@ -26,6 +26,9 @@ func (v *uiaView) Draw(c *Canvas, r Rect) {
 	c.Checkbox(10, 50, v.dark, "Dark", func() { v.dark = !v.dark })
 	v.radio.Draw(c, 10, 90, 200)
 	v.exp.Draw(c, 10, 170, 300)
+	if v.exp.Open {
+		c.Checkbox(220, 210, false, "Extra", func() {})
+	}
 	v.sl.Draw(c, 10, 210, 200)
 	v.prog.Draw(c, 10, 250, 200)
 	v.field.Draw(c, 10, 280, 200)
@@ -72,6 +75,7 @@ public static class Heard {
 		Automation.AddAutomationFocusChangedEventHandler((s, e) => {
 			if (((AutomationElement)s).Current.ProcessId == pid) Say("focus", s);
 		});
+		Automation.AddStructureChangedEventHandler(root, TreeScope.Subtree, (s, e) => Got.Enqueue("structure " + e.StructureChangeType));
 		Automation.AddAutomationEventHandler(SelectionItemPattern.ElementSelectedEvent, root, TreeScope.Subtree, (s, e) => Say("selected", s));
 		Automation.AddAutomationPropertyChangedEventHandler(root, TreeScope.Subtree, (s, e) => Say(e.Property.ProgrammaticName.Split('.')[1] + "=" + e.NewValue, s),
 			TogglePattern.ToggleStateProperty, ExpandCollapsePattern.ExpandCollapseStateProperty, AutomationElement.HasKeyboardFocusProperty);
@@ -152,6 +156,7 @@ func TestWin32UIAClient(t *testing.T) {
 		"heard: selected Beta",
 		"heard: ToggleStateProperty=0 Dark",
 		"heard: ExpandCollapseStateProperty=1 More",
+		"heard: structure ChildrenInvalidated",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q", want)

@@ -141,6 +141,19 @@ func TestAtspiTree(t *testing.T) {
 	if txt != "hello" || from != 0 || to != 5 {
 		t.Fatalf("word %q %d-%d", txt, from, to)
 	}
+	// A control that appears is announced to its container.
+	was = append([]Node(nil), nodes...)
+	nodes = append(append([]Node(nil), was...), Node{Role: RoleButton, Name: "New", R: Rect{10, 130, 80, 20}})
+	s.restructured(was, nodes)
+	select {
+	case sig := <-signals:
+		got := sig.Name[len(atEventObject)+1:] + " " + sig.Body[0].(string)
+		if sig.Path != atWinPath || got != "ChildrenChanged add" {
+			t.Fatalf("signal %v %q", sig.Path, got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no ChildrenChanged")
+	}
 	if call := obj(dbus.ObjectPath(atPrefix+"/n99")).Call(atAccessible+".GetRole", 0); call.Err == nil {
 		t.Fatal("stale path answered")
 	}

@@ -63,8 +63,14 @@ text for passwords): AT-SPI `TextCaretMoved` and `TextSelectionChanged`, and
 on macOS the selected-range attributes (UTF-16 units) with the selected-text
 notification.
 
-Not reported yet: controls appearing or disappearing, and caret or selection
-movement on Windows.
+When controls appear, disappear or change places, the backend hears that too:
+AT-SPI `ChildrenChanged` (and an `accessible-role` change for a place that now
+holds another control), `EVENT_OBJECT_REORDER` and, when UIA is served, a
+ChildrenInvalidated structure change on Windows, and the layout-changed
+notification on macOS. Focus is reported again if the focused place holds
+another control.
+
+Not reported yet: caret or selection movement on Windows.
 
 ## Live announcements
 

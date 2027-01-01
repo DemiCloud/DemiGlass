@@ -66,3 +66,25 @@ func TestA11yReportsChanges(t *testing.T) {
 		t.Fatalf("changes = %+v", got)
 	}
 }
+
+func TestA11yReportsStructure(t *testing.T) {
+	v := &a11yView{}
+	s := NewSim(Config{Root: v}, 400, 300)
+	var got int
+	s.App().ax.br = &a11yBridge{restructure: func(_, _ []Node) { got++ }}
+	s.App().a11yEnable()
+	s.Frame()
+	s.Frame()
+	got = 0
+	v.f.Text = "hi"
+	s.Frame()
+	if got != 0 {
+		t.Fatal("a new value is not a new structure")
+	}
+	(&Panel{Title: "P"}).Open(s.App())
+	s.Frame()
+	s.Frame()
+	if got != 1 {
+		t.Fatalf("restructures after opening a panel = %d, want 1", got)
+	}
+}

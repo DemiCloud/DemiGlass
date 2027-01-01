@@ -25,33 +25,55 @@ type a11yChange struct {
 	old, now Node
 }
 
-// diffNodes compares two frames. Index i is the same object in both if it has
-// the same role, container and ID, and kept its name or its place; anything
-// else is another widget that took the index, and reports nothing.
+// sameObject reports whether index i is the same object in two frames: it has
+// the same role, container and ID, and kept its name or its place. Anything
+// else is another widget that took the index.
+func sameObject(o, n Node) bool {
+	return o.Role == n.Role && o.up == n.up && o.ID == n.ID &&
+		(o.Name == n.Name || o.R.X == n.R.X && o.R.Y == n.R.Y)
+}
+
+// restructured reports whether nodes appeared, went or changed places.
+func restructured(old, now []Node) bool {
+	if len(old) != len(now) {
+		return true
+	}
+	for i := range old {
+		if !sameObject(old[i], now[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// compare says which properties of a node differ.
+func compare(o, n Node) (what axChange) {
+	flag := func(differs bool, c axChange) {
+		if differs {
+			what |= c
+		}
+	}
+	flag(o.Name != n.Name, axName)
+	flag(o.Value != n.Value, axValue)
+	flag(o.Checked != n.Checked, axChecked)
+	flag(o.Selected != n.Selected, axSelected)
+	flag(o.Expanded != n.Expanded, axExpanded)
+	flag(o.Disabled != n.Disabled, axEnabled)
+	flag(o.caret != n.caret, axCaret)
+	// A caret moving with nothing selected is not a change of selection.
+	flag((o.from != o.to || n.from != n.to) && (o.from != n.from || o.to != n.to), axSelection)
+	return what
+}
+
+// diffNodes lists what changed in the objects both frames hold.
 func diffNodes(old, now []Node) []a11yChange {
 	var out []a11yChange
 	for i := range min(len(old), len(now)) {
 		o, n := old[i], now[i]
-		if o.Role != n.Role || o.up != n.up || o.ID != n.ID ||
-			o.Name != n.Name && (o.R.X != n.R.X || o.R.Y != n.R.Y) {
+		if !sameObject(o, n) {
 			continue
 		}
-		var what axChange
-		flag := func(differs bool, c axChange) {
-			if differs {
-				what |= c
-			}
-		}
-		flag(o.Name != n.Name, axName)
-		flag(o.Value != n.Value, axValue)
-		flag(o.Checked != n.Checked, axChecked)
-		flag(o.Selected != n.Selected, axSelected)
-		flag(o.Expanded != n.Expanded, axExpanded)
-		flag(o.Disabled != n.Disabled, axEnabled)
-		flag(o.caret != n.caret, axCaret)
-		// A caret moving with nothing selected is not a change of selection.
-		flag((o.from != o.to || n.from != n.to) && (o.from != n.from || o.to != n.to), axSelection)
-		if what != 0 {
+		if what := compare(o, n); what != 0 {
 			out = append(out, a11yChange{i, what, o, n})
 		}
 	}

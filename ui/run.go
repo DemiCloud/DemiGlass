@@ -792,6 +792,9 @@ func (a *App) event(e Event) {
 	case EventText:
 		a.ime.pre = preedit{}
 		s := e.Text
+		if a.pkeys.p != nil && len(a.modals) == 0 {
+			break
+		}
 		if a.give(Event{Kind: EventText, Text: s}) || a.popup != nil {
 			break
 		}
@@ -838,6 +841,8 @@ func (a *App) event(e Event) {
 			a.dirty = true
 		case a.popup != nil:
 			a.popupKey(sc, e.Alt)
+		case a.pkeys.p != nil && len(a.modals) == 0:
+			a.panelArrow(sc)
 		case ctrl && sc == scQ:
 			// Quit, unless the view takes Ctrl+Q for itself.
 			if !a.give(ev) {
@@ -846,10 +851,11 @@ func (a *App) event(e Event) {
 		case ctrl && sc == scC && a.tsel.active:
 			a.copyText(a.selected_())
 		case a.inline != nil && a.inline.editKey(sc, ctrl, e.Alt):
+		case sc == scEscape && a.modeEsc && a.give(ev): // Esc ends the mode, not the Tab focus
 		case a.kbKey(sc, ctrl, e.Alt):
 		case a.give(ev):
 		case isMenuKey(ev) && a.contextKey():
-		case ctrl && !e.Alt && (sc == scF4 || sc == scF6) && a.panelKey(sc):
+		case ctrl && !e.Alt && (sc == scF4 || sc >= scF6 && sc <= scF8) && a.panelKey(sc):
 		case sc == scEscape && len(a.modals) > 0:
 			a.PopModal()
 		case sc == scEscape && a.focusArea != nil: // then Tab moves on
@@ -997,6 +1003,7 @@ func (a *App) render() {
 	a.beginPointer()
 	a.drag.beginDrag()
 	a.rowDrag = nil
+	a.modeEsc = false
 	a.contexts = a.contexts[:0]
 	a.a11yBegin()
 	a.beginSelect()

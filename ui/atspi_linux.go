@@ -763,6 +763,43 @@ func (s *atspi) focused(i int) {
 	s.emit(p, atEventFocus, "Focus", "", 0, 0, zero)
 }
 
+// restructured tells clients which children came and went. A path is a place
+// in the frame, so a place another widget took is removed and added again.
+func (s *atspi) restructured(old, now []Node) {
+	child := func(nodes []Node, i int, kind string) {
+		parent, up, at := atWinPath, nodes[i].up, int32(0)
+		if up > 0 {
+			parent = nodePath(up - 1)
+		}
+		for _, n := range nodes[:i] {
+			if n.up == up {
+				at++
+			}
+		}
+		s.emit(parent, atEventObject, "ChildrenChanged", kind, at, 0, dbus.MakeVariant(atRef{s.name(), nodePath(i)}))
+	}
+	for i := len(old) - 1; i >= 0; i-- { // from the end, so indices stay true
+		if i >= len(now) || !sameObject(old[i], now[i]) {
+			child(old, i, "remove")
+		}
+	}
+	var replaced []a11yChange
+	for i, n := range now {
+		if i < len(old) {
+			o := old[i]
+			if sameObject(o, n) {
+				continue
+			}
+			// The client still holds what the old widget was.
+			s.emit(nodePath(i), atEventObject, "PropertyChange", "accessible-role", 0, 0,
+				dbus.MakeVariant(atObj{kind: atNode, n: n}.role()))
+			replaced = append(replaced, a11yChange{i, compare(o, n), o, n})
+		}
+		child(now, i, "add")
+	}
+	s.changed(replaced)
+}
+
 // changed tells clients what differs from the last frame (UI thread).
 func (s *atspi) changed(cs []a11yChange) {
 	zero := dbus.MakeVariant(int32(0))

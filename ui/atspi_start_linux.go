@@ -26,6 +26,11 @@ func startAtspi(br *a11yBridge, title string) (stop func()) {
 			s.announce(text)
 		}
 	}
+	br.restructure = func(old, now []Node) {
+		if s := cur.Load(); s != nil {
+			s.restructured(old, now)
+		}
+	}
 	br.changed = func(c []a11yChange) {
 		if s := cur.Load(); s != nil {
 			s.changed(c)

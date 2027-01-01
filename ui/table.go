@@ -115,6 +115,7 @@ type Table struct {
 	moved      bool
 	dropAt     int // place in cols the dragged header would take
 	ed         *cellEdit
+	arr        *tableArrange // columns being arranged from the keyboard
 }
 
 func (t *Table) init() {
@@ -757,6 +758,10 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 	t.layout()
 	t.clamp()
 	a.kbStop(t, r, nil, &t.focused, &t.kbOn)
+	if s := t.arr; s != nil && (!t.focused || a.focus != nil || a.focusArea != nil || t.place(s.col) < 0) {
+		t.arr = nil // the keyboard went elsewhere: what was arranged stays
+	}
+	a.modeEsc = a.modeEsc || t.arr != nil
 	th := a.theme
 	a.note(Node{Role: RoleTable, R: r})
 	c.Fill(r, th.Field)
@@ -779,7 +784,8 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 		if t.mode == tblNone && c.Hovered(hr) && !t.Columns[cp.idx].NoSort {
 			c.Fill(hr, th.SurfaceHover)
 		}
-		if t.mode == tblHeader && t.moved && k == t.dragCol {
+		chosen := t.arr != nil && t.arr.col == cp.idx
+		if chosen || t.mode == tblHeader && t.moved && k == t.dragCol {
 			c.Fill(hr, th.Highlight)
 		}
 		pad := a.padX()
@@ -792,7 +798,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 		room -= resv
 		{
 			col := cp.idx
-			hd := Node{Role: RoleColumnHeader, Name: t.Columns[col].Title, R: hr}
+			hd := Node{Role: RoleColumnHeader, Name: t.Columns[col].Title, R: hr, Focused: chosen}
 			if !t.Columns[col].NoSort {
 				hd.Invoke = func() { t.SortBy(col, t.sortCol == col && !t.sortDesc) }
 			}
@@ -874,7 +880,7 @@ func (t *Table) Draw(c *Canvas, r Rect) {
 				parts = append(parts, t.Cell(row, cp.idx))
 			}
 			row := row
-			a.note(Node{Role: RoleListItem, Name: strings.Join(parts, ", "), Pos: di + 1, Of: len(t.order), R: rr, Focused: t.kbOn && row == t.cur, Selected: t.sel[row], Invoke: func() { t.Select(row) }})
+			a.note(Node{Role: RoleListItem, Name: strings.Join(parts, ", "), Pos: di + 1, Of: len(t.order), R: rr, Focused: t.kbOn && t.arr == nil && row == t.cur, Selected: t.sel[row], Invoke: func() { t.Select(row) }})
 		}
 		for _, cp := range t.cols {
 			x := r.X + cp.x - t.scrollX
@@ -1017,6 +1023,7 @@ func (t *Table) Event(e Event) bool {
 	}
 	switch e.Kind {
 	case EventMouseDown:
+		t.arr = nil
 		return t.down(e)
 	case EventMouseMove:
 		return t.move(e)
@@ -1041,6 +1048,9 @@ func (t *Table) Event(e Event) bool {
 		t.clamp()
 		return true
 	case EventText:
+		if t.arr != nil {
+			return true
+		}
 		if ed := t.ed; ed != nil && ed.pop != nil && t.app.popup == ed.pop { // typing narrows the open list
 			typed(&ed.f, e.Text)
 			return true
@@ -1444,7 +1454,7 @@ func (t *Table) keyMenu() {
 	if len(by) > 0 {
 		items = append(items, MenuItem{Label: lang.SortBy, Sub: by})
 	}
-	items = append(items, MenuItem{Label: lang.Columns, Sub: t.ColumnItems()})
+	items = append(items, MenuItem{Label: lang.Columns, Sub: t.ColumnItems()}, MenuItem{Label: lang.ArrangeColumns, Do: t.arrange})
 	y := t.rect.Y + t.hdrH
 	if di >= 0 {
 		y = min(y+int32(di-t.top+1)*t.rowH, t.rect.Y+t.rect.H)
@@ -1455,6 +1465,10 @@ func (t *Table) keyMenu() {
 func (t *Table) key(e Event) bool {
 	if t.app.popup != nil || t.ed != nil {
 		return false
+	}
+	if t.arr != nil {
+		t.arrangeKey(e)
+		return true
 	}
 	if isMenuKey(e) {
 		t.keyMenu()
